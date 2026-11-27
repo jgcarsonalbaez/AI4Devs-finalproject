@@ -63,10 +63,19 @@ las migraciones, que el sistema en servicio no usa y que queda dentro del límit
 garantía vale frente a toda identidad con la que el sistema se conecta, la credencial del sistema
 incluida. El caso P11 de `tests/base/prueba-aviso-modelo.py` deja escrito ese límite.
 Ninguna identidad con la que se conecte el sistema en servicio puede insertar avisos, tampoco la
-credencial del sistema. **Quedan para su ticket:** los disparadores de los roles de la asignación,
-con sus candados, necesitan la tabla `usuario_rol` y van en HU-02.1; el disparador que pone la
-hora, la fecha y la clasificación, y el rol propio de la operación de registro, van en HU-06.3,
-que también necesita el margen de `parametro` (HU-07.1).
+credencial del sistema.
+
+*Construido en HU-02.1 (27/11/2026):* los disparadores de los roles de la asignación, con sus
+candados (migración `20261127140000_usuario_rol`, `tests/base/prueba-usuario-rol.py`). El que
+comprueba los roles al escribir la asignación va **después** de escribir, no antes: un disparador
+previo se adelantaba a las restricciones propias de la tabla —el NOT NULL de `consultor_id` y
+`supervisor_id` y el CHECK de que sean distintos— y una asignación con un nulo, o con la misma
+persona en los dos papeles, se rechazaba con el mensaje del rol en vez de con el suyo. El candado
+protege igual la carrera, porque los dos disparadores lo toman antes de mirar (casos N19b y N19c).
+
+**Queda para su ticket:** el disparador que pone la hora, la fecha y la clasificación, y el rol
+propio de la operación de registro, van en HU-06.3, que también necesita el margen de `parametro`
+(HU-07.1).
 
 ## Requisitos
 
@@ -81,6 +90,13 @@ correo, o no tendría ningún día de trabajo, y las reglas de esta especificaci
 `no-reportados` la tratarían como válida.
 
 Origen: HU-02.CA-12; hallazgos de la tercera ronda de revisión de esta especificación.
+
+*Construido en HU-02.1 (27/11/2026):* `comprobar_roles_de_asignacion()`, en la asignación, y
+`impedir_quitar_rol_en_uso()`, en `usuario_rol`, que cubre quitar el rol y cambiarlo por otro. El
+día de cada asignación lo calcula la base en la zona de su cliente —`now() AT TIME ZONE
+cliente.zona_horaria`—, no en la del servidor; lo fijan los casos N28 y P25 de
+`tests/base/prueba-usuario-rol.py`, de los cuales P25 es el que discrimina, con una zona cuya fecha
+hoy no es la del servidor (a cualquier hora existe exactamente una de las dos que usa).
 
 #### Scenario: supervisor sin el rol
 - **DADO** un usuario de la organización que solo tiene el rol `consultor`
@@ -126,6 +142,14 @@ Se puede avisar desde que empieza el día de la asignación, aunque falte para l
 
 Origen: HU-06.CA-4, HU-06.CA-8, RF-6, D-44.
 
+*Construido en HU-06.2 (27/11/2026):* `lib/aviso/regla.ts`, el único lugar del código que decide
+esto; HU-06.3 y HU-06.4 lo llaman y no repiten la regla. `diaDeLaAsignacion` es la única función
+por la que pasa cualquier «hoy» de una asignación, e `inicioComprometido` y `finDeHoy` aplican los
+dos casos del cambio de hora del Vocabulario. **El instante actual y el margen entran como
+parámetros:** ninguna función mira el reloj del sistema, así que los bordes se prueban y una
+petición decide con un solo instante de principio a fin; el margen vive en `parametro` (HU-07.1) y
+quién lo lee es de HU-07.2. Pruebas: `tests/unit/aviso.test.ts`, 43 casos.
+
 #### Scenario: antes de la hora de inicio
 - **DADO** una asignación con inicio a las 08:00
 - **CUANDO** son las 06:30 de un día laborable en la zona horaria del cliente
@@ -163,6 +187,16 @@ Si el motivo se refiere a una asignación y varias lo cumplen, se muestra el de 
 inicio comprometido de hoy más temprano, y ante un empate la de identificador menor: la misma
 regla de «Cuál asignación toca».
 
+*Construido en HU-06.2 (27/11/2026):* `cualToca`, en `lib/aviso/regla.ts`, con el orden de los seis
+motivos en una lista explícita y el desempate compartido con «Cuál asignación toca». Si ninguna
+asignación quedara pendiente y ninguna diera un motivo conocido, la función lo dice en vez de
+callar; no hay camino hasta ahí, y por eso el error nombra la causa.
+
+**Para los tickets v5:** la ficha de HU-06.2 en los tickets v4 dice «los cinco motivos» y esta
+especificación fija **seis** (el sexto es «no tiene ninguna asignación», que viene del recorte, con
+HU-02.3 diferido). La spec es la que rige (CLAUDE.md, sección 3); la ficha se corrige en la
+versión 5.
+
 #### Scenario: ya avisó
 - **DADO** un consultor con una asignación y su aviso de hoy
 - **CUANDO** abre la aplicación
@@ -195,6 +229,11 @@ persona tienen clientes en días distintos, «la primera del día» no está def
 El sistema compara los inicios comprometidos como instantes, sin mirar la fecha local de cada uno,
 y ante un empate toma la de identificador menor. El resultado es siempre el mismo para el mismo
 instante; no se afirma que sea el que la persona espera en ese caso.
+
+*Construido en HU-06.2 (27/11/2026):* el orden entre asignaciones es una sola función
+(`masTemprana`, en `lib/aviso/regla.ts`), que vale igual para elegir la pendiente y para elegir de
+qué asignación se muestra el motivo. El caso P18 de `tests/unit/aviso.test.ts` fija el punto E-7
+con dos clientes en días distintos.
 
 #### Scenario: dos asignaciones, ninguna avisada
 - **DADO** un consultor con asignaciones que hoy empiezan a las 08:00 y a las 14:00
@@ -359,6 +398,11 @@ incluido ese instante; después es llegada tardía y guarda los minutos de
 retraso, contados desde el inicio comprometido y sin fracción. El aviso tardío se acepta igual.
 
 Origen: HU-06.CA-5, HU-06.CA-6, RF-9, RF-13, D-68. Desde dónde se cuentan los minutos: HU-07.CA-2.
+
+*Construido en HU-06.2 (27/11/2026):* `clasificar`, en `lib/aviso/regla.ts`. El instante del
+vencimiento cuenta como puntual, y los minutos se truncan, no se redondean: un aviso a los 60
+minutos y 59 segundos guarda 60. Lo fija el caso N20 de `tests/unit/aviso.test.ts`. Quién la llama
+al registrar el aviso, y con qué hora, es de HU-06.3.
 
 #### Scenario: en el instante exacto
 - **DADO** inicio a las 08:00 y margen de 60 minutos

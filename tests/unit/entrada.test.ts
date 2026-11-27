@@ -10,7 +10,7 @@
 import { describe, expect, it } from "vitest";
 import { MENSAJE_UNICO, ORIGEN_RECHAZADO } from "@/lib/sesion/reglas";
 import { leerConfiguracion } from "@/lib/sesion/entorno";
-import { RUTA_DE_ENTRADA, decidirDesvio, esRutaDelSistema } from "@/lib/sesion/desvio";
+import { RUTA_DE_ENTRADA, decidirDesvio, esRutaDelSistema, hayCookieDeSesion } from "@/lib/sesion/desvio";
 import { SERVICIO_NO_DISPONIBLE, textoDeLaEntrada } from "@/lib/sesion/mensajes";
 import { cabecerasDelSistema } from "@/lib/sesion/cabeceras";
 
@@ -95,6 +95,21 @@ describe("sin sesión, toda página lleva a la entrada", () => {
 
   it("N6 una ruta que empieza igual que la de entrada pero es otra sí se desvía", () => {
     expect(decidirDesvio("/entrarme", false)).toBe(RUTA_DE_ENTRADA);
+  });
+
+  it("P10 reconoce la cookie de sesión del cliente oficial, entera o en trozos", () => {
+    expect(hayCookieDeSesion(["sb-abcdefgh-auth-token"])).toBe(true);
+    expect(hayCookieDeSesion(["sb-abcdefgh-auth-token.0", "sb-abcdefgh-auth-token.1"])).toBe(true);
+    expect(hayCookieDeSesion(["otra", "sb-abcdefgh-auth-token"])).toBe(true);
+  });
+
+  it("N10 lo que no es la cookie de sesión no cuenta como sesión", () => {
+    // El verificador del flujo de código no es una sesión: si contara, una
+    // petición sin sesión pasaría la primera capa.
+    expect(hayCookieDeSesion(["sb-abcdefgh-auth-token-code-verifier"])).toBe(false);
+    expect(hayCookieDeSesion(["sb-abcdefgh-auth-token.x"])).toBe(false);
+    expect(hayCookieDeSesion(["auth-token"])).toBe(false);
+    expect(hayCookieDeSesion([])).toBe(false);
   });
 });
 

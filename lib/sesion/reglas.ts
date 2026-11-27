@@ -28,6 +28,18 @@ export const NO_SE_CERRO = Object.freeze({
   mensaje: "No pudimos cerrar la sesión. Inténtalo de nuevo en unos minutos.",
 } as const);
 
+/**
+ * El servicio de autenticación no contestó: no se entra, y no se dice nada de
+ * la cuenta. Lo agrega HU-01.3, que es donde «Entrar con cuenta activa» dejó
+ * distinguir una indisponibilidad del servicio del mensaje único; por qué eso
+ * no rompe el mensaje único está en lib/sesion/mensajes.ts.
+ */
+export const SERVICIO_NO_DISPONIBLE = Object.freeze({
+  estado: "servicio-no-disponible",
+  codigo: 503,
+  mensaje: "No pudimos comprobar tus datos ahora mismo. Inténtalo de nuevo en unos minutos.",
+} as const);
+
 const HORA_MS = 3600 * 1000;
 const MOMENTO_EN_TEXTO = /^[0-9]{1,12}$/;
 

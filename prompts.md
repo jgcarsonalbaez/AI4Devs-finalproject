@@ -398,6 +398,50 @@ Depende de HU-03.1 y HU-01.1.
 
 *Lo que se torció:* la corrección de D-105 en la base no funcionó al primer intento y lo delató el motor, no la revisión: el `CASE` que devuelve nulo cuando alguna entrada es ilegible no evita que el motor calcule los agregados, así que la conversión a número daba error. Quedó dentro de `min`, con su propio `CASE`. La corrección de la prueba de integración abría un hueco propio: si la variable que la activa faltara, la suite se saltaría y el trabajo saldría en verde sin probar nada; el caso I7 hace fallar ese verde falso. Y una corrección se pasó de alcance: cortar la sesión ante una entrada rechazada también cortaba cuando el que fallaba era el servicio, lo que habría sacado de su sesión a quien ya estaba dentro. **Lección, escrita para el tramo 5:** cuando una corrección depende de cómo se comporta una dependencia, se lee su código antes de declarar el límite.
 
+**HU-02.1 · Roles en la base, reglas por rol y candados de la asignación (tramo 5, 27/11/2026)**
+
+```text
+Ticket HU-02.1: Roles de cada usuario —una persona puede tener más de uno (D-56)— y reglas de
+acceso por rol en la base, incluidos el supervisor que solo ve a sus supervisados y quien tiene
+otro rol y además asignación propia. Migración/DB. CA 1, 2, 4, 5, 6, 7, 10. Depende de HU-01.1,
+HU-03.1 y HU-06.1.
+```
+
+*Decisiones del agente:* las reglas por rol son cinco reglas permisivas de solo lectura, una por tabla, que se suman a la restrictiva de separación; la de `usuario` va aparte de `usuario_propio` porque una migración ya unida no se edita. La columna «Cambia: nadie» se cumple **por permiso y no por regla**: `authenticated` solo recibe `SELECT`, así que la base rechaza con su propio mensaje todo cambio hecho con la sesión de una persona. Las cuatro funciones auxiliares corren con los privilegios de su dueño porque sin eso la regla de `usuario_rol` se preguntaría por `usuario_rol` y no terminaría nunca; entran en la lista cerrada de `supabase/comprobaciones/estructura.sql`, que es el cambio que D-74 pide revisar en su ticket. Las dos filas de `parametro` y `no_reportado` quedan declaradas como pendientes de HU-07.1, con sus escenarios.
+
+*Comprobado al construir, leyendo la base y no la memoria:* el rol de las migraciones omite las reglas (`rolbypassrls`), así que los disparadores pueden leer los roles y tomar los candados; `authenticated` no puede, y ahí la comprobación rechaza, que es el lado seguro. Y la credencial del sistema conserva sobre `usuario_rol` lo que la plataforma le da por defecto, igual que sobre las demás tablas: queda escrito como esperado en la validación, no cambiado, porque la spec solo singulariza `aviso_inicio`.
+
+*Lo que se torció:* el disparador de la asignación estaba **antes** de escribir y se adelantaba a las restricciones propias de la tabla, así que una asignación con consultor nulo, o con la misma persona de consultor y supervisor, se rechazaba con el mensaje del rol en vez de con el suyo; tres casos de `prueba-aviso-modelo.py` dejaron de ejercitar el NOT NULL y el CHECK y lo delataron. Pasó a **después** de escribir, con dos casos nuevos que lo fijan. La validación de HU-01.2 declaraba una lista cerrada de reglas permisivas que este ticket amplía con razón, y se puso al día diciendo quién la agregó. Y un caso propio era débil: el primer error abortaba la transacción, así que las otras cuatro tablas no se comprobaban de verdad.
+
+**HU-06.2 · La regla del aviso de inicio (tramo 5, 27/11/2026)**
+
+```text
+Ticket HU-06.2: Regla de la asignación pendiente de aviso: cuál toca, los motivos por los que no
+hay botón, aviso temprano, puntual o tardío con sus minutos, y el instante exacto del vencimiento.
+Modelo/Dominio. CA 1, 4, 5, 6, 7, 8, 9, 12. Depende de HU-06.1.
+```
+
+*Decisiones del agente:* el instante actual y el margen entran como parámetros; ninguna función mira el reloj del sistema. Así los bordes se prueban —el instante exacto del vencimiento, el primer segundo después, el cambio de hora— y una petición decide con un solo instante de principio a fin. El día de una asignación pasa por una sola función, como pide el Vocabulario. El orden entre asignaciones también es una sola función, que vale igual para elegir la pendiente y para elegir de qué asignación se muestra el motivo.
+
+*Lo que se torció:* **tres supuestos de zona horaria que escribí de memoria estaban mal**, y los corregí contra el motor de zonas del entorno antes de dar las pruebas por buenas: en Santiago la hora que se repite es las 23:30 del sábado 04/04, no las 00:30 del domingo 05; el inicio de una asignación de Kiritimati no cae antes como instante que el de una de Panamá con la misma hora local; y un caso de prioridad de motivos tenía dentro una asignación pendiente, que lo convertía en otro caso. Una cuarta expectativa, la del instante de la hora repetida, la corrigió el código al correr: las 23:30 del 04/04 en Santiago son 02:30 UTC del día 05, no del 04.
+
+*Para los tickets v5:* la ficha de este ticket dice «los cinco motivos» y la especificación fija **seis**; la spec es la que rige y la ficha se corrige en la versión 5.
+
+**HU-01.3 · La entrada, el desvío y la cabecera contra marcos (tramo 5, 27/11/2026)**
+
+```text
+Ticket HU-01.3: Pantalla de entrada y de cierre de sesión; sin sesión, toda página lleva a la
+entrada; mensaje único ante credenciales incorrectas. Frontend. CA 2, 3, 6, 7. Depende de HU-01.2.
+```
+
+*Decisiones del agente:* el desvío va en dos capas, y se dice cuál decide qué. La primera, barata, mira si la petición trae la cookie de sesión y evita cargar una página para desviarla después; la segunda comprueba las tres condiciones en el servidor, en el layout del grupo de rutas con sesión, **antes de mostrar nada**. Así toda página de ese grupo queda protegida por construcción y una página nueva no puede olvidarse de comprobarla. La cabecera contra marcos se pone en las dos formas que entienden los navegadores, porque decir solo una deja fuera a unos o a otros. La configuración del entorno rechaza, variable por variable, lo que falte o no se pueda leer como dirección, y **no arranca si alguien pone la credencial del sistema como clave pública**: el cliente la enviaría al navegador.
+
+*Comprobado leyendo la biblioteca, no de memoria* (es la lección que el tramo 4 dejó escrita, y la razón del paso 8 propuesto para G6): el nombre de la cookie de sesión del cliente oficial es `sb-<referencia>-auth-token`, con trozos `.0`, `.1`… cuando el pase no cabe; el verificador del flujo de código lleva el mismo prefijo y **no** es una sesión, así que si contara, una petición sin sesión pasaría la primera capa.
+
+*Decisión de alcance:* este ticket resuelve el límite que «Entrar con cuenta activa» le había dejado: la pantalla distingue una indisponibilidad del servicio del mensaje único, con un texto que no habla de la cuenta y que sale igual exista o no el correo. El mensaje único sigue en pie, y se comprueba que ese texto no lo repita ni nombre la cuenta.
+
+*Lo que se torció:* la nueva página de inicio del grupo con sesión chocaba con la página provisional del ticket H-2, que resolvía la misma ruta; el área con sesión pasó a `/inicio` y la raíz lleva allí, para no tener que borrar nada sin autorización. La constante del servicio no disponible iba a vivir junto a su explicación, pero eso dejaba a dos ficheros importándose en círculo: vive con sus hermanas en `lib/sesion/reglas.ts` y se reexporta donde se explica.
+
 ---
 
 > **El prompt que no funcionó (se registra a propósito).** El 17/10/2026 el agente intentó obtener tres decisiones de la Dirección con un cuadro de opciones (stack, visibilidad del repositorio, resultado de la reunión del 16/09). El cuadro se cerró dos veces sin respuesta porque llegaron mensajes del usuario mientras estaba abierto. Se procedió con las recomendaciones del agente como **supuestos declarados** en el README, revisables sección por sección. Lección: con el reloj puesto, preguntar en texto plano y seguir; no bloquear el trabajo en un diálogo.

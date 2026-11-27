@@ -46,4 +46,5 @@ export function crearCliente(config: Configuracion, galletas: Galletero) {
   });
 }
 // Leer la configuración del entorno del servidor y unir este cliente con las
-// cookies de Next.js es de HU-01.3, que construye las pantallas que lo usan.
+// cookies del entorno lo construyó HU-01.3: lib/sesion/entorno.ts y
+// lib/sesion/peticion.ts.

@@ -129,6 +129,14 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
+**Desde HU-01.3 hacen falta tres variables del servidor** para que la pantalla de entrada funcione. Sus nombres están en `.env.example`, sin valores; se copian a `.env.local`, que git ignora, y se rellenan con los que da `supabase status` para la base local (`API_URL` y `ANON_KEY`) más la dirección donde se sirve la aplicación:
+
+```bash
+cp .env.example .env.local
+```
+
+Si falta alguna, el sistema no arranca a medias: dice qué variable falta y qué hacer. Y si en `CT_SERVICIO_CLAVE_PUBLICA` se pone la credencial del sistema, que omite las reglas de la base, tampoco arranca.
+
 Las mismas comprobaciones que corre la integración continua (`.github/workflows/ci.yml`):
 
 ```bash
@@ -168,6 +176,8 @@ python3 tests/base/prueba-validacion-sesion.py
 python3 tests/base/prueba-aviso-modelo.py
 python3 tests/base/prueba-validacion-aviso-modelo.py
 python3 tests/base/prueba-validacion-vigencia-del-pase.py
+python3 tests/base/prueba-usuario-rol.py
+python3 tests/base/prueba-validacion-usuario-rol.py
 ```
 
 Y, en el mismo trabajo, la única prueba que pasa por el cliente oficial del servicio: la sesión con cookies reales contra la base local (HU-01.2). Necesita la base levantada, así que `pnpm test` la salta; la integración continua la corre aquí, donde la base está arriba.

@@ -63,9 +63,15 @@ creada **se retira** antes de informar: solo queda con sesión quien tiene un us
 activo (las dos, de la revisión del tramo 4, ronda 1). **Rechazada quiere decir rechazada por el
 servicio** —responde con el estado de su API—: si lo que falla es el servicio mismo, no se corta
 nada, porque una falla pasajera sacaría de su sesión a quien ya estaba dentro (revisión interna de
-esa ronda). **Límite declarado:** quien lo intenta ve el mensaje único en los dos casos, porque lo
-exige «Mensaje único ante credenciales incorrectas»; distinguir una indisponibilidad del servicio
-en la pantalla es de HU-01.3.
+esa ronda).
+
+*Construido en HU-01.3 (27/11/2026):* la pantalla distingue las dos cosas. Un rechazo del servicio
+lleva el mensaje único; una indisponibilidad del servicio lleva un texto propio
+(`SERVICIO_NO_DISPONIBLE`, en `lib/sesion/reglas.ts`) que **no habla de la cuenta** —dice que no se
+pudieron comprobar los datos ahora mismo— y sale igual exista o no el correo, porque el servicio no
+llegó a comprobar nada. Lo que se distingue es el estado del sistema, no el de la persona, así que
+el mensaje único sigue en pie (`tests/unit/sesion.test.ts`, N38 y N38b). **Límite que queda
+(D-77, riesgo aceptado):** el tiempo de respuesta no es el mismo en todos los casos.
 
 #### Scenario: credenciales correctas y cuenta activa
 - **DADO** un usuario activo
@@ -121,6 +127,22 @@ Hay dos excepciones y no hay más:
    «Protección de la ejecución recurrente»). La sesión de una persona no sirve para llamarla.
 
 Origen: HU-01.CA-2; excepción de la Definition of Done para HU-07.3.
+
+*Construido en HU-01.3 (27/11/2026), en dos capas:*
+
+1. **Por cookie, antes de cargar nada:** `middleware.ts` desvía a `/entrar` toda petición que no
+   traiga la cookie de sesión del cliente oficial. Qué cookie es eso se leyó en el código de
+   `@supabase/ssr` 0.12.7 —`sb-<referencia>-auth-token`, con sus trozos `.0`, `.1`…—, y el
+   verificador del flujo de código no cuenta como sesión (`lib/sesion/desvio.ts`).
+2. **Por las tres condiciones, antes de mostrar nada:** el layout del grupo de rutas con sesión
+   (`app/(dentro)/layout.tsx`) llama a `exigirSesion` (`lib/sesion/pagina.ts`), que usa
+   `sesionVigente`. **Toda página de ese grupo queda protegida por construcción**, no por
+   disciplina de quien la escribe: una página nueva ahí dentro no puede olvidarse de comprobarla.
+   Una cookie vieja o falsificada pasa la primera capa y cae en esta.
+
+La pantalla de entrada (`app/entrar/`) vive fuera del grupo: es la excepción 1. La raíz `/` no
+muestra nada, lleva a `/inicio`. La operación interna de la ejecución recurrente, excepción 2, no
+existe hasta HU-07.3.
 
 #### Scenario: página sin sesión
 - **CUANDO** alguien sin sesión abre cualquier página
@@ -286,8 +308,13 @@ cifrada. Lo prueban `tests/unit/sesion.test.ts` y, con el cliente oficial y la b
 `tests/integration/sesion.test.ts`, que necesita la base levantada y corre tanto en la máquina como
 en la integración continua, en su trabajo de la base. La comprobación del origen para entrar
 y cerrar está en `lib/sesion/reglas.ts`; la de las operaciones que cambian datos llega con cada
-operación (HU-06.3), y la que impide mostrar las páginas en un marco de otro sitio, con las
-pantallas (HU-01.3).
+operación (HU-06.3).
+
+*Construido en HU-01.3 (27/11/2026):* ninguna página se deja mostrar dentro de un marco de otro
+sitio. Toda respuesta del sistema lleva las dos cabeceras —`Content-Security-Policy:
+frame-ancestors 'none'`, que es la vigente, y `X-Frame-Options: DENY`, que es la antigua y la que
+siguen aplicando los navegadores que no implementan la primera—, puestas por `next.config.ts` a
+toda ruta desde `lib/sesion/cabeceras.ts`. Decir solo una dejaría fuera a unos o a otros.
 
 #### Scenario: petición desde otro sitio
 - **DADO** una persona con sesión vigente
@@ -405,6 +432,13 @@ dirección con asignación propia (HU-02.CA-10) lleva también el rol `consultor
 crear una asignación cuyo consultor no tenga ese rol (decisión 36, especificación `aviso-inicio`).
 
 Origen: D-56, HU-02.CA-10.
+
+*Construido en HU-02.1 (27/11/2026):* la tabla `usuario_rol`, con la llave primaria
+(`usuario_id`, `rol`) que deja tener más de uno, la llave foránea compuesta con la organización y
+el CHECK de los tres roles (migración `20261127140000_usuario_rol`,
+`tests/base/prueba-usuario-rol.py`). Que el consultor y el supervisor de una asignación tengan su
+rol, y que no se les quite mientras la asignación no haya terminado, lo hacen los dos disparadores
+de esa misma migración (especificación `aviso-inicio`, «La asignación es coherente en la base»).
 
 #### Scenario: una persona con dos roles
 - **DADO** un usuario con los roles `supervisor` y `consultor`
@@ -571,7 +605,26 @@ El sistema DEBE limitar en la base, además de por organización, qué filas ve 
 *Construido en HU-01.2 (25/11/2026):* las filas «la propia» de `usuario` y de `organizacion`, que
 valen igual para todo rol y que «Sesión vigente» necesita: las personas pueden leer esas dos
 tablas, y nada más que eso, y solo su propio usuario y su propia organización (migración
-`20261125164000_sesion`, `tests/base/prueba-sesion.py`). El resto de esta tabla lo pone HU-02.1.
+`20261125164000_sesion`, `tests/base/prueba-sesion.py`).
+
+*Construido en HU-02.1 (27/11/2026):* el resto de esta tabla, en cinco reglas permisivas de solo
+lectura —una por tabla: `usuario_rol`, `usuario`, `cliente`, `asignacion` y `aviso_inicio`— que se
+suman a la restrictiva de separación, que sigue mandando. La de `usuario` va aparte de
+`usuario_propio`, porque una migración ya unida no se edita. La columna «Cambia» se cumple por
+permiso, no por regla: `authenticated` solo tiene `SELECT` sobre las cinco, así que todo cambio con
+la sesión de una persona lo rechaza la base (migración `20261127140000_usuario_rol`;
+`tests/base/prueba-usuario-rol.py`, 62 casos).
+
+**Cuatro funciones auxiliares entran en la lista cerrada de `supabase/comprobaciones/estructura.sql`**
+(`tengo_rol(text)`, `supervisa_a(uuid)`, `puedo_ver_asignacion(uuid)` y `puedo_ver_cliente(uuid)`):
+responden sí o no sobre quien consulta, no devuelven filas, y las reglas las necesitan porque sin
+los privilegios de su dueño la regla de `usuario_rol` se preguntaría por `usuario_rol` y no
+terminaría nunca. Agregarlas es el cambio que D-74 pide revisar en su ticket.
+
+**Las dos filas que faltan:** `parametro` y `no_reportado` no existen todavía —los crea HU-07.1— y
+sus reglas por rol van con ellas, por la Definition of Done de Migración/DB. Con ellas llegan el
+escenario «el consultor y el reporte» y la parte de `parametro` del escenario «un consultor y los
+datos de sus compañeros», que hoy no tienen caso.
 
 «Nadie» quiere decir ninguna persona con su sesión. La ejecución recurrente y los datos de
 arranque usan una credencial del sistema, que no pasa por estas reglas y vive solo en el servidor.

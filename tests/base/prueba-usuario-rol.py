@@ -1,0 +1,521 @@
+#!/usr/bin/env python3
+"""
+Prueba con datos de lo que HU-02.1 (tramo 5) pone en la base.
+Origen: openspec/specs/acceso/spec.md, requisitos «Roles» (D-56, HU-02.CA-10) y
+«Reglas por rol en la base» (HU-02.CA-1 a CA-8 y CA-10; D-62); y
+openspec/specs/aviso-inicio/spec.md, requisito «La asignación es coherente en
+la base» (los roles del consultor y del supervisor, con sus candados).
+
+Dos cosas se prueban aquí:
+
+1. **Qué ve y qué cambia cada rol**, con una consulta directa a la base y el
+   pase real de cada persona, que es el camino que la regla tiene que cortar
+   aunque el filtro del código faltara. La tabla del requisito dice, por tabla,
+   lo que cada rol ve; su columna «Cambia» dice «nadie» en esta entrega, así
+   que todo cambio hecho con la sesión de una persona se rechaza.
+2. **Los disparadores de los roles de la asignación:** no se crea una
+   asignación cuyo supervisor no tenga el rol `supervisor` ni cuyo consultor no
+   tenga el rol `consultor`, y no se quita ninguno de esos roles mientras la
+   persona tenga una asignación que no ha terminado, contada en el día de la
+   asignación, que es la fecha en la zona horaria de su cliente.
+
+**Nada queda escrito en la base.** Cada caso corre dentro de una transacción
+que crea los datos, consulta o intenta cambiar, y se deshace. Es la única forma
+limpia: un aviso no se puede quitar por diseño (HU-06.CA-13), así que si se
+dejara escrito no habría manera de limpiarlo sin rodear ese control. Lo único
+que se crea de verdad son las cuentas del servicio de autenticación —la base
+exige que el correo del usuario sea el de su cuenta—, y se quitan al terminar.
+
+Lo que NO prueba, y por qué:
+  - `parametro` y `no_reportado` no existen todavía: los crea HU-07.1 (tramo 6)
+    y sus reglas por rol van con ellas, por la Definition of Done de
+    Migración/DB. Las filas de esas dos tablas de «Reglas por rol en la base»
+    quedan sin caso hasta ese ticket; con ellas, el escenario «el consultor y
+    el reporte» y la parte de `parametro` del escenario «un consultor y los
+    datos de sus compañeros».
+  - `usuario` y `organizacion` en su parte «la propia» ya las prueba
+    tests/base/prueba-sesion.py (HU-01.2); aquí se prueba lo que HU-02.1
+    agrega: los consultores que supervisa y la organización completa para la
+    dirección.
+  - El orden de los candados por identificador (para que dos cambios
+    simultáneos no se bloqueen entre sí) no se prueba con datos: haría falta
+    provocar un bloqueo cruzado real entre dos transacciones, y una prueba así
+    es inestable. Que el disparador los tome en ese orden lo comprueba la
+    validación 1 a 1 sobre el cuerpo de la función
+    (supabase/validaciones/20261127140000_usuario_rol.sql).
+
+Uso:  python3 tests/base/prueba-usuario-rol.py
+Sale con 0 si todos los casos dan lo esperado, y con 1 si alguno falla.
+"""
+import json
+import sys
+import uuid
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(RAIZ / "scripts" / "base"))
+from base_local import psql, psql_ok  # noqa: E402
+from api_local import contenido, crear_cuenta, entrar, quitar_cuenta  # noqa: E402
+
+# Dos zonas de los extremos del mundo: una por delante del servidor (UTC) y
+# otra por detrás. A cualquier hora, exactamente una de las dos está en una
+# fecha distinta de la del servidor, y es la que discrimina si el disparador
+# cuenta el día en la zona del cliente o en la del servidor.
+ADELANTE = "Pacific/Kiritimati"  # UTC+14
+ATRAS = "Pacific/Niue"           # UTC-11
+
+# Quién es quién. «supcons» es el supervisor que además es consultor de una
+# asignación propia (HU-02.CA-10); «sinrol» no tiene ningún rol ni asignación.
+PERSONAS = ("cons1", "cons2", "cons3", "sup1", "sup2", "dir1", "supcons", "sinrol", "otra_org")
+ROLES = {
+    "cons1": ["consultor"], "cons2": ["consultor"], "cons3": ["consultor"],
+    "sup1": ["supervisor"], "sup2": ["supervisor"], "dir1": ["direccion"],
+    "supcons": ["supervisor", "consultor"], "otra_org": ["consultor", "supervisor"],
+}
+# nombre: (consultor, supervisor, cliente)
+ASIGNACIONES = {
+    "a1": ("cons1", "sup1", "c1"),
+    "a2": ("cons2", "sup2", "c2"),
+    "a3": ("supcons", "sup1", "c3"),   # la asignación propia del supervisor
+    "a4": ("cons3", "supcons", "c4"),  # el supervisado de supcons
+    "ab": ("otra_org", "otra_org_2", "cb"),
+}
+
+
+class Prueba:
+    """Lleva la cuenta de los casos, como las demás pruebas de tests/base/."""
+
+    def __init__(self, titulo: str):
+        self.titulo = titulo
+        self.resultados = []
+
+    def caso(self, nombre: str, ok: bool, detalle) -> None:
+        self.resultados.append(bool(ok))
+        print(f"{'✓' if ok else '✗'} {nombre}: {detalle}")
+
+    def cierre(self) -> int:
+        total, bien = len(self.resultados), sum(self.resultados)
+        print(f"{self.titulo}: {bien} de {total} casos dieron lo esperado.")
+        return 0 if bien == total else 1
+
+
+class Escenario:
+    """Los datos de prueba y la forma de consultarlos como cada persona.
+
+    El escenario no existe en la base: es el texto SQL que lo crea, y que cada
+    caso vuelve a correr dentro de su propia transacción, que se deshace.
+    """
+
+    def __init__(self):
+        self.org = {"a": str(uuid.uuid4()), "b": str(uuid.uuid4())}
+        self.cliente = {n: str(uuid.uuid4()) for n in ("c1", "c2", "c3", "c4", "cb")}
+        self.asignacion = {n: str(uuid.uuid4()) for n in ASIGNACIONES}
+        self.aviso = {n: str(uuid.uuid4()) for n in ASIGNACIONES}
+        self.gente = {}
+        self.claims = {}
+
+    # ---- preparación (lo único que se escribe de verdad: las cuentas) ----
+
+    def crear_cuentas(self) -> None:
+        for quien in PERSONAS + ("otra_org_2",):
+            ident, correo, clave = crear_cuenta()
+            self.gente[quien] = {"id": ident, "correo": correo, "clave": clave}
+        for quien, datos in self.gente.items():
+            self.claims[quien] = contenido(entrar(datos["correo"], datos["clave"]))
+
+    def quitar_cuentas(self) -> None:
+        for datos in self.gente.values():
+            quitar_cuenta(datos["id"])
+
+    def de(self, quien: str) -> str:
+        return "b" if quien in ("otra_org", "otra_org_2") else "a"
+
+    # ---- el escenario, como SQL ----
+
+    def setup(self, zona_de_c2: str = "America/Panama", fin_de_a2: str = "null") -> str:
+        lineas = [
+            "insert into public.organizacion (id, nombre, zona_horaria) values "
+            f"('{self.org['a']}', 'Organización A {self.org['a']}', 'America/Panama'), "
+            f"('{self.org['b']}', 'Organización B {self.org['b']}', 'America/Lima');",
+            "insert into public.usuario (id, organizacion_id, nombre, correo, telefono) values "
+            + ", ".join(f"('{d['id']}', '{self.org[self.de(q)]}', '{q}', '{d['correo']}', '+507 6000-0000')"
+                        for q, d in self.gente.items()) + ";",
+            "insert into public.usuario_rol (usuario_id, organizacion_id, rol) values "
+            + ", ".join(f"('{self.gente[q]['id']}', '{self.org[self.de(q)]}', '{rol}')"
+                        for q, lista in ROLES.items() for rol in lista)
+            + f", ('{self.gente['otra_org_2']['id']}', '{self.org['b']}', 'supervisor');",
+            "insert into public.cliente (id, organizacion_id, alias, zona_horaria) values "
+            f"('{self.cliente['c1']}', '{self.org['a']}', 'Cliente c1', 'America/Panama'), "
+            f"('{self.cliente['c2']}', '{self.org['a']}', 'Cliente c2', '{zona_de_c2}'), "
+            f"('{self.cliente['c3']}', '{self.org['a']}', 'Cliente c3', 'America/Panama'), "
+            f"('{self.cliente['c4']}', '{self.org['a']}', 'Cliente c4', 'America/Panama'), "
+            f"('{self.cliente['cb']}', '{self.org['b']}', 'Cliente cb', 'America/Lima');",
+        ]
+        asignaciones = []
+        for nombre, (consultor, supervisor, cliente) in ASIGNACIONES.items():
+            org = self.org[self.de(consultor)]
+            fin = fin_de_a2 if nombre == "a2" else "null"
+            asignaciones.append(
+                f"('{self.asignacion[nombre]}', '{org}', '{self.gente[consultor]['id']}', "
+                f"'{self.gente[supervisor]['id']}', '{self.cliente[cliente]}', current_date - 30, {fin}, "
+                "'08:00', '17:00')")
+        lineas.append("insert into public.asignacion (id, organizacion_id, consultor_id, supervisor_id, "
+                      "cliente_id, inicio, fin, hora_inicio, hora_fin) values "
+                      + ", ".join(asignaciones) + ";")
+        lineas.append("insert into public.aviso_inicio (id, organizacion_id, asignacion_id, fecha, recibido_en) "
+                      "select '%s', organizacion_id, id, current_date, now() from public.asignacion "
+                      "where id = '%s';" % (self.aviso["a1"], self.asignacion["a1"]))
+        for nombre in ("a2", "a3", "a4", "ab"):
+            lineas.append("insert into public.aviso_inicio (id, organizacion_id, asignacion_id, fecha, "
+                          "recibido_en) select '%s', organizacion_id, id, current_date, now() "
+                          "from public.asignacion where id = '%s';"
+                          % (self.aviso[nombre], self.asignacion[nombre]))
+        return "\n".join(lineas)
+
+    # ---- consultar y cambiar ----
+
+    def como(self, quien: str) -> str:
+        """Ponerse en la piel de una persona: su rol de la base y lo que dice su pase."""
+        return ("set local role authenticated;\n"
+                f"set local request.jwt.claims = '{json.dumps(self.claims[quien])}';\n")
+
+    def leer(self, quien, consultas: list, **kw) -> list:
+        """Corre varias consultas de una línea como `quien`, en una transacción que se deshace.
+
+        `quien` es el nombre de una persona, o None para el rol de quien no ha
+        entrado (`anon`): sin sesión no se ve ningún dato.
+        """
+        piel = self.como(quien) if quien else "set local role anon;\n"
+        sql = f"begin;\n{self.setup(**kw)}\n{piel}\n" + "\n".join(consultas) + "\nrollback;\n"
+        r = psql(sql)
+        if r.returncode != 0:
+            return [f"error: {r.stderr.strip().splitlines()[0]}"] * len(consultas)
+        lineas = r.stdout.splitlines()
+        if len(lineas) != len(consultas):
+            return [f"salida inesperada ({len(lineas)} líneas para {len(consultas)} consultas)"] * len(consultas)
+        return lineas
+
+    def intentar(self, sentencias: str, quien: str = None, **kw):
+        """Intenta un cambio (como `quien`, o como el rol de las migraciones). Devuelve el proceso."""
+        piel = self.como(quien) if quien else ""
+        return psql(f"begin;\n{self.setup(**kw)}\n{piel}\n{sentencias}\nrollback;\n")
+
+    def rechaza(self, sentencias: str, quien: str, comprobacion: str, esperado: str, **kw):
+        """¿La base rechazó el cambio? Devuelve (sí o no, qué pasó).
+
+        Rechazado quiere decir una de dos: la base dio error, o no dio error y
+        el dato siguió igual. Un cambio que la regla corta sin error no deja
+        huella, y comprobarlo es la única forma de distinguirlo de uno que pasó.
+        """
+        piel = self.como(quien) if quien else ""
+        r = psql(f"begin;\n{self.setup(**kw)}\n{piel}\n{sentencias}\n{comprobacion}\nrollback;\n")
+        if r.returncode != 0:
+            return True, primera(r.stderr)
+        encontrado = r.stdout.strip().splitlines()
+        if len(encontrado) != 1:
+            return False, f"la comprobación no dio una sola línea: {encontrado}"
+        if encontrado[0] == esperado:
+            return True, f"sin error, pero el dato siguió igual ({encontrado[0]})"
+        return False, f"la base aceptó el cambio: esperado «{esperado}», encontrado «{encontrado[0]}»"
+
+
+def lista(ids: str) -> list:
+    return sorted(x for x in ids.split(",") if x)
+
+
+def primera(texto: str) -> str:
+    return texto.strip().splitlines()[0] if texto.strip() else "(sin mensaje)"
+
+
+def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturaleza
+    p = Prueba("prueba-usuario-rol")
+    e = Escenario()
+    g = e.gente
+
+    fechas = psql_ok(f"select (now() at time zone '{ADELANTE}')::date, "
+                     f"(now() at time zone '{ATRAS}')::date, current_date;").strip().split("\t")
+    hoy = {"adelante": fechas[0], "atras": fechas[1], "servidor": fechas[2]}
+
+    e.crear_cuentas()
+    try:
+        # ---------------------------------------------------------------
+        # 1. La tabla usuario_rol y lo que acepta (requisito «Roles»).
+        # ---------------------------------------------------------------
+        r = e.intentar("select 1;")
+        if r.returncode != 0:
+            print(f"✗ preparación: el escenario no se pudo crear: {primera(r.stderr)}")
+            print("prueba-usuario-rol: 0 casos corridos; la tabla usuario_rol o sus reglas no están.")
+            return 1
+        p.caso("P1 se guardan los tres roles, y una persona puede tener más de uno (D-56)", True,
+               "el escenario con los tres roles se crea")
+
+        cuantos = e.leer("dir1", [f"select count(*) from public.usuario_rol "
+                                 f"where usuario_id = '{g['supcons']['id']}';"])
+        p.caso("P2 la persona con dos roles tiene sus dos filas", cuantos[0] == "2", cuantos[0])
+
+        r = e.intentar(f"insert into public.usuario_rol (usuario_id, organizacion_id, rol) "
+                       f"values ('{g['sinrol']['id']}', '{e.org['a']}', 'gerente');")
+        p.caso("N1 un rol distinto de los tres se rechaza", r.returncode != 0,
+               primera(r.stderr) if r.returncode != 0 else "la base lo aceptó")
+
+        r = e.intentar(f"insert into public.usuario_rol (usuario_id, organizacion_id, rol) "
+                       f"values ('{g['sinrol']['id']}', '{e.org['b']}', 'consultor');")
+        p.caso("N2 un rol con la organización equivocada se rechaza (llave compuesta)", r.returncode != 0,
+               primera(r.stderr) if r.returncode != 0 else "la base lo aceptó")
+
+        r = e.intentar(f"insert into public.usuario_rol (usuario_id, organizacion_id, rol) "
+                       f"values ('{g['cons1']['id']}', '{e.org['a']}', 'consultor');")
+        p.caso("N3 el mismo rol dos veces a la misma persona se rechaza (llave primaria)", r.returncode != 0,
+               primera(r.stderr) if r.returncode != 0 else "la base lo aceptó")
+
+        # ---------------------------------------------------------------
+        # 2. Qué ve cada rol (consulta directa a la base con su pase).
+        # ---------------------------------------------------------------
+        TODAS = {
+            "usuario": "select coalesce(string_agg(id::text, ',' order by id), '') from public.usuario;",
+            "usuario_rol": "select coalesce(string_agg(usuario_id::text || ':' || rol, ',' "
+                           "order by usuario_id, rol), '') from public.usuario_rol;",
+            "cliente": "select coalesce(string_agg(id::text, ',' order by id), '') from public.cliente;",
+            "asignacion": "select coalesce(string_agg(id::text, ',' order by id), '') from public.asignacion;",
+            "aviso_inicio": "select coalesce(string_agg(id::text, ',' order by id), '') "
+                            "from public.aviso_inicio;",
+        }
+        orden = ["usuario", "usuario_rol", "cliente", "asignacion", "aviso_inicio"]
+
+        def visto(quien: str) -> dict:
+            salida = e.leer(quien, [TODAS[t] for t in orden])
+            return dict(zip(orden, salida))
+
+        def iguales(obtenido: str, esperado: list) -> bool:
+            return lista(obtenido) == sorted(esperado)
+
+        v = visto("cons1")
+        p.caso("P3 un consultor sigue viendo solo su propio usuario",
+               iguales(v["usuario"], [g["cons1"]["id"]]), v["usuario"])
+        p.caso("P4 un consultor ve solo sus propios roles",
+               iguales(v["usuario_rol"], [f"{g['cons1']['id']}:consultor"]), v["usuario_rol"])
+        p.caso("P5 un consultor ve el cliente de su asignación y ninguno más",
+               iguales(v["cliente"], [e.cliente["c1"]]), v["cliente"])
+        p.caso("P6 un consultor ve su asignación y ninguna más",
+               iguales(v["asignacion"], [e.asignacion["a1"]]), v["asignacion"])
+        p.caso("P7 un consultor frente a otro: recibe solo su aviso",
+               iguales(v["aviso_inicio"], [e.aviso["a1"]]), v["aviso_inicio"])
+        p.caso("N4 un consultor no ve los datos de sus compañeros: ni su usuario, ni sus roles, ni su "
+               "cliente, ni su asignación, ni su aviso",
+               all(g["cons2"]["id"] not in v[t] and e.cliente["c2"] not in v[t]
+                   and e.asignacion["a2"] not in v[t] and e.aviso["a2"] not in v[t] for t in orden),
+               {t: v[t][:60] for t in orden})
+
+        v = visto("sup1")
+        p.caso("P8 un supervisor ve su propio usuario y los de los consultores que supervisa",
+               iguales(v["usuario"], [g["sup1"]["id"], g["cons1"]["id"], g["supcons"]["id"]]), v["usuario"])
+        p.caso("P9 un supervisor ve solo sus propios roles, no los de sus supervisados",
+               iguales(v["usuario_rol"], [f"{g['sup1']['id']}:supervisor"]), v["usuario_rol"])
+        p.caso("P10 un supervisor ve los clientes de las asignaciones que supervisa",
+               iguales(v["cliente"], [e.cliente["c1"], e.cliente["c3"]]), v["cliente"])
+        p.caso("P11 un supervisor frente a los supervisados de otro: solo las asignaciones que supervisa",
+               iguales(v["asignacion"], [e.asignacion["a1"], e.asignacion["a3"]]), v["asignacion"])
+        p.caso("P12 un supervisor frente a los supervisados de otro: solo los avisos de los suyos",
+               iguales(v["aviso_inicio"], [e.aviso["a1"], e.aviso["a3"]]), v["aviso_inicio"])
+        p.caso("N5 un supervisor no ve nada del supervisado de otro supervisor",
+               all(g["cons2"]["id"] not in v[t] and e.asignacion["a2"] not in v[t]
+                   and e.aviso["a2"] not in v[t] for t in orden), {t: v[t][:60] for t in orden})
+
+        v = visto("dir1")
+        de_a = [q for q in PERSONAS if e.de(q) == "a"]
+        p.caso("P13 la dirección ve todos los usuarios de su organización",
+               iguales(v["usuario"], [g[q]["id"] for q in de_a]), v["usuario"][:80])
+        p.caso("P14 la dirección ve todos los roles de su organización",
+               iguales(v["usuario_rol"], [f"{g[q]['id']}:{rol}" for q in de_a for rol in ROLES.get(q, [])]),
+               v["usuario_rol"][:80])
+        p.caso("P15 la dirección ve todos los clientes de su organización",
+               iguales(v["cliente"], [e.cliente[c] for c in ("c1", "c2", "c3", "c4")]), v["cliente"][:80])
+        p.caso("P16 la dirección ve todas las asignaciones de su organización",
+               iguales(v["asignacion"], [e.asignacion[a] for a in ("a1", "a2", "a3", "a4")]),
+               v["asignacion"][:80])
+        p.caso("P17 la dirección ve su organización: todos sus avisos",
+               iguales(v["aviso_inicio"], [e.aviso[a] for a in ("a1", "a2", "a3", "a4")]),
+               v["aviso_inicio"][:80])
+        p.caso("N6 la dirección no ve nada de otra organización",
+               all(g["otra_org"]["id"] not in v[t] and e.cliente["cb"] not in v[t]
+                   and e.asignacion["ab"] not in v[t] and e.aviso["ab"] not in v[t] for t in orden),
+               {t: v[t][:40] for t in orden})
+
+        v = visto("supcons")
+        p.caso("P18 el supervisor con asignación propia ve la suya y la que supervisa, y ninguna más",
+               iguales(v["asignacion"], [e.asignacion["a3"], e.asignacion["a4"]]), v["asignacion"])
+        p.caso("P19 el supervisor con asignación propia ve el aviso de la suya y los de sus supervisados, "
+               "y ninguno más",
+               iguales(v["aviso_inicio"], [e.aviso["a3"], e.aviso["a4"]]), v["aviso_inicio"])
+        p.caso("P20 el supervisor con asignación propia ve su usuario y el de su supervisado",
+               iguales(v["usuario"], [g["supcons"]["id"], g["cons3"]["id"]]), v["usuario"])
+
+        v = visto("sinrol")
+        p.caso("P21 quien no tiene rol ni asignación sigue viendo su propio usuario",
+               iguales(v["usuario"], [g["sinrol"]["id"]]), v["usuario"])
+        p.caso("N7 quien no tiene rol ni asignación no ve ningún rol, cliente, asignación ni aviso",
+               all(v[t] == "" for t in ("usuario_rol", "cliente", "asignacion", "aviso_inicio")),
+               {t: v[t] for t in orden})
+
+        # Sin sesión: el rol de quien no entró no ve ninguna fila.
+        sin_sesion = e.leer(None, [TODAS[t] for t in orden])
+        p.caso("N8 sin sesión no se ve ninguna fila de ninguna tabla",
+               all(x == "" or x.startswith("error:") for x in sin_sesion), sin_sesion)
+
+        # ---------------------------------------------------------------
+        # 3. «Cambia: nadie» — ninguna persona escribe con su sesión.
+        # ---------------------------------------------------------------
+        # La comprobación corre dentro de la misma transacción, con el rol de
+        # las migraciones, para ver el dato sin que ninguna regla lo esconda.
+        VER = "reset role; reset request.jwt.claims;\n"
+        cuantos_avisos = (VER + "select count(*)::text from public.aviso_inicio "
+                          f"where organizacion_id = '{e.org['a']}';")
+        cuantos_roles = (VER + "select count(*)::text from public.usuario_rol "
+                         f"where organizacion_id = '{e.org['a']}';")
+        cuantas_asignaciones = (VER + "select count(*)::text from public.asignacion "
+                                f"where organizacion_id = '{e.org['a']}';")
+        cuantos_clientes = (VER + "select count(*)::text from public.cliente "
+                            f"where organizacion_id = '{e.org['a']}';")
+        rol_de_cons1 = (VER + "select coalesce(string_agg(rol, ','), '(ninguno)') from public.usuario_rol "
+                        f"where usuario_id = '{g['cons1']['id']}';")
+        hora_de_a1 = (VER + "select hora_inicio::text from public.asignacion "
+                      f"where id = '{e.asignacion['a1']}';")
+        alias_de_c1 = VER + f"select alias from public.cliente where id = '{e.cliente['c1']}';"
+
+        nuevo_aviso = ("insert into public.aviso_inicio (organizacion_id, asignacion_id, fecha, recibido_en) "
+                       f"values ('{e.org['a']}', '{e.asignacion['a1']}', current_date - 1, now());")
+        for quien, etiqueta in (("cons1", "el consultor dueño de la asignación"),
+                                ("sup1", "su supervisor"), ("dir1", "la dirección")):
+            ok, detalle = e.rechaza(nuevo_aviso, quien, cuantos_avisos, "4")
+            p.caso(f"N9.{quien} ninguna persona escribe un aviso directo en la base: tampoco {etiqueta}",
+                   ok, detalle)
+
+        cambios = [
+            ("N10 la dirección no inserta roles con su sesión", "dir1",
+             f"insert into public.usuario_rol (usuario_id, organizacion_id, rol) "
+             f"values ('{g['sinrol']['id']}', '{e.org['a']}', 'consultor');", cuantos_roles, "8"),
+            ("N11 la dirección no quita roles con su sesión", "dir1",
+             f"delete from public.usuario_rol where usuario_id = '{g['cons1']['id']}';",
+             cuantos_roles, "8"),
+            ("N12 el consultor no cambia su propio rol", "cons1",
+             f"update public.usuario_rol set rol = 'direccion' where usuario_id = '{g['cons1']['id']}';",
+             rol_de_cons1, "consultor"),
+            ("N13 el consultor no cambia el horario de su asignación", "cons1",
+             f"update public.asignacion set hora_inicio = '06:00' where id = '{e.asignacion['a1']}';",
+             hora_de_a1, "08:00:00"),
+            ("N14 la dirección no quita una asignación con su sesión", "dir1",
+             f"delete from public.asignacion where id = '{e.asignacion['a2']}';", cuantas_asignaciones, "4"),
+            ("N15 la dirección no inserta asignaciones con su sesión", "dir1",
+             "insert into public.asignacion (organizacion_id, consultor_id, supervisor_id, cliente_id, "
+             f"inicio, hora_inicio, hora_fin) values ('{e.org['a']}', '{g['cons1']['id']}', "
+             f"'{g['sup2']['id']}', '{e.cliente['c1']}', current_date, '08:00', '17:00');",
+             cuantas_asignaciones, "4"),
+            ("N16 el consultor no cambia el alias de su cliente", "cons1",
+             f"update public.cliente set alias = 'Otro' where id = '{e.cliente['c1']}';",
+             alias_de_c1, "Cliente c1"),
+            ("N17 la dirección no inserta clientes con su sesión", "dir1",
+             f"insert into public.cliente (organizacion_id, alias, zona_horaria) "
+             f"values ('{e.org['a']}', 'Nuevo', 'America/Panama');", cuantos_clientes, "4"),
+            ("N18 la dirección no quita un cliente con su sesión", "dir1",
+             f"delete from public.cliente where id = '{e.cliente['c4']}';", cuantos_clientes, "4"),
+        ]
+        for nombre, quien, sentencia, comprobacion, esperado in cambios:
+            ok, detalle = e.rechaza(sentencia, quien, comprobacion, esperado)
+            p.caso(nombre, ok, detalle)
+
+        # ---------------------------------------------------------------
+        # 4. Los disparadores de los roles de la asignación.
+        # ---------------------------------------------------------------
+        def nueva_asignacion(consultor: str, supervisor: str, cliente: str, inicio="current_date - 1",
+                             fin="null") -> str:
+            return ("insert into public.asignacion (organizacion_id, consultor_id, supervisor_id, "
+                    "cliente_id, inicio, fin, hora_inicio, hora_fin) values "
+                    f"('{e.org['a']}', '{g[consultor]['id']}', '{g[supervisor]['id']}', "
+                    f"'{e.cliente[cliente]}', {inicio}, {fin}, '08:00', '17:00');")
+
+        r = e.intentar(nueva_asignacion("cons1", "cons2", "c1"))
+        p.caso("N19 no se crea una asignación cuyo supervisor no tiene el rol supervisor", r.returncode != 0,
+               primera(r.stderr) if r.returncode != 0 else "la base la aceptó")
+        r = e.intentar(nueva_asignacion("sinrol", "sup1", "c1"))
+        p.caso("N20 no se crea una asignación cuyo consultor no tiene el rol consultor", r.returncode != 0,
+               primera(r.stderr) if r.returncode != 0 else "la base la aceptó")
+        r = e.intentar(nueva_asignacion("cons2", "sup1", "c2"))
+        p.caso("P22 control de N19 y N20: con los dos roles, la asignación se crea", r.returncode == 0,
+               "creada" if r.returncode == 0 else primera(r.stderr))
+        r = e.intentar(f"update public.asignacion set supervisor_id = '{g['cons2']['id']}' "
+                       f"where id = '{e.asignacion['a1']}';")
+        p.caso("N21 tampoco se cambia una asignación para poner un supervisor sin el rol", r.returncode != 0,
+               primera(r.stderr) if r.returncode != 0 else "la base lo aceptó")
+        r = e.intentar(f"update public.asignacion set consultor_id = '{g['sinrol']['id']}' "
+                       f"where id = '{e.asignacion['a1']}';")
+        p.caso("N22 ni para poner un consultor sin el rol", r.returncode != 0,
+               primera(r.stderr) if r.returncode != 0 else "la base lo aceptó")
+
+        def quitar_rol(quien: str, rol: str) -> str:
+            return (f"delete from public.usuario_rol where usuario_id = '{g[quien]['id']}' "
+                    f"and rol = '{rol}';")
+
+        r = e.intentar(quitar_rol("sup1", "supervisor"))
+        p.caso("N23 no se quita el rol supervisor a quien supervisa una asignación vigente", r.returncode != 0,
+               primera(r.stderr) if r.returncode != 0 else "la base lo aceptó")
+        r = e.intentar(quitar_rol("cons1", "consultor"))
+        p.caso("N24 no se quita el rol consultor a quien tiene una asignación vigente", r.returncode != 0,
+               primera(r.stderr) if r.returncode != 0 else "la base lo aceptó")
+        r = e.intentar(f"update public.usuario_rol set rol = 'direccion' "
+                       f"where usuario_id = '{g['sup1']['id']}' and rol = 'supervisor';")
+        p.caso("N25 tampoco se cambia ese rol por otro con una orden de edición", r.returncode != 0,
+               primera(r.stderr) if r.returncode != 0 else "la base lo aceptó")
+        r = e.intentar(quitar_rol("supcons", "consultor"))
+        p.caso("N26 a quien es supervisor y consultor no se le quita el rol consultor mientras tenga su "
+               "asignación propia", r.returncode != 0,
+               primera(r.stderr) if r.returncode != 0 else "la base lo aceptó")
+        r = e.intentar(nueva_asignacion("cons2", "sup2", "c2", inicio="current_date + 7")
+                       + quitar_rol("sup2", "supervisor"))
+        p.caso("N27 no se quita el rol a quien supervisa una asignación que empieza la semana que viene",
+               r.returncode != 0, primera(r.stderr) if r.returncode != 0 else "la base lo aceptó")
+        r = e.intentar(quitar_rol("sup2", "supervisor"), fin_de_a2="current_date - 10")
+        p.caso("P23 control de N23 a N27: con su única asignación ya terminada, el rol se quita",
+               r.returncode == 0, "quitado" if r.returncode == 0 else primera(r.stderr))
+        r = e.intentar(quitar_rol("dir1", "direccion"))
+        p.caso("P24 el rol dirección se quita sin estorbo: no lo retiene ninguna asignación",
+               r.returncode == 0, "quitado" if r.returncode == 0 else primera(r.stderr))
+
+        # --- El último día lo marca el cliente, no el servidor.
+        for etiqueta, zona in (("adelante del servidor", ADELANTE), ("atrás del servidor", ATRAS)):
+            r = e.intentar(quitar_rol("sup2", "supervisor"), zona_de_c2=zona,
+                           fin_de_a2=f"(now() at time zone '{zona}')::date")
+            p.caso(f"N28.{zona} con fin hoy en la zona del cliente ({etiqueta}) el rol no se quita",
+                   r.returncode != 0, primera(r.stderr) if r.returncode != 0 else "la base lo aceptó")
+
+        # El discriminador: la zona cuya fecha hoy NO es la del servidor. A
+        # cualquier hora existe exactamente una de las dos, así que esta
+        # comprobación nunca se salta en silencio.
+        distintas = [(z, f) for z, f in ((ADELANTE, hoy["adelante"]), (ATRAS, hoy["atras"]))
+                     if f != hoy["servidor"]]
+        if not distintas:
+            p.caso("P25 el día lo cuenta la zona del cliente y no la del servidor", False,
+                   f"ninguna de las dos zonas difiere hoy del servidor ({hoy}); el caso no discrimina")
+        else:
+            zona, fecha = distintas[0]
+            if fecha > hoy["servidor"]:
+                # El cliente va por delante: con fin en la fecha del servidor,
+                # para el cliente la asignación terminó ayer → el rol se quita.
+                r = e.intentar(quitar_rol("sup2", "supervisor"), zona_de_c2=zona, fin_de_a2="current_date")
+                ok, dicho = r.returncode == 0, "el rol se quita"
+            else:
+                # El cliente va por detrás: con fin ayer para el servidor, para
+                # el cliente todavía es hoy → el rol no se quita.
+                r = e.intentar(quitar_rol("sup2", "supervisor"), zona_de_c2=zona,
+                               fin_de_a2="current_date - 1")
+                ok, dicho = r.returncode != 0, "el rol no se quita"
+            p.caso(f"P25 el día lo cuenta la zona del cliente ({zona}, {fecha}) y no la del servidor "
+                   f"({hoy['servidor']}): {dicho}", ok,
+                   "como se espera" if ok else (primera(r.stderr) or "la base decidió al revés"))
+    finally:
+        e.quitar_cuentas()
+
+    return p.cierre()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

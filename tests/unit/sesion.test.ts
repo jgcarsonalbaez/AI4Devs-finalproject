@@ -23,6 +23,7 @@ import {
   vieneDelPropioSitio,
 } from "@/lib/sesion/reglas";
 import { cerrar, entrar, sesionVigente } from "@/lib/sesion/vigente";
+import { SERVICIO_NO_DISPONIBLE } from "@/lib/sesion/mensajes";
 
 const ORG_A = "11111111-1111-4111-8111-111111111111";
 const YO = "44444444-4444-4444-8444-444444444444";
@@ -420,18 +421,21 @@ describe("entrar: solo con cuenta activa, con un mensaje único y desde el propi
     expect(anotado.signOut).toEqual([{ scope: "local" }]);
     expect(await cliente.auth.getSession()).toEqual({ data: { session: null }, error: null });
   });
-  it("N38 el servicio de autenticación no contesta: no se corta la sesión que el navegador ya tenía", async () => {
+  it("N38 el servicio de autenticación no contesta: se dice, y no se corta la sesión que ya había", async () => {
     // Un error sin estado es una falla pasajera del servicio, no un rechazo de
     // credenciales: cortar aquí sacaría de su sesión a quien ya estaba dentro
-    // (revisión interna de la ronda 1 del tramo 4).
+    // (revisión interna de la ronda 1 del tramo 4). Desde HU-01.3 la
+    // indisponibilidad del servicio se distingue del mensaje único, que es lo
+    // que «Entrar con cuenta activa» dejó para este ticket: el texto nuevo no
+    // dice nada de la cuenta, así que no rompe el mensaje único (D-59).
     const { cliente, anotado } = clienteFalso({ sesion: paseDeHace(HORA), servicioCaido: true });
-    expect(await entrar(cliente, credenciales, SITIO, SITIO, AHORA)).toEqual({
-      estado: "rechazada",
-      codigo: 401,
-      mensaje: MENSAJE_UNICO,
-    });
+    expect(await entrar(cliente, credenciales, SITIO, SITIO, AHORA)).toEqual(SERVICIO_NO_DISPONIBLE);
     expect(anotado.signOut).toEqual([]);
     expect(await cliente.auth.getSession()).not.toEqual({ data: { session: null }, error: null });
+  });
+  it("N38b el texto de la indisponibilidad no es el mensaje único y no nombra la cuenta", () => {
+    expect(SERVICIO_NO_DISPONIBLE.mensaje).not.toBe(MENSAJE_UNICO);
+    expect(SERVICIO_NO_DISPONIBLE.mensaje).not.toMatch(/correo|contraseña|cuenta/i);
   });
   it("N37 si la base falla al comprobar el usuario, la sesión recién creada se retira y se informa", async () => {
     const { cliente, anotado } = clienteFalso({

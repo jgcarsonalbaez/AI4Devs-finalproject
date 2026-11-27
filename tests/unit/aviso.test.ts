@@ -96,12 +96,13 @@ describe("inicio y fin comprometidos de hoy", () => {
 
   it("P6 la hora que existe dos veces toma la primera", () => {
     // En Santiago, el reloj vuelve atrás en la medianoche del 04 al 05/04/2026:
-    // las 23:30 del sábado 04 ocurren dos veces, a las 02:30 UTC (GMT-3) y a
-    // las 03:30 UTC (GMT-4). Comprobado con el motor de zonas del entorno.
+    // las 23:30 del sábado 04 ocurren dos veces, a las 02:30 UTC del día 05
+    // (GMT-3) y a las 03:30 UTC del día 05 (GMT-4). Comprobado con el motor de
+    // zonas del entorno.
     const a = asignacion({ zonaHorariaDelCliente: SANTIAGO, horaInicio: "23:30:00", horaFin: "23:59:00" });
     const sabado = new Date("2026-04-04T20:00:00Z"); // 17:00 del sábado 04 en Santiago
     expect(diaDeLaAsignacion(a, sabado)).toBe("2026-04-04");
-    expect(inicioComprometido(a, sabado).toISOString()).toBe("2026-04-04T02:30:00.000Z");
+    expect(inicioComprometido(a, sabado).toISOString()).toBe("2026-04-05T02:30:00.000Z");
   });
 
   it("N2 una hora mal escrita se rechaza con mensaje nuestro", () => {

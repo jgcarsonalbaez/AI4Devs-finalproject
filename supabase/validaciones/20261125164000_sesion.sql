@@ -48,9 +48,13 @@ filas(orden, objeto, esperado, encontrado) as (
          coalesce((select clase || ' · ' || orden || ' · ' || roles || ' · ' || usando || ' · ' || al_escribir
                    from pol where tabla = 'organizacion' and polname = 'organizacion_propia'), '(no existe)')
   union all
-  -- Ninguna otra regla permisiva en esta entrega: las de cada rol son de HU-02.1.
+  -- Lista cerrada de reglas permisivas sobre estas dos tablas. HU-01.2 dejó
+  -- solo las dos «la propia»; HU-02.1 (tramo 5) agregó usuario_por_rol, que da
+  -- al supervisor sus supervisados y a la dirección su organización, en una
+  -- regla aparte porque una migración ya unida no se edita. Cualquier otra
+  -- regla permisiva de más abre filas que estas cierran, y aquí se marca.
   select 3, 'reglas permisivas de usuario y organizacion',
-         'organizacion: organizacion_propia · usuario: usuario_propio',
+         'organizacion: organizacion_propia · usuario: usuario_por_rol · usuario: usuario_propio',
          coalesce((select string_agg(tabla || ': ' || polname, ' · ' order by tabla, polname)
                    from pol where clase = 'permisiva'), '(ninguna)')
   union all

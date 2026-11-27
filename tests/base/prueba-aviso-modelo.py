@@ -72,6 +72,17 @@ def main() -> int:
                     f"('{consultor}', '{org_a}', 'Consultor', '{correo_c}', '+507 6000-0001'), "
                     f"('{supervisor}', '{org_a}', 'Supervisor', '{correo_s}', '+507 6000-0002'), "
                     f"('{ajeno}', '{org_b}', 'De otra organización', '{correo_x}', '+51 900-000-003');")
+        if alta.returncode == 0:
+            # Desde HU-02.1 (tramo 5) la base no acepta una asignación cuyo
+            # consultor no tenga el rol consultor ni cuyo supervisor no tenga
+            # el rol supervisor, así que los usuarios de esta prueba nacen con
+            # sus roles. El de otra organización lleva los dos, porque hace de
+            # consultor y de supervisor en los casos de separación.
+            alta = psql("insert into public.usuario_rol (usuario_id, organizacion_id, rol) values "
+                        f"('{consultor}', '{org_a}', 'consultor'), "
+                        f"('{supervisor}', '{org_a}', 'supervisor'), "
+                        f"('{ajeno}', '{org_b}', 'consultor'), "
+                        f"('{ajeno}', '{org_b}', 'supervisor');")
         if alta.returncode != 0:
             print(f"✗ preparación: no se pudieron crear los usuarios de prueba: {primera_linea(alta.stderr)}")
             print("prueba-aviso-modelo: 0 casos corridos; la preparación falló.")
@@ -222,6 +233,9 @@ def main() -> int:
     finally:
         psql(f"delete from public.asignacion where organizacion_id in ('{org_a}', '{org_b}');")
         psql(f"delete from public.cliente where organizacion_id in ('{org_a}', '{org_b}');")
+        # Los roles, antes de los usuarios: la llave foránea los retiene. Las
+        # asignaciones ya se borraron arriba, así que ningún rol queda en uso.
+        psql(f"delete from public.usuario_rol where organizacion_id in ('{org_a}', '{org_b}');")
         psql(f"delete from public.usuario where organizacion_id in ('{org_a}', '{org_b}');")
         psql(f"delete from public.organizacion where id in ('{org_a}', '{org_b}');")
         for c in cuentas:

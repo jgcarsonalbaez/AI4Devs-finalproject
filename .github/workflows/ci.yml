@@ -131,6 +131,10 @@ jobs:
         run: python3 tests/base/prueba-validacion-aviso-modelo.py
       - name: La validación de la vigencia del pase detecta lo que debe
         run: python3 tests/base/prueba-validacion-vigencia-del-pase.py
+      - name: Roles, reglas por rol y candados de la asignación (HU-02.1)
+        run: python3 tests/base/prueba-usuario-rol.py
+      - name: La validación de los roles detecta lo que debe
+        run: python3 tests/base/prueba-validacion-usuario-rol.py
       # La única prueba que pasa por el cliente oficial del servicio: cookies
       # reales, entrar, cerrar y reutilizar. Antes solo corría en local, así
       # que un cambio en ese cableado podía romperse con la CI en verde.

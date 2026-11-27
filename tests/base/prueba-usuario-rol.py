@@ -358,9 +358,12 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
                {t: v[t] for t in orden})
 
         # Sin sesión: el rol de quien no entró no ve ninguna fila.
-        sin_sesion = e.leer(None, [TODAS[t] for t in orden])
-        p.caso("N8 sin sesión no se ve ninguna fila de ninguna tabla",
-               all(x == "" or x.startswith("error:") for x in sin_sesion), sin_sesion)
+        # Una consulta por transacción: el primer error aborta la transacción,
+        # así que juntas solo probarían la primera tabla.
+        for tabla in orden:
+            salida = e.leer(None, [TODAS[tabla]])[0]
+            p.caso(f"N8.{tabla} sin sesión no se ve ninguna fila de {tabla}",
+                   salida == "" or salida.startswith("error:"), salida[:90])
 
         # ---------------------------------------------------------------
         # 3. «Cambia: nadie» — ninguna persona escribe con su sesión.
@@ -442,6 +445,20 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         r = e.intentar(nueva_asignacion("cons2", "sup1", "c2"))
         p.caso("P22 control de N19 y N20: con los dos roles, la asignación se crea", r.returncode == 0,
                "creada" if r.returncode == 0 else primera(r.stderr))
+
+        # El disparador comprueba DESPUÉS de escribir, para no adelantarse a
+        # las restricciones propias de la tabla. Estos dos casos lo fijan: con
+        # el disparador en BEFORE, el mensaje habría sido el del rol.
+        r = e.intentar(nueva_asignacion("supcons", "supcons", "c3"))
+        p.caso("N19b la misma persona como consultor y supervisor se rechaza por la restricción de la "
+               "tabla, no por el rol (supcons tiene los dos roles)",
+               r.returncode != 0 and "asignacion_supervisor_distinto_check" in r.stderr, primera(r.stderr))
+        r = e.intentar("insert into public.asignacion (organizacion_id, consultor_id, supervisor_id, "
+                       "cliente_id, inicio, hora_inicio, hora_fin) values "
+                       f"('{e.org['a']}', null, '{g['sup1']['id']}', '{e.cliente['c1']}', "
+                       "current_date, '08:00', '17:00');")
+        p.caso("N19c un consultor nulo se rechaza por el NOT NULL de la columna, no por el rol",
+               r.returncode != 0 and "not-null" in r.stderr, primera(r.stderr))
         r = e.intentar(f"update public.asignacion set supervisor_id = '{g['cons2']['id']}' "
                        f"where id = '{e.asignacion['a1']}';")
         p.caso("N21 tampoco se cambia una asignación para poner un supervisor sin el rol", r.returncode != 0,

@@ -52,8 +52,11 @@ CASOS = [
     ("P1 la base tal como queda tras la migración", "", None),
 
     # ---- la tabla y sus restricciones
-    ("N1 usuario_rol admite un rol nulo",
-     "alter table public.usuario_rol alter column rol drop not null;", TABLA),
+    # El rol no puede admitir nulo —es parte de la llave primaria y la base no
+    # deja quitarle el NOT NULL—, así que el desvío que sí se puede provocar es
+    # cambiarle el tipo.
+    ("N1 el rol deja de ser text",
+     "alter table public.usuario_rol alter column rol type varchar(20);", TABLA),
     ("N2 usuario_rol admite una organización nula",
      "alter table public.usuario_rol alter column organizacion_id drop not null;", TABLA),
     ("N3 sin la llave primaria (usuario_id, rol)",
@@ -112,9 +115,12 @@ CASOS = [
     # ---- las cuatro funciones auxiliares
     ("N20 tengo_rol deja de correr con los privilegios de su dueño",
      "alter function public.tengo_rol(text) security invoker;", F_ROL),
-    ("N21 tengo_rol responde sí a cualquier rol",
-     "create or replace function public.tengo_rol(rol text) returns boolean language sql stable "
-     "security definer set search_path = '' as 'select true';", F_ROL),
+    # Esta validación comprueba las propiedades de cada función, no su cuerpo:
+    # una que respondiera «sí» a cualquier rol conservando volatilidad,
+    # privilegios, search_path y permisos pasaría por aquí. Lo que hace cada
+    # función con datos lo prueba tests/base/prueba-usuario-rol.py (con un
+    # `select true` en tengo_rol, P4, P9 y P14 fallarían).
+    ("N21 sin la función tengo_rol", "drop function public.tengo_rol(text) cascade;", F_ROL),
     ("N22 supervisa_a deja de ser STABLE",
      "create or replace function public.supervisa_a(consultor uuid) returns boolean language sql volatile "
      "security definer set search_path = '' as 'select false';", F_SUPERVISA),
@@ -130,7 +136,11 @@ CASOS = [
      "drop trigger asignacion_roles_coherentes on public.asignacion;", D_ASIGNACION),
     ("N27 el disparador de la asignación solo corre al insertar, no al cambiar",
      "drop trigger asignacion_roles_coherentes on public.asignacion;"
-     "create trigger asignacion_roles_coherentes before insert on public.asignacion "
+     "create trigger asignacion_roles_coherentes after insert on public.asignacion "
+     "for each row execute function public.comprobar_roles_de_asignacion();", D_ASIGNACION),
+    ("N27b el disparador de la asignación se adelanta a las restricciones de la tabla",
+     "drop trigger asignacion_roles_coherentes on public.asignacion;"
+     "create trigger asignacion_roles_coherentes before insert or update on public.asignacion "
      "for each row execute function public.comprobar_roles_de_asignacion();", D_ASIGNACION),
     ("N28 el disparador de la asignación queda apagado",
      "alter table public.asignacion disable trigger asignacion_roles_coherentes;", D_ASIGNACION),

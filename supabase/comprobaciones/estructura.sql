@@ -93,7 +93,14 @@ regla_buena AS (
 -- quien consulta.
 funciones_permitidas(firma) AS (VALUES
   ('public.sesion_abierta()'),
-  ('public.es_mi_organizacion(uuid)')
+  ('public.es_mi_organizacion(uuid)'),
+  -- HU-02.1: las reglas por rol las necesitan, responden sí o no sobre quien
+  -- consulta y no devuelven filas. Sin privilegios de su dueño, la regla de
+  -- usuario_rol se preguntaría por usuario_rol y no terminaría nunca.
+  ('public.tengo_rol(text)'),
+  ('public.supervisa_a(uuid)'),
+  ('public.puedo_ver_asignacion(uuid)'),
+  ('public.puedo_ver_cliente(uuid)')
 ),
 definer AS (
   SELECT p.oid::regprocedure::text AS firma

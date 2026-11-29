@@ -16,12 +16,27 @@ scripts/*.py
 scripts/*.sh
 .claude/hooks/*.py
 docs/revisiones/*-respuesta.md
+docs/revisiones/ticket-deuda-*.md
 # Fuera a propósito: tests/ (sus datos de juguete citan cosas que no existen,
-# para probar que se detectan), el código de la aplicación (todavía no cita) y
+# para probar que se detectan), el código de la aplicación y las migraciones
+# —que SÍ citan specs, pruebas y rutas en sus cabeceras desde el tramo 5, pero
+# cuyas citas no se revisan todavía: meterlas en el índice es un cambio de
+# alcance que no pidió ningún ticket, y queda anotado como mejora— y
 # los informes del revisor (docs/revisiones/<rama>-ronda<N>.md y sus
 # -corrida<M>.md): no los redactamos, son la opinión de un modelo y pueden
-# citar mal; eso es lo que la respuesta contesta. De docs/revisiones/ solo son
-# vivas las respuestas.
+# citar mal; eso es lo que la respuesta contesta. De docs/revisiones/ son vivas
+# las respuestas y los tickets de deuda (ticket-deuda-*.md): los dos los
+# redactamos nosotros y los mantenemos al día.
+#   Y quedan fuera los informes de la revisión interna (*-revision-interna.md)
+#   por OTRA razón, que hay que distinguir: esos SÍ los redactamos nosotros,
+#   pero son registros FECHADOS. Citan la línea y la cifra que había cuando se
+#   escribieron, y el charter manda no reescribir un registro histórico: la
+#   corrección se anota en la entrada nueva. Un documento vivo promete lo
+#   contrario —que toda cita suya resuelve hoy—, así que las dos cosas no caben
+#   en el mismo archivo. Comprobado el 28/11: metidos en [vivos] dan 10 rotas,
+#   y ocho están en rondas ya cerradas. (Dos de las diez son además un falso
+#   positivo del verificador: lee «Pacific/Auckland» y «Antarctica/Troll» como
+#   rutas. Queda anotado, no corregido: no lo pidió ningún ticket.)
 
 [fuentes]
 # familia: archivos donde se define cada identificador (fila de tabla que empieza por él)

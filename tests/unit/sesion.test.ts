@@ -12,7 +12,7 @@
 // prueba tests/base/prueba-sesion.py; el flujo con el cliente oficial y la base
 // local, tests/integration/sesion.test.ts (necesita la base levantada; la
 // corre también la integración continua, en su trabajo de la base).
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   MENSAJE_UNICO,
   NO_SE_CERRO,
@@ -51,7 +51,10 @@ interface Escenario {
   fila?: Fila | null; // lo que la base deja ver del propio usuario
   errorDeBase?: boolean;
   credencialesValidas?: boolean; // signInWithPassword
-  paseAlEntrar?: string;
+  // El pase que devuelve la entrada. Como función, se emite al llamarla y no
+  // antes: así una prueba puede poner el pase en el segundo en que el servicio
+  // lo emite de verdad, que es más tarde que el de la llamada (caso P21).
+  paseAlEntrar?: string | (() => string);
   // Lo que hace signOut cuando se le pide cerrar.
   //   "error":     devuelve error en el campo que su contrato declara y, como
   //                el cliente oficial con alcance local, ya ha borrado la
@@ -113,7 +116,7 @@ function clienteFalso(e: Escenario) {
         if (!e.credencialesValidas) {
           return { data: { session: null }, error: { status: 400, message: "Invalid login credentials" } };
         }
-        guardado = e.paseAlEntrar ?? null;
+        guardado = typeof e.paseAlEntrar === "function" ? e.paseAlEntrar() : (e.paseAlEntrar ?? null);
         return { data: { session: guardado ? { access_token: guardado } : null }, error: null };
       },
       async signOut(o: { scope: "local" }) {
@@ -212,6 +215,10 @@ describe("dentroDelPlazo: un día son 24 horas, y el instante exacto todavía va
   });
   it("N30 una entrada posterior a la hora de la petición responde no: no alarga la vigencia", () => {
     expect(dentroDelPlazo(new Date(AHORA.getTime() + 1000), 30, AHORA)).toBe(false);
+    // Un milisegundo también es después: «sin tolerancia» es sin tolerancia. Sin
+    // este caso, tolerar un segundo —la alternativa que D-112 descartó— pasaría
+    // la suite entera (revisión interna del paso 7 de G6, hallazgo 9).
+    expect(dentroDelPlazo(new Date(AHORA.getTime() + 1), 30, AHORA)).toBe(false);
     expect(dentroDelPlazo(new Date(AHORA.getTime() + 10 * DIA), 1, AHORA)).toBe(false);
     // En el instante exacto de la petición todavía vale: el límite es «después».
     expect(dentroDelPlazo(AHORA, 30, AHORA)).toBe(true);
@@ -374,14 +381,67 @@ describe("entrar: solo con cuenta activa, con un mensaje único y desde el propi
 
   it("P14 credenciales correctas y cuenta activa: queda dentro", async () => {
     const { cliente } = clienteFalso({ credencialesValidas: true, paseAlEntrar: paseDeHace(0), fila: filaActiva() });
-    expect(await entrar(cliente, credenciales, SITIO, SITIO, AHORA)).toEqual({
+    expect(await entrar(cliente, credenciales, SITIO, SITIO, () => AHORA)).toEqual({
       estado: "dentro",
       identidad: { usuarioId: YO, organizacionId: ORG_A },
     });
   });
+  it("P21 el pase nace en el segundo siguiente al de la llamada: entra igual (el tiempo se toma con el pase en la mano)", async () => {
+    // El servicio tarda en emitir el pase —82,5 ms de mediana, medidos el
+    // 29/11/2026 sobre 360 entradas de la base local— y le anota el segundo
+    // ENTERO en que lo emitió (GoTrue v2.192.0,
+    // internal/models/sessions.go:390: `claim.UpdatedAt.Unix()`, que trunca).
+    // Si la llamada empieza en el segundo anterior, un «ahora» tomado antes
+    // del pase lo ve nacido en el futuro, y dentroDelPlazo lo rechaza por su
+    // regla sin tolerancia (hallazgo G de la ronda 1 del tramo 4): una persona
+    // con credenciales correctas recibía el mensaje único. Es el caso I1 de la
+    // integración, que fallaba 3 de cada 22 corridas.
+    //
+    // Aquí no se inyecta el tiempo: se toca el reloj del sistema, porque lo
+    // que se prueba es justo el ORDEN del camino de producción. Con el tiempo
+    // inyectado, el doble daría por cierta la premisa que falló.
+    const segundo = segundos(AHORA);
+    // El reloj falso se instala antes de construir el escenario, porque el pase
+    // se emite tocándolo: al revés, la prueba rompería con un error oscuro en
+    // vez de un fallo legible (revisión interna del paso 7 de G6, hallazgo 11).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { cliente } = clienteFalso({
+        credencialesValidas: true,
+        fila: filaActiva(),
+        paseAlEntrar: () => {
+          vi.setSystemTime(segundo * 1000 + 30); // el pase se emite 80 ms después
+          return pase({ sub: YO, amr: [{ method: "password", timestamp: segundo }], session_id: "s-1" });
+        },
+      });
+      vi.setSystemTime(segundo * 1000 - 50); // la llamada empieza en el segundo anterior
+      expect(await entrar(cliente, credenciales, SITIO, SITIO)).toEqual({
+        estado: "dentro",
+        identidad: { usuarioId: YO, organizacionId: ORG_A },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("N39 al entrar, un momento de entrada posterior a la hora de la petición no da sesión y se corta", async () => {
+    // P21 vigila que la hora se tome con el pase en la mano; este vigila lo
+    // contrario sobre el mismo camino: que tomarla ahí no haya comprado
+    // tolerancia. N32 prueba lo mismo en «Sesión vigente», que es otro camino,
+    // así que no cubría este: con una tolerancia de una hora metida solo en
+    // `entrar`, la suite completa —unitarias e integración— pasaba igual
+    // (revisión interna del paso 7 de G6, hallazgo 1).
+    const futuro = pase({ sub: YO, amr: [{ method: "password", timestamp: segundos(AHORA) + 3600 }], session_id: "s-1" });
+    const { cliente, anotado } = clienteFalso({ credencialesValidas: true, paseAlEntrar: futuro, fila: filaActiva() });
+    expect(await entrar(cliente, credenciales, SITIO, SITIO, () => AHORA)).toEqual({
+      estado: "rechazada",
+      codigo: 401,
+      mensaje: MENSAJE_UNICO,
+    });
+    expect(anotado.signOut).toEqual([{ scope: "local" }]);
+  });
   it("N25 contraseña incorrecta o correo sin cuenta: no entra y ve el mensaje único", async () => {
     const { cliente } = clienteFalso({ credencialesValidas: false });
-    const r = await entrar(cliente, credenciales, SITIO, SITIO, AHORA);
+    const r = await entrar(cliente, credenciales, SITIO, SITIO, () => AHORA);
     expect(r).toEqual({ estado: "rechazada", codigo: 401, mensaje: MENSAJE_UNICO });
   });
   it("N26 cuenta desactivada con credenciales correctas: no queda con sesión y ve el mismo mensaje, letra por letra", async () => {
@@ -390,14 +450,14 @@ describe("entrar: solo con cuenta activa, con un mensaje único y desde el propi
       paseAlEntrar: paseDeHace(0),
       fila: { ...filaActiva(), activo: false },
     });
-    const r = await entrar(cliente, credenciales, SITIO, SITIO, AHORA);
+    const r = await entrar(cliente, credenciales, SITIO, SITIO, () => AHORA);
     expect(r).toEqual({ estado: "rechazada", codigo: 401, mensaje: MENSAJE_UNICO });
     expect(anotado.signOut).toEqual([{ scope: "local" }]);
     expect(await cliente.auth.getSession()).toEqual({ data: { session: null }, error: null });
   });
   it("N27 cuenta del servicio sin usuario en la base: el mismo mensaje y sin sesión", async () => {
     const { cliente, anotado } = clienteFalso({ credencialesValidas: true, paseAlEntrar: paseDeHace(0), fila: null });
-    expect(await entrar(cliente, credenciales, SITIO, SITIO, AHORA)).toEqual({
+    expect(await entrar(cliente, credenciales, SITIO, SITIO, () => AHORA)).toEqual({
       estado: "rechazada",
       codigo: 401,
       mensaje: MENSAJE_UNICO,
@@ -407,13 +467,13 @@ describe("entrar: solo con cuenta activa, con un mensaje único y desde el propi
   it("N28 entrada desde otro sitio o sin origen: se rechaza sin llamar al servicio", async () => {
     for (const origen of ["https://otro.example.com", null, "null"]) {
       const { cliente, anotado } = clienteFalso({ credencialesValidas: true, paseAlEntrar: paseDeHace(0), fila: filaActiva() });
-      expect(await entrar(cliente, credenciales, origen, SITIO, AHORA)).toEqual(ORIGEN_RECHAZADO);
+      expect(await entrar(cliente, credenciales, origen, SITIO, () => AHORA)).toEqual(ORIGEN_RECHAZADO);
       expect(anotado.signIn).toEqual([]);
     }
   });
   it("N36 con una sesión ya abierta en el navegador, una entrada rechazada la deja sin sesión", async () => {
     const { cliente, anotado } = clienteFalso({ sesion: paseDeHace(HORA), credencialesValidas: false });
-    expect(await entrar(cliente, credenciales, SITIO, SITIO, AHORA)).toEqual({
+    expect(await entrar(cliente, credenciales, SITIO, SITIO, () => AHORA)).toEqual({
       estado: "rechazada",
       codigo: 401,
       mensaje: MENSAJE_UNICO,
@@ -429,7 +489,7 @@ describe("entrar: solo con cuenta activa, con un mensaje único y desde el propi
     // que «Entrar con cuenta activa» dejó para este ticket: el texto nuevo no
     // dice nada de la cuenta, así que no rompe el mensaje único (D-59).
     const { cliente, anotado } = clienteFalso({ sesion: paseDeHace(HORA), servicioCaido: true });
-    expect(await entrar(cliente, credenciales, SITIO, SITIO, AHORA)).toEqual(SERVICIO_NO_DISPONIBLE);
+    expect(await entrar(cliente, credenciales, SITIO, SITIO, () => AHORA)).toEqual(SERVICIO_NO_DISPONIBLE);
     expect(anotado.signOut).toEqual([]);
     expect(await cliente.auth.getSession()).not.toEqual({ data: { session: null }, error: null });
   });
@@ -443,7 +503,7 @@ describe("entrar: solo con cuenta activa, con un mensaje único y desde el propi
       paseAlEntrar: paseDeHace(0),
       errorDeBase: true,
     });
-    await expect(entrar(cliente, credenciales, SITIO, SITIO, AHORA)).rejects.toThrow("No se pudo comprobar la sesión");
+    await expect(entrar(cliente, credenciales, SITIO, SITIO, () => AHORA)).rejects.toThrow("No se pudo comprobar la sesión");
     expect(anotado.signOut).toEqual([{ scope: "local" }]);
     expect(await cliente.auth.getSession()).toEqual({ data: { session: null }, error: null });
   });

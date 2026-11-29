@@ -116,6 +116,16 @@ async function comprobarPase<Q extends Filtrable<Q> & UnaFila>(
 /**
  * Quién hace esta petición, si tiene una sesión vigente; null si no. Es lo
  * primero que hace toda página y toda operación que use una persona.
+ *
+ * Recibe un **instante**, no un reloj como `entrar`, y es deliberado. El pase
+ * ya existe antes de esta llamada, así que el instante no puede quedar por
+ * detrás de él. `getSession()` puede renovarlo después de tomarlo, pero la
+ * renovación **no vuelve a sellar el momento de entrada**: en GoTrue v2.192.0
+ * ese sello solo lo escribe `AddClaimToSession`, llamada en
+ * `internal/tokens/service.go:921` (pase nuevo) y en
+ * `internal/api/token.go:317` (verificación de segundo factor), y el grant de
+ * renovación (`internal/tokens/service.go:188`) solo genera el pase —leído el
+ * 29/11/2026—. Si eso cambiara, este camino necesitaría el reloj de `entrar`.
  */
 export async function sesionVigente<Q extends Filtrable<Q> & UnaFila>(
   cliente: ClienteDeSesion<Q>,
@@ -158,13 +168,51 @@ function rechazoDeCredenciales(error: unknown): boolean {
  * sesión quien tiene una cuenta cuyo usuario está activo. Ante credenciales
  * incorrectas, correo sin cuenta, cuenta desactivada o cuenta sin usuario, el
  * mismo mensaje, y el navegador sin sesión.
+ *
+ * **Recibe un reloj, no un instante, y lo lee con el pase ya en la mano.** El
+ * servicio tarda en emitir el pase y le anota el segundo ENTERO en que lo
+ * emitió: GoTrue v2.192.0, `internal/models/sessions.go:390`,
+ * `claim.UpdatedAt.Unix()`, que trunca (leído el 29/11/2026; se vuelve a leer
+ * si la versión se mueve). Un instante tomado al llamar es anterior al pase,
+ * así que cuando la entrada cruzaba un salto de segundo el pase nacía «en el
+ * futuro» para quien compara, y dentroDelPlazo lo rechazaba por su regla sin
+ * tolerancia (hallazgo G de la ronda 1 del tramo 4).
+ *
+ * **Límite declarado, y no es un «siempre»:** el sello del pase lo pone el
+ * reloj del proceso del servicio de autenticación (`internal/models/amr.go:31`,
+ * `currentTime := time.Now()`, v2.192.0, leído el 29/11/2026), y el instante
+ * que se compara lo pone el reloj de este servidor. Leer el reloj después del
+ * pase cierra el desorden **dentro de un mismo reloj**, que es el término que
+ * domina contra la base local; lo que no cierra es el desfase **entre** los dos
+ * relojes, que es justo lo que la regla sin tolerancia rechaza a propósito.
+ * Contra un servicio remoto ese desfase pasa a ser el término dominante, y por
+ * ahí el camino sigue abierto.
+ *
+ * El radio del defecto corregido, mientras existió: solo esta función —ver en
+ * `sesionVigente` por qué su camino no lo sufre—, y se llevaba por delante a la
+ * persona entera, no al intento: credenciales correctas y el mensaje único en
+ * la pantalla. **Lo observado** fueron 3 corridas rojas de 22 de la suite de
+ * integración, en el caso que lo asevera directamente y en los que comprueban
+ * la sesión después. **Lo estimado:** la probabilidad es la de que un salto de
+ * segundo caiga dentro del intervalo llamada→emisión, cuya mediana se midió en
+ * 82,5 ms sobre 360 entradas de la base local (de 72,6 a 108,7), lo que da un
+ * orden de magnitud de unas pocas centésimas. El dato crudo **no está
+ * versionado**: se tomó de la bitácora del servicio durante el diagnóstico del
+ * 29/11/2026, y con el defecto corregido no se puede repetir.
+ *
+ * Por eso es un reloj y no una fecha: con una fecha inyectada, el camino de
+ * las pruebas tomaría el tiempo antes del pase y el de producción después, y
+ * ninguna prueba con tiempo inyectado podría volver a ver este fallo. Lo
+ * vigilan dos casos de tests/unit/sesion.test.ts: **P21**, que prueba el orden
+ * tocando el reloj del sistema, y **N39**, que prueba que tomarlo aquí no
+ * compró tolerancia.
  */
 export async function entrar<Q extends Filtrable<Q> & UnaFila>(
   cliente: ClienteDeSesion<Q>,
   credenciales: { correo: string; contrasena: string },
   origen: string | null | undefined,
   direccionPublica: string,
-  ahora: Date = new Date(),
+  reloj: () => Date = () => new Date(),
 ): Promise<ResultadoDeEntrar> {
   if (!vieneDelPropioSitio(origen, direccionPublica)) return ORIGEN_RECHAZADO;
   const { correo, contrasena } = credenciales;
@@ -188,7 +236,9 @@ export async function entrar<Q extends Filtrable<Q> & UnaFila>(
   }
   let identidad: Identidad | null;
   try {
-    identidad = await comprobarPase(cliente, pase, ahora);
+    // El reloj se lee aquí, con el pase ya emitido, y no al llamar: ver el
+    // porqué en la cabecera de esta función.
+    identidad = await comprobarPase(cliente, pase, reloj());
   } catch (causa) {
     // La sesión ya quedó escrita en el navegador. Si no se pudo comprobar el
     // usuario, se retira antes de informar: solo queda con sesión quien tiene

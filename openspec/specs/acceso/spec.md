@@ -73,6 +73,41 @@ llegó a comprobar nada. Lo que se distingue es el estado del sistema, no el de 
 el mensaje único sigue en pie (`tests/unit/sesion.test.ts`, N38 y N38b). **Límite que queda
 (D-77, riesgo aceptado):** el tiempo de respuesta no es el mismo en todos los casos.
 
+*Corregido en el tramo 6 (29/11/2026) · D-112:* `entrar` recibe un **reloj** y lo lee **con el pase
+ya emitido**. Antes tomaba la hora al llamar, y el servicio tarda en emitir el pase y le anota el
+**segundo entero** en que lo emitió (GoTrue v2.192.0, `internal/models/sessions.go:390`,
+`claim.UpdatedAt.Unix()`, que trunca; leído el 29/11/2026). Así que cuando la entrada cruzaba un
+salto de segundo, el pase nacía «en el futuro» para la comparación y la tercera condición de «Sesión
+vigente» lo rechazaba por su regla sin tolerancia: **una persona con credenciales correctas veía el
+mensaje único**. Observado: 3 corridas rojas de 22 de la suite de integración. Estimado: la
+probabilidad es la de que un salto de segundo caiga en el intervalo llamada→emisión, cuya mediana se
+midió en 82,5 ms sobre 360 entradas de la base local, lo que da unas pocas centésimas; el dato crudo
+de esa medición no está versionado y con el defecto corregido no se puede repetir.
+
+Lo prueban dos casos, y los dos se vieron fallar antes de aceptarlos: **P21**, que toca el reloj del
+sistema en vez de inyectar la hora, porque lo que hay que probar es el orden; y **N39**, que exige
+que tomar la hora ahí **no haya comprado tolerancia** —sin él, una tolerancia de una hora metida
+solo en la entrada pasaba la suite completa (revisión interna del paso 7 de G6)—. La regla sin
+tolerancia **no se tocó**: un momento de entrada realmente futuro sigue venciendo la sesión, en este
+camino por N39 y en el de «Sesión vigente» por N32.
+
+**Límite declarado, y no es un «siempre»:** el sello del pase lo pone el reloj del proceso del
+servicio de autenticación (`internal/models/amr.go:31`, `currentTime := time.Now()`, v2.192.0,
+leído el 29/11/2026) y la hora que se compara, el de este servidor. Leer el reloj después del pase
+cierra el desorden **dentro de un mismo reloj**; el desfase **entre** los dos relojes no lo cierra,
+y es lo que la regla sin tolerancia rechaza a propósito. Contra un servicio remoto ese desfase pasa
+a ser el término dominante y por ahí el camino sigue abierto. **Segundo límite:** la versión del
+servicio no la fija este repositorio —la elige la herramienta `supabase`—, así que v2.192.0 es la
+versión **observada** en el contenedor el 29/11/2026, no una versión fijada: una actualización de la
+herramienta puede cambiarla sin que nada lo delate.
+
+#### Scenario: la entrada cruza un salto de segundo
+- **DADO** una persona con credenciales correctas y cuenta activa, cuya entrada empieza en un
+  segundo y cuyo pase emite el servicio ya en el siguiente
+- **CUANDO** entra
+- **ENTONCES** queda con sesión: la hora con la que se compara se toma con el pase ya emitido, así
+  que el pase no puede nacer en el futuro respecto a ella
+
 #### Scenario: credenciales correctas y cuenta activa
 - **DADO** un usuario activo
 - **CUANDO** entra con su correo y su contraseña
@@ -166,7 +201,8 @@ condiciones de una sesión vigente:
    varios, vale el más antiguo, por la misma razón; y si alguno de ellos no se puede leer, tampoco
    hay momento de entrada: no se sabría cuál es el más antiguo (D-105). Un momento posterior a la
    hora de la petición tampoco da vigencia, sin tolerancia de desfase: un reloj adelantado la
-   alargaría tanto como el adelanto. Un día son 24 horas: el plazo no depende de la zona horaria ni
+   alargaría tanto como el adelanto. En la entrada, esa hora se toma **con el pase ya emitido**, no
+   al empezar, para que el propio tiempo de emisión no lo haga nacer en el futuro (D-112). Un día son 24 horas: el plazo no depende de la zona horaria ni
    de los cambios de horario (D-104).
 
 Si falla cualquiera, la sesión se cierra en el servicio y la petición se trata como sin sesión.
@@ -968,12 +1004,15 @@ familia que esta ronda estaba castigando.*
 | Desactivación | El estado activo lo comprueba el sistema —en «Sesión vigente» y en las reglas de la base—, no el bloqueo del servicio | El bloqueo del servicio no corta el pase ya emitido (prueba P4) |
 | Sesión por cookie | La sesión viaja en una cookie que gestiona el cliente oficial del servicio para el servidor; no hay pase en cabecera | El único cliente es la aplicación web |
 | Identidad ante la base | Cada petición consulta la base con el pase de la persona que la hace, a través del cliente oficial del servicio. El sistema no mantiene conexiones propias a las que les ponga la identidad a mano | Así no hay identidad que pueda quedar heredada de una petición a otra |
+| Cuándo se toma la hora al entrar (tramo 6, 29/11/2026) · D-112 | `entrar` recibe un **reloj** (`() => Date`) y lo lee **después** de que el servicio emite el pase, no al llamar | El servicio tarda en emitir el pase y le anota el segundo entero en que lo emitió (GoTrue v2.192.0, `internal/models/sessions.go:390`, `.Unix()` trunca; leído el 29/11/2026). Una hora tomada antes es anterior al pase, así que al cruzar un salto de segundo el pase nacía «en el futuro» y la condición del plazo lo rechazaba: credenciales correctas y mensaje único, en 3 de 22 corridas de la suite de integración. Con el reloj leído después, el desorden **dentro de un mismo reloj** se cierra; el desfase entre el reloj del servicio y el de este servidor no, y ese límite queda declarado en el requisito. Un instante inyectado no servía: dejaría a las pruebas tomando el tiempo antes del pase y a producción después, y ninguna prueba con tiempo inyectado volvería a ver este fallo (casos P21 y N39) |
 | Qué clave del servicio se acepta (HU-01.3, corregido el 27/11/2026) | Solo la que se **reconoce** como pública: el pase cuyo rol es `anon`, o la que empieza por `sb_publishable_`. La del sistema —el pase `service_role` o la que empieza por `sb_secret_`— se rechaza por su nombre, y una clave que no se puede identificar también. Lo comprueba `instrumentation.ts` al arrancar el servidor, antes de atender a nadie, y además `lib/sesion/entorno.ts` en cada petición | Los dos errores no cuestan igual: una clave pública legítima de un formato futuro que se rechace detiene el arranque con un mensaje que dice qué se esperaba, y se ve enseguida; una clave secreta de un formato futuro que se acepte viaja al navegador y omite las reglas de la base, y eso no se ve nunca. Por esa asimetría la lista cerrada va del lado de lo aceptado. Antes solo se rechazaba el pase `service_role`, así que una `sb_secret_` —que según la documentación del servicio, consultada el 27/11/2026, omite las reglas igual que `service_role`— pasaba como pública (revisión del tramo 5, ronda 1) |
 
 ## Riesgos aceptados
 
 | Riesgo | Decisión | Qué lo cubre mientras tanto |
 |---|---|---|
+| Un desfase entre el reloj del servicio de autenticación y el de este servidor puede hacer que el pase nazca «en el futuro» al entrar, y la regla sin tolerancia lo rechaza: credenciales correctas y mensaje único | D-112 | Leer el reloj con el pase ya emitido cierra el término que domina contra la base local; contra un servicio remoto queda el desfase, acotado por la sincronización horaria de las dos máquinas. El caso **H-4** del tramo 8 lo mide contra el servicio gestionado, que es donde importa; si aparece, la salida sería una tolerancia explícita del tamaño del desfase admitido, declarada como tal y no como un «siempre» |
+| La versión del servicio de autenticación no la fija este repositorio: la elige la herramienta `supabase`, así que las afirmaciones ancladas a GoTrue v2.192.0 pueden caducar sin que nada lo delate | D-112 | Hoy nada: la versión es la **observada** en el contenedor el 29/11/2026. Lo que lo cubriría es una comprobación que lea la etiqueta de la imagen y falle si no es la declarada, propuesta como característica futura. Mientras tanto, toda afirmación sobre esa dependencia cita versión, archivo y línea, de modo que se puede volver a comprobar a mano |
 | El servicio limita los intentos de entrada por dirección IP y no por cuenta (E-4) | D-72 | El límite por IP que el servicio declara en su documentación (comprobación documental de HU-01.6). **No se ha probado:** la prueba local no lo cubrió. H-4 lo comprueba en el servicio gestionado, y comprueba también **qué dirección ve el servicio**: la entrada la llama el servidor (E-3), y si el servicio ve la del servidor, el límite es uno solo para todos y alguien podría agotarlo y bloquear la entrada de todos |
 | El tiempo de respuesta de la entrada delata si un correo tiene cuenta (E-8) | D-77 | El mismo límite por IP, con la misma salvedad: documentado, no probado; H-4 lo comprueba |
 | Lo comprobado del servicio lo fue en una instancia local, no en la gestionada | HU-01.6 | El despliegue (H-4) repite contra el servicio gestionado las pruebas P1, P2 y P5 de HU-01.6 |

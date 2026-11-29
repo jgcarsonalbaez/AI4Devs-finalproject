@@ -71,3 +71,10 @@ tramo-4/hu-01.2-hu-06.1-sesion-aviso  # rama del tramo 4 (HU-01.2 y HU-06.1)
 tramo-5/hu-01.3-hu-02.1-hu-06.2-entrada-roles-regla  # rama del tramo 5 (HU-01.3, HU-02.1 y HU-06.2)
 tramo-6/h-3-hu-02.2-hu-07.1-datos-de-arranque  # rama del tramo 6 (H-3, HU-02.2 y HU-07.1)
 refs/pull/1/head  # referencia de git del PR en GitHub
+# Ficheros de GoTrue v2.192.0 (el servicio de autenticación), no de este
+# repositorio: los cita D-112 como ancla de versión del paso 8 del control G6.
+internal/models/sessions.go:390  # donde se trunca el segundo del momento de entrada
+internal/models/amr.go:31  # el reloj del que sale ese sello
+internal/tokens/service.go:921  # donde se sella, al emitir un pase nuevo
+internal/tokens/service.go:188  # el grant de renovación, que no vuelve a sellar
+internal/api/token.go:317  # el otro punto que sella: verificación de segundo factor

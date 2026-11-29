@@ -666,7 +666,7 @@ El sistema DEBE limitar en la base, además de por organización, qué filas ve 
 | `asignacion` | Las que tiene como consultor · las que supervisa · todas las de su organización si es dirección | Nadie |
 | `aviso_inicio` | Los de las asignaciones que puede ver | Nadie lo inserta directamente, tampoco el consultor dueño: lo crea la operación de registro de la base, llamada con su sesión, después de aplicar la regla (especificación `aviso-inicio`). Nadie edita ni quita |
 | `parametro` | Los de su organización, si es dirección | Nadie |
-| `no_reportado` | Los de las asignaciones que supervisa · todos los de su organización si es dirección. **El consultor no los ve, tampoco los suyos** | Nadie; los crea el sistema |
+| `no_reportado` | Los de las asignaciones que supervisa **quien tiene el rol supervisor** · todos los de su organización si es dirección. **El consultor no los ve, tampoco los suyos** | Nadie; los crea el sistema |
 | `organizacion` | La propia | Nadie |
 
 *Construido en HU-01.2 (25/11/2026):* las filas «la propia» de `usuario` y de `organizacion`, que
@@ -790,14 +790,49 @@ Origen: HU-02.CA-2, CA-5, CA-7, CA-8, CA-9; D-67.
 datos, desactivar y cambiar un parámetro no existen; la regla queda escrita y se prueba cuando
 cada operación se construya.
 
-*Construido en HU-02.2 (29/11/2026):* `lib/autorizacion/permisos.ts` es ese único lugar, y es
-**puro** —no importa nada de Next ni toca la base—, así que la decisión se prueba entera sin
-levantar nada (`tests/unit/autorizacion.test.ts`). La compuerta que la usa es
-`lib/autorizacion/exigir.ts`, y convierte cada respuesta en lo que la persona ve: sin sesión, al
-desvío de siempre; **dato ajeno, `notFound()`**, que es la misma página que un dato inexistente —D-67
-cumplido por el marco y no por un texto parecido—; y sin permiso, un error con el mensaje en
-español. La respuesta del dato ajeno **se reutiliza** del módulo de separación (`NO_EXISTE`), para
-que sea una en todo el sistema y no dos parecidas.
+*Construido en HU-02.2 (29/11/2026):* `lib/autorizacion/permisos.ts` es ese único lugar. **Su
+decisión es pura** —no importa nada de Next, no abre conexiones y todo lo que decide es función de
+sus argumentos—, así que se prueba entera sin levantar nada (`tests/unit/autorizacion.test.ts`); el
+fichero sí tiene una frontera de E/S, `misRoles`, que lee los roles por el cliente que se le pasa y
+puede fallar por la base. La compuerta que usa la decisión es `lib/autorizacion/exigir.ts`, y
+convierte en lo que la persona ve **dos de las tres respuestas**: sin sesión, al desvío de siempre;
+y **dato ajeno, `notFound()`**, que es la misma página que un dato inexistente —D-67 cumplido por el
+marco y no por un texto parecido—. **La tercera, sin permiso, todavía no:** se lanza un error que
+corta antes de cualquier cambio, y el mensaje en español **no llega a la persona** — lo convierte en
+respuesta HU-02.3, que el recorte v4 dejó fuera (ver el límite de abajo). La respuesta del dato ajeno
+**se reutiliza** del módulo de separación (`NO_EXISTE`), para que sea una en todo el sistema y no
+dos parecidas. **Los roles se leen solo si la decisión los necesita** (`necesitaRoles`): una
+operación de «cualquiera» rol no paga esa consulta ni hereda su modo de falla
+(`tests/unit/compuerta.test.ts`).
+
+*Corregido en la ronda 1 de la revisión del tramo 6 (29/11/2026), y escrito aquí porque lo que
+decía antes afirmaba más de lo que el código sostiene:*
+
+- **Decía que `permisos.ts` es «puro —no importa nada de Next ni toca la base—».** `misRoles` vive
+  ahí y lee la base por el cliente inyectado: la decisión es pura, el fichero no del todo (hallazgo
+  6 de la corrida 1).
+- **Decía que la operación no permitida «responde con mensaje en español y 403».** Lanzar
+  `ErrorSinPermiso` no hace que el marco responda 403 **ni que el mensaje llegue a la persona**:
+  `codigo` es el código que la decisión lleva, el error sale como un fallo no controlado del
+  servidor, y convertirlo en respuesta es HU-02.3, que el recorte v4 dejó fuera. Hallazgo 1 de la
+  corrida 1 y 2 de la corrida 2, en las dos.
+
+  **⛔ ESCENARIO «OPERACIÓN NO PERMITIDA»: NO CUMPLIDO TODAVÍA, y se declara así en vez de darse por
+  cumplido.** El escenario pide dos cosas —«**ENTONCES ve el mensaje de falta de permiso** y no se
+  crea nada»— y hoy **solo la segunda** está garantizada: se corta antes de cualquier cambio. La
+  primera la construye **HU-02.3** (HU-02.CA-11, fuera del recorte v4) y **no hay ticket de esta
+  entrega que la haga verdad**. *La primera versión de esta respuesta citaba el escenario por su
+  segunda mitad y lo declaraba cumplido: lo cazó la revisión interna del paso 7 el 29/11/2026, y era
+  exactamente el defecto que esta misma ronda estaba castigando — afirmar más de lo que el código
+  sostiene.* Atenuante, no excusa: **el camino no se alcanza en esta entrega**, porque ninguna
+  operación construida se rechaza por rol; la primera con regla de rol es registrar el aviso, en
+  HU-06.3 (tramo 8). Quien tome HU-06.3 sin HU-02.3 deja el escenario incumplido y visible.
+- **La batería que recorre el código solo mira `app/`,** y ese alcance no estaba declarado: una
+  acción del servidor expuesta desde otro sitio no tendría fila y la batería seguiría en verde. Se
+  declara, y además se vigila: el caso **N15** falla si aparece un módulo de acciones del servidor
+  fuera de `app/`. Las celdas de HU-02.4 no cerrarían ese hueco por sí solas —una operación que
+  nadie descubre no genera celda—; lo que de verdad respalda es que **las reglas de la base cortan
+  igual**, y esas no dependen de descubrir la acción. Hallazgo 2 de la corrida 1 y 3 de la corrida 2.
 
 **El orden de las dos preguntas es parte de la regla:** primero el rol, después el dato. La
 respuesta del rol no depende del dato, así que darla primero no revela nada de él; al revés, a quien
@@ -877,16 +912,41 @@ que «Cambia: nadie» se cumple por privilegio.
 sin fila hace fallar la batería y la nombra (casos P9 y N10), y una fila que quedó nombrando algo
 que ya no está también (caso P10, el cruce inverso). El caso **N11** comprueba que toda operación
 construida pase por el lugar de autorización, y las **dos excepciones** del requisito —la entrada y
-la ejecución recurrente— están en el catálogo por nombre, con el control P11 de que son exactamente
-esas dos. Las operaciones salen de recorrer el código, como pide el requisito, no del lugar de
-autorización.
+la ejecución recurrente— están en el catálogo por nombre. El control **P11** exige que las
+operaciones que no pasan por ahí sean **exactamente las de una lista enumerada**
+(`FUERA_DE_LA_AUTORIZACION`), y que entre ellas estén nombradas las dos excepciones. Las operaciones
+salen de recorrer el código, como pide el requisito, no del lugar de autorización.
 
-**Límite declarado de ese recorrido:** son búsquedas en el texto, no un análisis del código. No ven
-una acción escrita como constante con función flecha, ni una ruta paralela o interceptada —formas que
-esta entrega no usa—, y la comprobación de «pasa por la autorización» corta el trozo de cada función
-por el siguiente `export`, así que una función envuelta en otra no se separaría. Cada límite tiene su
-control en la prueba, y lo que cierra el hueco de verdad es la parte de celdas de esta misma matriz,
-en HU-02.4.
+*Corregido en la ronda 1 del tramo 6:* P11 solo pedía «al menos dos», así que una **tercera**
+operación podía declararse con `excepcion: "la entrada"` y `porLaAutorizacion: false`, saltarse la
+compuerta y dejar la batería entera en verde —N11 la excluye por tener excepción y P6 solo mira que
+el nombre de la excepción sea uno de los dos—. Eso rompía «Hay dos excepciones y no hay más».
+Hallazgo 3 de la corrida 1. Enumerar en vez de contar es el mismo criterio de las nueve celdas por
+tabla.
+
+**Límite declarado de ese recorrido:** son búsquedas en el texto, no un análisis del código, y
+**solo recorren `app/`**. No ven una acción escrita como constante con función flecha, ni una ruta
+paralela o interceptada —formas que esta entrega no usa—, y la comprobación de «pasa por la
+autorización» corta el trozo de cada función por el siguiente `export`, así que una función envuelta
+en otra no se separaría. Cada límite tiene su control en la prueba, y el del directorio tiene el
+caso **N15**, que falla si aparece un módulo de acciones del servidor fuera de `app/`.
+
+*Corregido en la ronda 1 del tramo 6:* el alcance `app/` no estaba declarado, y aquí decía que «lo
+que cierra el hueco de verdad es la parte de celdas de esta misma matriz, en HU-02.4». Eso afirma
+más de lo que las celdas hacen: **una operación que nadie descubre no genera ninguna celda**, así
+que las celdas no pueden cerrar el hueco del descubrimiento. Lo que respalda ese hueco son **las
+reglas por rol de la base cuando la acción actúa con la sesión de la persona**, que es como actúan
+todas las construidas: ahí la regla corta sin necesidad de descubrir la acción. Y lo vigila N15.
+Hallazgo 2 de la corrida 1 y 3 de la corrida 2, en las dos.
+
+**Y lo que ese respaldo NO cubre, dicho porque la primera redacción de esta corrección lo callaba:**
+frente a la **credencial del sistema** las reglas de fila no respaldan nada, porque ese rol lleva
+`rolbypassrls` y se las salta por definición. Una acción no descubierta que la usara no la cortaría
+ninguna regla. Hoy no puede ocurrir por otra razón —la aplicación rechaza al arrancar una clave
+secreta puesta en el cliente—, que es un hecho del arranque y no de las reglas, y la única operación
+prevista con esa credencial es la ejecución recurrente, que está en el catálogo como excepción. *Lo
+cazó la revisión interna del paso 7 el 29/11/2026, midiendo `rolbypassrls` en el motor: era la misma
+familia que esta ronda estaba castigando.*
 
 #### Scenario: operación sin fila
 - **CUANDO** existe una ruta o acción del servidor sin fila en la matriz, o que no pasa por el lugar de autorización

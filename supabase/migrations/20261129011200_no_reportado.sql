@@ -24,9 +24,10 @@
 --      restrictiva de separación por organización.
 --   4. Las dos reglas permisivas por rol, solo de lectura («Cambia: nadie»):
 --        · parametro_por_rol      — los de su organización, si es dirección.
---        · no_reportado_por_rol   — los de las asignaciones que supervisa, y
---          todos los de su organización si es dirección. EL CONSULTOR NO LOS
---          VE, TAMPOCO LOS SUYOS (D-62).
+--        · no_reportado_por_rol   — los de las asignaciones que supervisa
+--          QUIEN TIENE EL ROL SUPERVISOR, y todos los de su organización si es
+--          dirección. EL CONSULTOR NO LOS VE, TAMPOCO LOS SUYOS (D-62). El rol
+--          se exige además del vínculo: ver la nota del bloque 5.
 --   5. public.crear_parametros_de_organizacion() y su disparador: toda
 --      organización nace con su margen de 60 y su intervalo de 5. Así no
 --      depende de que la carga se acuerde de crearlos.
@@ -48,9 +49,13 @@
 --   función nueva con los privilegios de su dueño: así la lista cerrada de
 --   supabase/comprobaciones/estructura.sql no crece y no se añade superficie de
 --   confianza. El EXISTS lee public.asignacion con los permisos de quien
---   consulta, así que la regla por rol de esa tabla —que ya limita lo que cada
---   quien ve— se aplica también aquí, y la restrictiva de separación sigue
---   mandando por encima de las dos.
+--   consulta, así que la regla por rol de esa tabla se aplica también aquí, y
+--   la restrictiva de separación sigue mandando por encima de las dos.
+--   CORREGIDO EN LA RONDA 1 DEL TRAMO 6: esa frase decía que la regla de
+--   `asignacion` «ya limita lo que cada quien ve», y se apoyaba en ella. No
+--   alcanza: esa regla autoriza por el VÍNCULO (`auth.uid() IN (consultor_id,
+--   supervisor_id)`), sin pedir rol, igual que decía esta. Por eso el rol se
+--   exige aquí explícitamente y no se delega en el EXISTS.
 --
 -- DÓNDE SE CALCULA LA FECHA, Y POR QUÉ AQUÍ (control F4 del charter)
 --   `vigente_desde` se calcula en el motor, con sus tipos: `now() AT TIME ZONE
@@ -65,6 +70,11 @@
 --   - **`minutos_retraso` no lleva CHECK.** La especificación no lo pide y
 --     quien calcula ese número es HU-07.2 (tramo 7). Queda dicho, no olvidado:
 --     hoy la base aceptaría un retraso negativo si alguien lo escribiera.
+--     *Y no se contradice con los CHECK de finitud añadidos en la ronda 1 del
+--     tramo 6: son dos familias distintas. Un retraso negativo es una REGLA DE
+--     NEGOCIO, y su dueño es quien calcula el número; un `'infinity'` en una
+--     fecha o un instante es un VALOR IMPOSIBLE DEL TIPO, que ninguna regla de
+--     negocio puede interpretar y que el control F4 manda no poder construir.*
 --   - **El parámetro VIGENTE no se calcula aquí.** Esta migración guarda los
 --     valores con su fecha; cuál rige hoy —el de la `vigente_desde` más
 --     reciente que no pasa de la fecha de hoy de la organización— es la regla
@@ -120,6 +130,12 @@ BEGIN
         CHECK (clave <> 'margen_minutos' OR valor > 0),
       CONSTRAINT parametro_intervalo_check
         CHECK (clave <> 'intervalo_minutos' OR (valor >= 5 AND valor % 5 = 0)),
+      -- `date` admite 'infinity' y '-infinity', que no son días del
+      -- calendario: con uno de ellos la regla del parámetro vigente no
+      -- compara nada real. El tipo no puede construir el valor imposible
+      -- (control F4). Hallazgo 8 de la corrida 1 de la ronda 1 del tramo 6.
+      CONSTRAINT parametro_vigente_desde_finita_check
+        CHECK (pg_catalog.isfinite(vigente_desde)),
       CONSTRAINT parametro_organizacion_id_clave_vigente_desde_key
         UNIQUE (organizacion_id, clave, vigente_desde)
     );
@@ -159,6 +175,21 @@ BEGIN
       CONSTRAINT no_reportado_pkey PRIMARY KEY (id),
       CONSTRAINT no_reportado_asignacion_fkey FOREIGN KEY (asignacion_id, organizacion_id)
         REFERENCES public.asignacion (id, organizacion_id),
+      -- Los tres instantes y días son reales, no 'infinity'. El contrato habla
+      -- del día del no reportado, del instante en que se detectó y del
+      -- instante en que el correo se aceptó: con un infinito, el límite de 24
+      -- horas de HU-07.2 no se puede calcular y la fila no cae en ninguna
+      -- clasificación temporal. Control F4: el tipo no construye el valor
+      -- imposible, en vez de descubrirlo tarde. Hallazgo 8 de la corrida 1 de
+      -- la ronda 1 del tramo 6.
+      CONSTRAINT no_reportado_fecha_finita_check
+        CHECK (pg_catalog.isfinite(fecha)),
+      CONSTRAINT no_reportado_detectado_en_finito_check
+        CHECK (pg_catalog.isfinite(detectado_en)),
+      -- Nulo es «sin notificar» y sigue valiendo; lo que no vale es un
+      -- infinito haciéndose pasar por el instante de la aceptación.
+      CONSTRAINT no_reportado_notificado_en_finito_check
+        CHECK (notificado_en IS NULL OR pg_catalog.isfinite(notificado_en)),
       CONSTRAINT no_reportado_asignacion_id_fecha_key UNIQUE (asignacion_id, fecha)
     );
   EXCEPTION WHEN OTHERS THEN
@@ -254,9 +285,21 @@ BEGIN
     SELECT * FROM (VALUES
       ('parametro',    'parametro_por_rol',
        'public.tengo_rol(''direccion''::text)'),
+      -- EL ROL SE EXIGE, NO SE DEDUCE DEL VÍNCULO. Aparecer como
+      -- `supervisor_id` de una asignación no es tener el rol supervisor: el
+      -- candado de HU-02.1 solo impide quitar el rol MIENTRAS la asignación no
+      -- haya terminado, así que al terminar se puede quitar y el vínculo
+      -- histórico queda. Sin `tengo_rol('supervisor')`, quien quedara solo con
+      -- rol consultor seguiría viendo los no reportados de esas asignaciones,
+      -- contra D-62 —el consultor no los ve, tampoco los suyos—. Y la regla de
+      -- `asignacion` no lo rescata: también autoriza por el vínculo
+      -- (`auth.uid() IN (consultor_id, supervisor_id)`), sin pedir el rol.
+      -- Hallazgo 1 de la corrida 2 de la ronda 1 del tramo 6; la corrida 1 lo
+      -- trajo como sospecha que no podía demostrar con los fragmentos.
       ('no_reportado', 'no_reportado_por_rol',
-       'public.tengo_rol(''direccion''::text) OR EXISTS (SELECT 1 FROM public.asignacion a '
-       'WHERE a.id = no_reportado.asignacion_id AND a.supervisor_id = (SELECT auth.uid()))')
+       'public.tengo_rol(''direccion''::text) OR (public.tengo_rol(''supervisor''::text) '
+       'AND EXISTS (SELECT 1 FROM public.asignacion a '
+       'WHERE a.id = no_reportado.asignacion_id AND a.supervisor_id = (SELECT auth.uid())))')
     ) AS t(tabla, regla, condicion)
   LOOP
     BEGIN

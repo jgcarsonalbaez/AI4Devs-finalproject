@@ -143,6 +143,60 @@ def main() -> int:
     finally:
         comprobar.psql_ok, comprobar.leer_sql, comprobar.COMPROBACION = originales
 
+    # -------------------------------------------------------------------
+    # `limpiar()` y `limpieza_incompleta()`: un positivo y un negativo.
+    #
+    # Deciden si una prueba entera va a rojo, y entraron en la ronda 1 del
+    # tramo 6 con una sola evidencia: un mutante manual. La regla propia es un
+    # positivo y un negativo POR PIEZA, automáticos; lo cazó la revisión
+    # interna del paso 7 (29/11/2026). Son dos casos sin base: `limpiar` se
+    # prueba con su `psql` sustituido, porque lo que se mide es su decisión, no
+    # que el motor responda.
+    # -------------------------------------------------------------------
+    import base_local  # noqa: PLC0415 — se importa aquí para poder sustituir su psql
+
+    psql_original, fallidas_original = base_local.psql, list(base_local._LIMPIEZAS_FALLIDAS)
+    try:
+        base_local._LIMPIEZAS_FALLIDAS.clear()
+
+        class Respuesta:
+            def __init__(self, codigo, error=""):
+                self.returncode, self.stdout, self.stderr = codigo, "", error
+
+        base_local.psql = lambda sql, **kw: Respuesta(0)
+        ok = base_local.limpiar("delete from public.nada;", "algo que sí se borra")
+        caso("P6 limpiar() da por buena la limpieza que funcionó, y no deja constancia",
+             ok is True and base_local.limpieza_incompleta() == [], str(base_local.limpieza_incompleta()))
+
+        base_local.psql = lambda sql, **kw: Respuesta(1, 'ERROR:  relation "x" does not exist')
+        salida = io.StringIO()
+        real, sys.stdout = sys.stdout, salida
+        try:
+            ok = base_local.limpiar("delete from public.x;", "lo que no se pudo borrar")
+        finally:
+            sys.stdout = real
+        caso("N14 limpiar() devuelve falso, lo dice con nuestro mensaje y DEJA CONSTANCIA "
+             "para que el cierre de la prueba la ponga en rojo",
+             ok is False
+             and base_local.limpieza_incompleta() == ["lo que no se pudo borrar"]
+             and "LIMPIEZA FALLIDA" in salida.getvalue()
+             and "relation" in salida.getvalue(),
+             f"devolvió {ok}, constancia {base_local.limpieza_incompleta()}")
+
+        # El control de los dos: la constancia se ACUMULA y `limpieza_incompleta`
+        # devuelve una COPIA. Sin esto, una lista compartida dejaría que quien la
+        # lea la vacíe sin querer, y el cierre no vería nada.
+        base_local.limpiar("delete from public.y;", "otra que tampoco")
+        copia = base_local.limpieza_incompleta()
+        copia.append("inventada")
+        caso("P7 control: la constancia se acumula y limpieza_incompleta() devuelve una copia",
+             len(base_local.limpieza_incompleta()) == 2 and "inventada" not in base_local.limpieza_incompleta(),
+             str(base_local.limpieza_incompleta()))
+    finally:
+        base_local.psql = psql_original
+        base_local._LIMPIEZAS_FALLIDAS.clear()
+        base_local._LIMPIEZAS_FALLIDAS.extend(fallidas_original)
+
     malos = resultados.count(False)
     print(f"prueba-scripts-base: {len(resultados) - malos} de {len(resultados)} casos dan lo esperado.")
     return 1 if malos else 0

@@ -85,7 +85,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "scripts" / "base"))
-from base_local import contenedor, psql, psql_ok  # noqa: E402
+from base_local import contenedor, limpiar, limpieza_incompleta, psql, psql_ok  # noqa: E402
 
 # Cuánto se le da a una sesión para bloquearse antes de mirar si lo hizo. El
 # detector de bloqueos cruzados del motor espera 1 s por omisión, así que este
@@ -213,12 +213,17 @@ def main() -> int:
     finally:
         # Los parámetros que el disparador de HU-07.1 le crea a toda
         # organización, antes de la organización: la llave foránea la retiene.
-        psql(f"delete from public.parametro where organizacion_id = '{org}';")
-        limpieza = psql(f"delete from public.organizacion where id = '{org}';")
-        if limpieza.returncode != 0:
-            print(f"AVISO: no se pudo borrar la organización de prueba {org}: "
-                  f"{limpieza.stderr.strip()[:160]}")
+        limpiar(f"delete from public.parametro where organizacion_id = '{org}';",
+                "parámetros de la organización de prueba")
+        limpiar(f"delete from public.organizacion where id = '{org}';",
+                f"organización de prueba {org}")
 
+    sucias = limpieza_incompleta()
+    if sucias:
+        resultado = p.cierre()
+        print(f"prueba-candados-concurrencia: ROJO por la limpieza, no por los casos — "
+              f"quedó sin hacer: {', '.join(sucias)}.")
+        return 1 if resultado == 0 else resultado
     return p.cierre()
 
 

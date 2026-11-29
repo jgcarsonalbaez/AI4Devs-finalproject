@@ -30,7 +30,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "scripts" / "base"))
-from base_local import psql, psql_ok  # noqa: E402
+from base_local import limpiar, limpieza_incompleta, psql, psql_ok  # noqa: E402
 from api_local import (api, con_pase, contenido, crear_cuenta, entrar, entrar_completo,  # noqa: E402
                        quitar_cuenta, responde)
 
@@ -171,16 +171,23 @@ def main() -> int:
         caso("P7 la otra sesión de la misma cuenta sigue abierta: el cierre es solo de este navegador "
              "(cerrar las demás es HU-01.CA-11, fuera de esta entrega)", len(filas or []) == 1, (codigo, filas))
     finally:
-        psql(f"delete from public.usuario where organizacion_id in ('{org_a}', '{org_b}');")
+        limpiar(f"delete from public.usuario where organizacion_id in ('{org_a}', '{org_b}');",
+                "usuarios de prueba")
         # Los parámetros que el disparador de HU-07.1 le crea a toda
         # organización, antes de la organización: la llave foránea la retiene.
-        psql(f"delete from public.parametro where organizacion_id in ('{org_a}', '{org_b}');")
-        psql(f"delete from public.organizacion where id in ('{org_a}', '{org_b}');")
+        limpiar(f"delete from public.parametro where organizacion_id in ('{org_a}', '{org_b}');",
+                "parámetros de las organizaciones de prueba")
+        limpiar(f"delete from public.organizacion where id in ('{org_a}', '{org_b}');",
+                "organizaciones de prueba")
         for c in cuentas:
             quitar_cuenta(c)
 
     total, bien = len(resultados), sum(resultados)
     print(f"prueba-sesion: {bien} de {total} casos dieron lo esperado.")
+    sucias = limpieza_incompleta()
+    if sucias:
+        print(f"prueba-sesion: ROJO por la limpieza, no por los casos — quedó sin hacer: {', '.join(sucias)}.")
+        return 1
     return 0 if bien == total else 1
 
 

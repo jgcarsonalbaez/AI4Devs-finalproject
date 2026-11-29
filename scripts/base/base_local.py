@@ -60,6 +60,57 @@ def leer_sql(fichero: Path) -> str:
         sys.exit(f"ERROR: no se puede leer {fichero} ({type(e).__name__}: {e}).")
 
 
+# Las limpiezas que fallaron en esta corrida. Es estado del módulo a propósito:
+# así cada limpieza se escribe en una línea y el cierre de la prueba no tiene
+# que acarrear una lista por todas sus funciones.
+_LIMPIEZAS_FALLIDAS: list = []
+
+
+def anotar_limpieza_fallida(que: str) -> None:
+    """Deja constancia de una limpieza que no se hizo, sin pasar por psql.
+
+    La usan las limpiezas que no son SQL —quitar una cuenta del servicio de
+    autenticación, por ejemplo—, para que acaben en el mismo sitio que las de
+    `limpiar()` y el cierre de la prueba las vea. Antes esas se limitaban a
+    imprimir un aviso y la prueba salía en verde dejando cuentas atrás; lo cazó
+    la revisión interna del paso 7 el 29/11/2026, midiendo `auth.users`.
+    """
+    _LIMPIEZAS_FALLIDAS.append(que)
+
+
+def limpiar(sql: str, que: str) -> bool:
+    """Una limpieza de prueba que NO SE CALLA si falla.
+
+    Por qué existe (hallazgo 7 de la corrida 2 de la ronda 1 del tramo 6): las
+    limpiezas del `finally` se escribían con `psql()` sin mirar el resultado. Si
+    una fallaba, la siguiente también podía fallar —una organización no se borra
+    mientras sus filas la retengan— y la prueba terminaba en VERDE dejando datos
+    atrás; la de después corría sobre una base contaminada y podía fallar por
+    duplicados o, peor, pasar usando filas residuales. Es la familia del
+    pendiente #14: una limpieza que falla sin decirlo parece hecha.
+
+    No usa `sys.exit` ni lanza, porque corre dentro de un `finally`: cortar ahí
+    taparía el resultado de los casos, que es lo que la prueba fue a averiguar.
+    Lo que hace es dejar constancia, y `limpieza_incompleta()` pone la prueba en
+    rojo al cerrar — el fallo tiene radio, y el radio es la prueba, no la
+    corrida entera.
+    """
+    r = psql(sql)
+    if r.returncode == 0:
+        return True
+    motivo = (r.stderr.strip().splitlines() or ["(sin mensaje)"])[0]
+    _LIMPIEZAS_FALLIDAS.append(que)
+    print(f"✗ LIMPIEZA FALLIDA ({que}): {motivo[:200]}")
+    print("  La base queda con datos de prueba: las pruebas siguientes corren sobre un estado sucio. "
+          "Rehaz la base con `supabase db reset` antes de volver a creerlas.")
+    return False
+
+
+def limpieza_incompleta() -> list:
+    """Las limpiezas que fallaron, para que el cierre de la prueba las nombre."""
+    return list(_LIMPIEZAS_FALLIDAS)
+
+
 def psql_ok(sql: str) -> str:
     """Como psql(), pero detiene la prueba con nuestro mensaje si falla."""
     r = psql(sql)

@@ -40,7 +40,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "scripts" / "base"))
-from base_local import psql, psql_ok  # noqa: E402
+from base_local import anotar_limpieza_fallida, limpiar, limpieza_incompleta, psql, psql_ok  # noqa: E402
 
 
 def entorno() -> dict:
@@ -88,14 +88,40 @@ def entrar(correo: str, clave: str) -> str:
     return cuerpo["access_token"]
 
 
-def crear_cuenta() -> tuple[str, str]:
-    """Crea una cuenta de prueba con correo de example.com. Devuelve (correo, clave)."""
+def crear_cuenta() -> tuple[str, str, str]:
+    """Crea una cuenta de prueba con correo de example.com. Devuelve (id, correo, clave).
+
+    DEVUELVE EL IDENTIFICADOR a propósito, y es una corrección: antes devolvía
+    solo el correo y la clave, así que esta prueba **no podía** quitar las dos
+    cuentas que crea y las dejaba en el servicio de autenticación en cada
+    corrida. Medido el 29/11/2026 por la revisión interna del paso 7: después de
+    la batería completa `auth.users` tenía 8 filas, las 6 de arranque y estas
+    dos, con la marca de tiempo de esa misma corrida.
+    """
     correo, clave = f"prueba-{uuid.uuid4()}@example.com", f"Prueba-{uuid.uuid4()}"
     codigo, cuerpo = api("POST", "/auth/v1/admin/users", {"email": correo, "password": clave, "email_confirm": True},
                          pase=ENV["SERVICE_ROLE_KEY"], clave=ENV["SERVICE_ROLE_KEY"])
     if codigo != 200:
         sys.exit(f"ERROR: no se pudo crear la cuenta de prueba ({codigo}): {cuerpo}")
-    return correo, clave
+    return cuerpo["id"], correo, clave
+
+
+def quitar_cuenta(identificador: str) -> bool:
+    """Quita una cuenta de prueba. Si no se puede, lo dice y deja constancia.
+
+    Esta prueba tiene su propio cliente de la API —no usa `api_local`—, así que
+    también tiene su propio borrado; la constancia va al mismo sitio, para que
+    el cierre la vea.
+    """
+    codigo, cuerpo = api("DELETE", f"/auth/v1/admin/users/{identificador}", None,
+                         pase=ENV["SERVICE_ROLE_KEY"], clave=ENV["SERVICE_ROLE_KEY"])
+    if codigo == 200:
+        return True
+    print(f"✗ LIMPIEZA FALLIDA (cuenta de prueba {identificador}): {codigo} {cuerpo}")
+    print("  El servicio de autenticación queda con cuentas de prueba. Rehaz la base con "
+          "`supabase db reset` antes de volver a creer estas pruebas.")
+    anotar_limpieza_fallida(f"cuenta de prueba {identificador}")
+    return False
 
 
 def contenido(pase: str) -> dict:
@@ -124,11 +150,15 @@ def main() -> int:
     nombre_org = f"Organización de prueba {uuid.uuid4()}"
     org_id = psql_ok(f"insert into public.organizacion (nombre, zona_horaria) "
                      f"values ('{nombre_org}', 'America/Panama') returning id;").strip()
-    correo, clave = crear_cuenta()
+    cuentas = []
+    id_cuenta, correo, clave = crear_cuenta()
+    cuentas.append(id_cuenta)
     pase_a, pase_b = entrar(correo, clave), entrar(correo, clave)
     # Otra cuenta, con su propia sesión abierta: para probar que una sesión
     # ajena no vale aunque esté abierta.
-    pase_otra = entrar(*crear_cuenta())
+    id_otra, correo_otra, clave_otra = crear_cuenta()
+    cuentas.append(id_otra)
+    pase_otra = entrar(correo_otra, clave_otra)
 
     try:
         # sesion_abierta(): la comprobación que la spec dejó para este ticket.
@@ -331,13 +361,26 @@ def main() -> int:
              psql("begin; insert into public.organizacion (nombre) values ('N22'); rollback;").returncode != 0,
              "se rechaza")
     finally:
-        # Los parámetros que el disparador de HU-07.1 le crea a toda
-        # organización, antes de la organización: la llave foránea la retiene.
-        psql_ok(f"delete from public.parametro where organizacion_id = '{org_id}';")
-        psql_ok(f"delete from public.organizacion where id = '{org_id}';")
+        # Se limpia con `limpiar()`, no con `psql_ok`: `psql_ok` termina el
+        # proceso, y dentro de un `finally` eso taparía el resultado de los 40
+        # casos que esta prueba fue a averiguar. Un fallo tiene radio, y el radio
+        # es la prueba, no la corrida (control F4). Los parámetros que el
+        # disparador de HU-07.1 le crea a la organización van antes que ella: la
+        # llave foránea la retiene.
+        limpiar(f"delete from public.parametro where organizacion_id = '{org_id}';",
+                "parámetros de la organización de prueba")
+        limpiar(f"delete from public.organizacion where id = '{org_id}';",
+                "organización de prueba")
+        for c in cuentas:
+            quitar_cuenta(c)
 
     malos = resultados.count(False)
     print(f"prueba-acceso-organizacion: {len(resultados) - malos} de {len(resultados)} casos dan lo esperado.")
+    sucias = limpieza_incompleta()
+    if sucias:
+        print(f"prueba-acceso-organizacion: ROJO por la limpieza, no por los casos — "
+              f"quedó sin hacer: {', '.join(sucias)}.")
+        return 1
     return 1 if malos else 0
 
 

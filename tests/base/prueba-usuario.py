@@ -34,7 +34,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "scripts" / "base"))
-from base_local import psql, psql_ok  # noqa: E402
+from base_local import limpiar, limpieza_incompleta, psql, psql_ok  # noqa: E402
 from api_local import (api, como_sistema, con_pase, contenido, crear_cuenta, entrar, entrar_completo,  # noqa: E402
                        quitar_cuenta, responde)
 
@@ -289,16 +289,23 @@ def main() -> int:
         caso("N23 la persona no puede vaciar la tabla usuario", r.returncode != 0,
              "se rechaza" if r.returncode else "se aceptó")
     finally:
-        psql(f"delete from public.usuario where id in ('{id_1}', '{id_2}', '{id_3}');")
+        limpiar(f"delete from public.usuario where id in ('{id_1}', '{id_2}', '{id_3}');",
+                "usuarios de prueba")
         for cuenta in cuentas:
             quitar_cuenta(cuenta)
         # Los parámetros que el disparador de HU-07.1 le crea a toda
         # organización, antes de la organización: la llave foránea la retiene.
-        psql(f"delete from public.parametro where organizacion_id in ('{org_a}', '{org_b}');")
-        psql(f"delete from public.organizacion where id in ('{org_a}', '{org_b}');")
+        limpiar(f"delete from public.parametro where organizacion_id in ('{org_a}', '{org_b}');",
+                "parámetros de las organizaciones de prueba")
+        limpiar(f"delete from public.organizacion where id in ('{org_a}', '{org_b}');",
+                "organizaciones de prueba")
 
     malos = resultados.count(False)
     print(f"prueba-usuario: {len(resultados) - malos} de {len(resultados)} casos dan lo esperado.")
+    sucias = limpieza_incompleta()
+    if sucias:
+        print(f"prueba-usuario: ROJO por la limpieza, no por los casos — quedó sin hacer: {', '.join(sucias)}.")
+        return 1
     return 1 if malos else 0
 
 

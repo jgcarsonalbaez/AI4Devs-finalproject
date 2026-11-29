@@ -10,9 +10,9 @@ la organización; HU-07.CA-13, RF-14, D-81), «Un no reportado por asignación y
 día» (HU-07.CA-6, RF-10) y «El no reportado se conserva» (HU-07.CA-14, RF-13);
 y openspec/specs/acceso/spec.md, requisito «Reglas por rol en la base», las dos
 filas que faltaban: `parametro` («los de su organización, si es dirección») y
-`no_reportado` («los de las asignaciones que supervisa · todos los de su
-organización si es dirección», y **el consultor no los ve, tampoco los suyos**,
-D-62).
+`no_reportado` («los de las asignaciones que supervisa **quien tiene el rol
+supervisor** · todos los de su organización si es dirección», y **el consultor no
+los ve, tampoco los suyos**, D-62).
 
 Con estas dos tablas llegan los dos escenarios que hasta hoy no tenían caso:
 **«el consultor y el reporte»** y la parte de `parametro` del escenario **«un
@@ -67,9 +67,18 @@ from base_local import psql, psql_ok  # noqa: E402
 from api_local import contenido, crear_cuenta, entrar, quitar_cuenta  # noqa: E402
 
 # Dos zonas de los extremos del mundo: una por delante del servidor (UTC) y
-# otra por detrás. A cualquier hora, exactamente una de las dos está en una
-# fecha distinta de la del servidor, y es la que discrimina si el disparador
-# toma la fecha de la organización o la del servidor.
+# otra por detrás. A cualquier hora, AL MENOS UNA de las dos está en una fecha
+# distinta de la del servidor, y es la que discrimina si el disparador toma la
+# fecha de la organización o la del servidor. Ninguna sola bastaría: cada una
+# coincide con el servidor parte del día.
+#
+# CORREGIDO EN LA RONDA 1 DEL TRAMO 6 (hallazgo 7 de la corrida 1, 6 de la
+# corrida 2): este comentario decía «exactamente una», y es falso. Medido sobre
+# los 1.440 minutos del día: en 1.380 difiere exactamente una, y entre las
+# 10:00 y las 10:59 UTC difieren LAS DOS —Kiritimati (UTC+14) ya está en el día
+# siguiente y Niue (UTC-11) todavía en el anterior—. Lo que el caso necesita es
+# «al menos una», que sí es cierto los 1.440 minutos; «exactamente una» afirmaba
+# más de lo que hace falta, y de lo que es verdad.
 ADELANTE = "Pacific/Kiritimati"  # UTC+14
 ATRAS = "Pacific/Niue"           # UTC-11
 
@@ -301,23 +310,39 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
                leido[0] == "intervalo_minutos=5,margen_minutos=60", leido[0])
 
         # La fecha de vigencia es la de HOY DE LA ORGANIZACIÓN, no la del
-        # servidor, que corre en UTC. A cualquier hora, una de las dos zonas de
-        # los extremos está en otra fecha que el servidor: las dos juntas fijan
-        # de quién es la fecha, y ninguna sola lo haría.
-        fechas = psql_ok(f"select (now() at time zone '{ADELANTE}')::date, "
-                         f"(now() at time zone '{ATRAS}')::date, current_date;").strip().split("\t")
-        hoy = {"adelante": fechas[0], "atras": fechas[1], "servidor": fechas[2]}
+        # servidor, que corre en UTC. A cualquier hora, al menos una de las dos
+        # zonas de los extremos está en otra fecha que el servidor: las dos
+        # juntas fijan de quién es la fecha, y ninguna sola lo haría.
+        # Ya no se lee ninguna fecha por adelantado: lo hacía un `hoy` que
+        # quedaba vivo para compararlo después, y era la carrera que P2 y P6
+        # arrastraban. Ninguna fecha de este fichero sale de una transacción
+        # distinta de la que escribe o lee la fila.
+        #
+        # EL ESPERADO SE CALCULA DENTRO DE LA MISMA TRANSACCIÓN QUE EL INSERT, y
+        # de `now()`, que es el instante en que esa transacción empezó — el mismo
+        # que lee el disparador. Calcularlo antes, en otra transacción, dejaba
+        # una carrera: si el día cambiaba en esa zona entre las dos llamadas, el
+        # caso se ponía rojo con el código correcto. Hallazgo 7 de la corrida 1 y
+        # 6 de la corrida 2 de la ronda 1 del tramo 6; es el control F4 aplicado
+        # a la prueba y no solo al código que prueba.
         for etiqueta, zona in (("adelante", ADELANTE), ("atras", ATRAS)):
             una = str(uuid.uuid4())
             leido = psql(f"begin;\ninsert into public.organizacion (id, nombre, zona_horaria) values "
                          f"('{una}', 'Organización {etiqueta} {una}', '{zona}');\n"
-                         f"select coalesce(min(vigente_desde)::text || '/' || max(vigente_desde)::text, "
-                         f"'(ninguno)') from public.parametro where organizacion_id = '{una}';\nrollback;\n")
-            visto = leido.stdout.strip() if leido.returncode == 0 else f"error: {primera(leido.stderr)}"
-            esperado = f"{hoy[etiqueta]}/{hoy[etiqueta]}"
+                         f"select coalesce(min(vigente_desde)::text, '(ninguno)'), "
+                         f"coalesce(max(vigente_desde)::text, '(ninguno)'), "
+                         f"(now() at time zone '{zona}')::date::text, current_date::text "
+                         f"from public.parametro where organizacion_id = '{una}';\nrollback;\n")
+            if leido.returncode != 0:
+                p.caso(f"P2.{etiqueta} vigente_desde es la fecha de hoy de la organización ({zona})",
+                       False, f"error: {primera(leido.stderr)}")
+                continue
+            campos = leido.stdout.strip().split("\t")
+            menor, mayor, de_la_zona, del_servidor = campos
             p.caso(f"P2.{etiqueta} vigente_desde es la fecha de hoy de la organización ({zona}), "
-                   f"no la del servidor ({hoy['servidor']})",
-                   visto == esperado, f"esperado {esperado}, encontrado {visto}")
+                   f"no la del servidor ({del_servidor})",
+                   menor == de_la_zona and mayor == de_la_zona,
+                   f"esperado {de_la_zona}/{de_la_zona} (de la misma transacción), encontrado {menor}/{mayor}")
 
         # El mismo disparador, sobre el dato real de los datos de arranque.
         leido = psql_ok("select coalesce(string_agg(organizacion_id::text || ':' || clave || '=' || valor, "
@@ -364,14 +389,36 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
                                 f"values ('{uuid.uuid4()}', 'margen_minutos', 60, current_date);")
         p.caso("N6 un parámetro de una organización que no existe se rechaza", ok, detalle)
 
+        # 'infinity' es un valor del tipo `date`, no un día del calendario: con
+        # él, la regla del parámetro vigente —«la vigente_desde más reciente que
+        # no pasa de hoy»— no compara nada real. Control F4: el tipo no deja
+        # construir el valor imposible. Hallazgo 8 de la corrida 1 de la ronda 1
+        # del tramo 6.
+        ok, detalle = e.rechaza("insert into public.parametro (organizacion_id, clave, valor, vigente_desde) "
+                                f"values ('{e.org['a']}', 'margen_minutos', 45, 'infinity');")
+        p.caso("N6b una fecha de vigencia infinita se rechaza (no es un día del calendario)", ok, detalle)
+
+        ok, detalle = e.rechaza("insert into public.parametro (organizacion_id, clave, valor, vigente_desde) "
+                                f"values ('{e.org['a']}', 'margen_minutos', 45, '-infinity');")
+        p.caso("N6c una fecha de vigencia infinita hacia atrás también se rechaza", ok, detalle)
+
         # ==================================================================
         # 2. `no_reportado`: lo que el modelo guarda y lo que no acepta
         # ==================================================================
-        leido = e.leer(None, ["select fecha::text || '/' || minutos_retraso || '/' || "
+        # El esperado se compara DENTRO de la misma transacción que escribió la
+        # fila: el escenario la inserta con `current_date`, y comparar contra un
+        # `current_date` leído en otra transacción es la misma carrera de
+        # medianoche que se corrigió en P2 noventa líneas más arriba. Quedó
+        # abierta aquí, en el mismo fichero, y la cazó la revisión interna del
+        # paso 7 (29/11/2026): la corrección de P2 se había declarado completa
+        # cuando cubría una de las dos. Ahora la fila dice si su fecha es la de
+        # hoy, y no qué fecha es, así que no hay nada que se pueda quedar viejo.
+        leido = e.leer(None, ["select case when fecha = current_date then 'hoy' "
+                              "else 'otra fecha: ' || fecha::text end || '/' || minutos_retraso || '/' || "
                               "case when notificado_en is null then 'sin notificar' else 'notificado' end "
                               f"from public.no_reportado where id = '{e.no_reportado['a1']}';"])
-        p.caso("P6 el no reportado queda con su fecha, sus minutos y sin notificar",
-               leido[0] == f"{hoy['servidor']}/65/sin notificar", leido[0])
+        p.caso("P6 el no reportado queda con la fecha de hoy, sus minutos y sin notificar",
+               leido[0] == "hoy/65/sin notificar", leido[0])
 
         ok, detalle = e.rechaza(
             "insert into public.no_reportado (organizacion_id, asignacion_id, fecha, detectado_en, "
@@ -404,16 +451,70 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
             f"from public.asignacion where id = '{e.asignacion['a1']}';")
         p.caso("N10 un no reportado sin minutos_retraso se rechaza", ok, detalle)
 
+        # Los infinitos del tipo, en las tres columnas de fecha e instante. Con
+        # un `detectado_en` infinito el límite de 24 horas de HU-07.2 no se puede
+        # calcular y la fila no cae en ninguna clasificación temporal; con un
+        # `notificado_en` infinito la marca diría que el correo se aceptó en un
+        # instante que no existe. Control F4 (el tipo no construye el valor
+        # imposible) y hallazgo 8 de la corrida 1 de la ronda 1 del tramo 6.
+        ok, detalle = e.rechaza(
+            "insert into public.no_reportado (organizacion_id, asignacion_id, fecha, detectado_en, "
+            f"minutos_retraso) select organizacion_id, id, 'infinity', now(), 70 "
+            f"from public.asignacion where id = '{e.asignacion['a1']}';")
+        p.caso("N10b un no reportado con la fecha infinita se rechaza", ok, detalle)
+
+        ok, detalle = e.rechaza(
+            "insert into public.no_reportado (organizacion_id, asignacion_id, fecha, detectado_en, "
+            f"minutos_retraso) select organizacion_id, id, current_date - 5, 'infinity', 70 "
+            f"from public.asignacion where id = '{e.asignacion['a1']}';")
+        p.caso("N10c un no reportado con el instante de detección infinito se rechaza", ok, detalle)
+
+        ok, detalle = e.rechaza(f"update public.no_reportado set notificado_en = 'infinity' "
+                                f"where id = '{e.no_reportado['a1']}';", "service_role")
+        p.caso("N10d marcar el notificado con un instante infinito se rechaza, aunque sea la credencial "
+               "del sistema y aunque ese sea el único cambio que el disparador acepta", ok, detalle)
+
+        # El control de N10b y N10c: lo que esos dos CHECK cortan es el infinito,
+        # no todo valor. Sin esto, un CHECK escrito al revés —que rechazara
+        # todo— pasaría los dos negativos.
+        #
+        # OJO, Y LO CAZÓ LA REVISIÓN INTERNA DEL PASO 7: este caso NO controla
+        # N10d. Inserta sin `notificado_en`, o sea nulo, así que un CHECK mutado
+        # a «solo nulo» pasaría N10d y pasaría esto también. El control de ese
+        # tercer CHECK es **P8**, que marca con `now()` y exige que la fila
+        # quede escrita. Declararlo como control de los tres era una pareja
+        # equivocada para uno de ellos.
+        r = e.intentar(
+            "insert into public.no_reportado (organizacion_id, asignacion_id, fecha, detectado_en, "
+            f"minutos_retraso) select organizacion_id, id, current_date - 6, now(), 70 "
+            f"from public.asignacion where id = '{e.asignacion['a1']}';")
+        p.caso("P6b control de N10b y N10c: con una fecha y un instante reales se acepta "
+               "(el control de N10d es P8, que sí escribe la marca)",
+               r.returncode == 0, "aceptado" if r.returncode == 0 else primera(r.stderr))
+
         # ==================================================================
         # 3. El no reportado se conserva (requisito «El no reportado se conserva»)
         # ==================================================================
         # Primero el único cambio que SÍ se acepta: es el control de los nueve
         # negativos que siguen. Sin él, un disparador que rechazara todo los
         # pasaría todos.
-        r = e.intentar(f"update public.no_reportado set notificado_en = now() "
-                       f"where id = '{e.no_reportado['a1']}';", "service_role")
-        p.caso("P8 la credencial del sistema pasa notificado_en de nulo a un instante: se acepta",
-               r.returncode == 0, "aceptado" if r.returncode == 0 else primera(r.stderr))
+        # NO BASTA QUE NO DÉ ERROR: la marca tiene que QUEDAR ESCRITA, y en una
+        # sola fila. Este caso comprobaba solo el código de salida, y así un
+        # disparador mutado que devolviera NULL en la rama permitida cancelaba el
+        # cambio en silencio —un disparador BEFORE que devuelve NULL salta la
+        # fila— y P8 seguía verde: «un cero sin su control» en una prueba propia,
+        # justo la familia que este proyecto persigue. Hallazgo 4 de la corrida 1
+        # de la ronda 1 del tramo 6. El RETURNING cuenta las filas que el motor
+        # de verdad cambió: con el mutante son 0 y el caso se pone rojo.
+        marcado = psql(f"begin;\n{e.setup()}\nset local role service_role;\n"
+                       f"with marcadas as (update public.no_reportado set notificado_en = now() "
+                       f"where id = '{e.no_reportado['a1']}' returning notificado_en)\n"
+                       f"select count(*)::text || '/' || count(notificado_en)::text from marcadas;\n"
+                       f"rollback;\n")
+        visto = marcado.stdout.strip() if marcado.returncode == 0 else f"error: {primera(marcado.stderr)}"
+        p.caso("P8 la credencial del sistema pasa notificado_en de nulo a un instante: se acepta Y la "
+               "marca queda escrita en una sola fila (filas cambiadas / con marca)",
+               visto == "1/1", visto)
 
         ok, detalle = e.rechaza(f"delete from public.no_reportado where id = '{e.no_reportado['a1']}';")
         p.caso("N11 el dueño de la tabla intenta quitarlo: el disparador lo rechaza",
@@ -530,6 +631,50 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
 
         leido = e.leer("anon", [mios])
         p.caso("N26 sin sesión no se ve ningún no reportado", sin_sesion(leido[0]), leido[0])
+
+        # EL ROL SE EXIGE, NO SE DEDUCE DEL VÍNCULO.
+        #
+        # El candado de HU-02.1 solo impide quitar el rol supervisor MIENTRAS la
+        # asignación no haya terminado; al terminar se puede quitar, y el vínculo
+        # histórico `supervisor_id` queda. Sin `tengo_rol('supervisor')` en la
+        # regla, quien quedara solo con rol consultor seguiría viendo los no
+        # reportados de esas asignaciones, contra D-62. Y la regla de
+        # `asignacion` no lo rescata: también autoriza por el vínculo, sin pedir
+        # rol, así que el EXISTS pasa igual. Hallazgo 1 de la corrida 2 de la
+        # ronda 1 del tramo 6; la corrida 1 lo trajo como sospecha que no podía
+        # demostrar con los fragmentos entregados.
+        #
+        # El camino es el realista: terminar sus asignaciones, darle el rol
+        # consultor y quitarle el de supervisor. Los pasos van con el rol de las
+        # migraciones, antes de ponerse en su piel. Se terminan TODAS las que
+        # supervisa (a1 y a3), no solo a1: el candado de HU-02.1 no deja quitar
+        # el rol mientras quede una sin terminar, y terminar solo una lo hacía
+        # fallar por el candado y no por la regla que este caso mide.
+        def como_ex_supervisor(quitarle_el_rol: bool) -> str:
+            pasos = [f"update public.asignacion set fin = current_date - 1 "
+                     f"where supervisor_id = '{g['sup1']['id']}';",
+                     "insert into public.usuario_rol (usuario_id, organizacion_id, rol) values "
+                     f"('{g['sup1']['id']}', '{e.org['a']}', 'consultor');"]
+            if quitarle_el_rol:
+                pasos.append("delete from public.usuario_rol "
+                             f"where usuario_id = '{g['sup1']['id']}' "
+                             f"and organizacion_id = '{e.org['a']}' and rol = 'supervisor';")
+            r = psql(f"begin;\n{e.setup()}\n" + "\n".join(pasos)
+                     + f"\n{e.como('sup1')}\n{mios}\nrollback;\n")
+            return r.stdout.strip() if r.returncode == 0 else f"error: {primera(r.stderr)}"
+
+        visto = como_ex_supervisor(quitarle_el_rol=True)
+        p.caso("N26b el antiguo supervisor —asignaciones terminadas y solo rol consultor— no ve "
+               "ningún no reportado: el rol se exige, no se deduce del vínculo (D-62)",
+               visto == "(ninguno)", visto)
+
+        # El control de N26b: sin quitarle el rol, y con las asignaciones igual
+        # de terminadas, SÍ los ve. Sin este caso, N26b pasaría también si lo que
+        # lo oculta fuera el fin de la asignación y no la falta del rol.
+        visto = como_ex_supervisor(quitarle_el_rol=False)
+        p.caso("P16b control de N26b: con las asignaciones terminadas pero el rol supervisor intacto, "
+               "los sigue viendo (a1 y a3)",
+               lista(visto) == sorted([e.asignacion["a1"], e.asignacion["a3"]]), visto)
 
         # ==================================================================
         # 5. «Cambia: nadie», y que lo corte el PRIVILEGIO

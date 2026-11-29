@@ -32,14 +32,38 @@
 --   2 organizaciones · 6 cuentas en el servicio de autenticación · 6 usuarios
 --   · 7 roles · 3 clientes · 4 asignaciones · 0 avisos.
 --
--- POR QUÉ TODO ES LITERAL
---   Ni una fecha, ni una hora, ni un identificador se calculan: los datos de
---   arranque tienen que dar el MISMO escenario en cualquier máquina y en
---   cualquier día. Es el control F4 del charter aplicado al dato: si el
---   escenario dependiera de `current_date`, una prueba que hoy pasa podría
---   fallar mañana sin que nadie haya tocado nada. Las asignaciones empiezan en
---   el pasado y no terminan (`fin` nulo), así que están vigentes cualquier día
---   en que se levante la base, sin que la fecha participe en el cálculo.
+-- QUÉ ES LITERAL AQUÍ, Y QUÉ NO
+--   **Los datos de negocio son literales, uno por uno:** los identificadores,
+--   los nombres, los correos, las zonas horarias, las horas comprometidas y las
+--   fechas de las asignaciones. Ninguno se calcula, así que el escenario que
+--   las pruebas miran es el MISMO en cualquier máquina y en cualquier día. Es el
+--   control F4 del charter aplicado al dato: si el escenario dependiera de
+--   `current_date`, una prueba que hoy pasa podría fallar mañana sin que nadie
+--   haya tocado nada. Las asignaciones empiezan en el pasado y no terminan
+--   (`fin` nulo), así que están vigentes cualquier día en que se levante la
+--   base, sin que la fecha participe en el cálculo.
+--
+--   **Tres cosas SÍ se calculan, y ninguna es un dato de negocio:**
+--     1. Los instantes de las CUENTAS del servicio de autenticación
+--        (`created_at`, `updated_at`, `email_confirmed_at`, `confirmed_at`)
+--        salen de `now()`. Son la contabilidad interna de ese servicio, que
+--        exige esos campos; ninguna prueba los mira.
+--     2. El HASH de la contraseña, por `crypt(..., gen_salt('bf', 10))`. La sal
+--        es aleatoria por definición de bcrypt: dos cargas dan hashes
+--        distintos, y las dos aceptan la MISMA contraseña, que es lo que las
+--        pruebas usan.
+--     3. La `vigente_desde` de los cuatro parámetros, que no los escribe este
+--        fichero: los crea el disparador de HU-07.1 con la fecha de hoy DE LA
+--        ORGANIZACIÓN. Rige desde hoy cualquier día en que se cargue, así que
+--        el comportamiento tampoco cambia.
+--
+--   **CORREGIDO EN LA RONDA 1 DEL TRAMO 6** (hallazgo 5 de la corrida 1 y de la
+--   corrida 2, en las dos): aquí decía «Ni una fecha, ni una hora, ni un
+--   identificador se calculan», y eso era falso para los tres casos de arriba —
+--   de los identificadores sí era cierto—. Lo reproducible es el ESCENARIO, no
+--   byte a byte la base: dos cargas en días distintos no dan filas idénticas, y
+--   sí dan el mismo escenario para toda prueba que lo use. Decirlo como estaba
+--   afirmaba más de lo que el fichero hace.
 --
 -- LÍMITES DECLARADOS
 --   - **Todos los clientes están en una sola zona horaria** (America/Panama),
@@ -55,6 +79,16 @@
 --     demostración. En el despliegue (H-4, tramo 10) estas cuentas NO pueden
 --     viajar tal cual: quien despliegue fija otra contraseña o no carga estos
 --     datos. Queda dicho aquí porque el fichero es público.
+--   - **La carga es ATÓMICA con esta versión de la herramienta, y está MEDIDO,
+--     no supuesto.** La ronda 1 del tramo 6 sospechó que un fallo a mitad de
+--     fichero podía dejar una carga parcial, porque aquí hay muchos bloques `DO`
+--     y ningún `BEGIN` exterior. Se midió metiendo un fallo a propósito después
+--     del bloque 4 y corriendo `supabase db reset`: la herramienta manda el
+--     fichero como un lote («failed to send batch») y la base quedó con **0
+--     organizaciones, 0 usuarios, 0 roles, 0 clientes, 0 parámetros y 0
+--     cuentas**. **Ancla del límite: Supabase CLI 2.109.1** —la versión fijada
+--     en `.github/workflows/ci.yml`—, medido el 29/11/2026. Si esa versión
+--     cambia, esto se vuelve a medir: no se hereda.
 --   - **Las cuentas se escriben directamente en las tablas del servicio de
 --     autenticación**, que es la única forma de crearlas desde SQL. Eso ata
 --     este fichero a la forma interna de ese servicio: **GoTrue v2.192.0**

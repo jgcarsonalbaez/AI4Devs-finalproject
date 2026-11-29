@@ -14,15 +14,20 @@ import { describe, expect, it } from "vitest";
 import { NO_EXISTE, type Identidad } from "@/lib/datos/separacion";
 import {
   EXCEPCIONES,
+  FUERA_DE_LA_AUTORIZACION,
   OPERACIONES,
+  ROLES,
   SIN_PERMISO,
   SIN_SESION,
   accionesDelServidor,
   misRoles,
+  necesitaRoles,
   pasaPorLaAutorizacion,
   puede,
   rutaDeArchivo,
   type QuienPregunta,
+  type Relacion,
+  type Rol,
 } from "@/lib/autorizacion/permisos";
 
 const ORG_A = "11111111-1111-4111-8111-111111111111";
@@ -43,9 +48,15 @@ describe("puede: las dos respuestas distintas, que no se confunden", () => {
     expect(puede(direccion, "cerrar la sesión")).toEqual({ estado: "permitido" });
   });
 
-  it("N1 una operación que su rol NO permite responde falta de permiso, en español y con 403", () => {
+  it("N1 una operación que su rol NO permite devuelve falta de permiso, en español y con el código 403", () => {
     expect(puede(supervisor, "registrar el aviso", "propio")).toBe(SIN_PERMISO);
     // Qué es esa respuesta, comprobado sobre la constante que se devolvió.
+    // OJO CON LO QUE ESTE CASO PRUEBA Y LO QUE NO: prueba que la DECISIÓN lleva
+    // el código 403 y el mensaje, no que la respuesta HTTP sea un 403 — eso
+    // depende de una pantalla que todavía no existe (HU-02.3), y el límite está
+    // escrito en `ErrorSinPermiso`. El título decía «responde ... con 403» y
+    // eso se leía como lo segundo: ronda 1 del tramo 6, hallazgo 1 de la
+    // corrida 1 y 2 de la corrida 2.
     expect(SIN_PERMISO.codigo).toBe(403);
     expect(SIN_PERMISO.mensaje).toMatch(/permiso/i);
     // Y no se confunde con «no existe»: es la distinción que pide el requisito.
@@ -121,6 +132,53 @@ describe("puede: nada se permite por omisión", () => {
     // escrita y se prueba cuando la operación se construya.
     expect(OPERACIONES.find((o) => o.nombre === "registrar el aviso")?.construida).toBe(false);
     expect(puede(consultor, "registrar el aviso", "propio")).toEqual({ estado: "permitido" });
+  });
+
+  it("P15 necesitaRoles dice sí exactamente cuando la decisión los mira, operación por operación", () => {
+    // La compuerta lee los roles de la base solo si `necesitaRoles` dice sí, y
+    // cuando dice no le pasa a `puede` una lista vacía. Ese atajo solo es
+    // honesto si las dos condiciones son LA MISMA, y eso se comprueba aquí para
+    // todas las operaciones del catálogo, no para las que se nos ocurran.
+    // Hallazgo 4 de la corrida 2 de la ronda 1 del tramo 6.
+    for (const o of OPERACIONES) {
+      expect(necesitaRoles(o.nombre)).toBe(o.roles !== "cualquiera");
+    }
+    // Y hay operaciones de las dos clases: si todas fueran de «cualquiera», el
+    // bucle de arriba pasaría sin probar la mitad interesante.
+    expect(OPERACIONES.some((o) => o.roles === "cualquiera")).toBe(true);
+    expect(OPERACIONES.some((o) => o.roles !== "cualquiera")).toBe(true);
+    // Una operación que no está en el catálogo se detiene, no contesta «no».
+    expect(() => necesitaRoles("borrar la organización")).toThrow(/no está en el catálogo/i);
+  });
+
+  it("P16 control de P15: donde no se leen los roles, la respuesta de `puede` no depende de ellos", () => {
+    // POR QUÉ P15 NO BASTA, y lo cazó la revisión interna del paso 7 (29/11/2026):
+    // P15 compara `necesitaRoles` con la expresión que ES su implementación, así
+    // que es tautológico y no fija la propiedad que la compuerta de verdad usa.
+    // La compuerta le pasa a `puede` una lista VACÍA cuando no leyó los roles, y
+    // eso solo es honesto si la respuesta no depende de ellos. Esa es una
+    // propiedad de COMPORTAMIENTO, y es la que se comprueba aquí: si mañana
+    // `puede` mirara los roles por otra razón —al resolver el alcance, por
+    // ejemplo—, P15 seguiría verde y la compuerta decidiría con una lista que no
+    // es la de la persona.
+    const conjuntos: readonly (readonly Rol[])[] = [
+      [], ["consultor"], ["supervisor"], ["direccion"], ["supervisor", "consultor"], [...ROLES],
+    ];
+    const sinRoles = OPERACIONES.filter((o) => !o.excepcion && !necesitaRoles(o.nombre));
+    for (const o of sinRoles) {
+      const relaciones: (Relacion | undefined)[] =
+        o.alcance === "ninguno" ? [undefined] : ["propio", "supervisado", "organizacion", "ajeno"];
+      for (const relacion of relaciones) {
+        const conVacia = puede({ ...identidad, roles: [] }, o.nombre, relacion);
+        for (const roles of conjuntos) {
+          expect(puede({ ...identidad, roles }, o.nombre, relacion)).toBe(conVacia);
+        }
+      }
+    }
+    // Y hay operaciones que entran en el bucle: con cero, el bucle de arriba
+    // pasaría sin mirar nada, que es el defecto de familia que este proyecto
+    // persigue.
+    expect(sinRoles.length).toBeGreaterThanOrEqual(3);
   });
 
   it("P6 el catálogo no tiene nombres repetidos y sus dos excepciones son las del requisito", () => {
@@ -269,10 +327,79 @@ describe("matriz de permisos, parte de operaciones: ninguna ruta ni acción se s
     expect(fuera).toEqual([]);
   });
 
-  it("P11 control: las excepciones son las que de verdad no pasan por ahí, y se sabe por qué", () => {
-    const excepciones = construidas.filter((o) => o.excepcion);
-    expect(excepciones.length).toBeGreaterThanOrEqual(2);
-    for (const o of excepciones) expect(o.porLaAutorizacion).toBe(false);
+  it("P11 las operaciones que NO pasan por el lugar de autorización son exactamente las enumeradas", () => {
+    // ENUMERADAS, NO CONTADAS. Este caso pedía `length >= 2`, y con eso una
+    // TERCERA operación podía declararse con `excepcion: "la entrada"` y
+    // `porLaAutorizacion: false`, saltarse la compuerta y quedar todo en verde:
+    // N11 la excluye por tener excepción y P6 solo mira que el nombre sea uno
+    // de los dos. Rompía «Hay dos excepciones y no hay más». Hallazgo 3 de la
+    // corrida 1 de la ronda 1 del tramo 6.
+    const saltan = OPERACIONES.filter((o) => o.excepcion !== null || !o.porLaAutorizacion)
+      .map((o) => o.nombre)
+      .sort();
+    expect(saltan).toEqual([...FUERA_DE_LA_AUTORIZACION].sort());
+    // Cada una dice CUÁL de las dos excepciones del requisito es.
+    for (const nombre of FUERA_DE_LA_AUTORIZACION) {
+      const o = OPERACIONES.find((x) => x.nombre === nombre);
+      expect(o).toBeDefined();
+      expect(EXCEPCIONES).toContain(o!.excepcion);
+      expect(o!.porLaAutorizacion).toBe(false);
+    }
+    // Y QUÉ OPERACIÓN ES CADA EXCEPCIÓN, no solo que las dos estén
+    // representadas. Enumerar la lista sin atar su contenido dejaba el hueco a
+    // dos líneas del mismo fichero: una operación más con `excepcion: "la
+    // entrada"` y su nombre añadido a la lista pasaba los 31 casos. Ahora cada
+    // excepción dice exactamente de qué operaciones se compone, así que una
+    // tercera que se declare «la entrada» rompe este caso aunque se añada a la
+    // lista. Lo cazó la revisión interna del paso 7 (29/11/2026).
+    const porExcepcion = new Map<string, string[]>();
+    for (const nombre of FUERA_DE_LA_AUTORIZACION) {
+      const o = OPERACIONES.find((x) => x.nombre === nombre)!;
+      porExcepcion.set(o.excepcion!, [...(porExcepcion.get(o.excepcion!) ?? []), nombre].sort());
+    }
+    expect(Object.fromEntries(porExcepcion)).toEqual({
+      // La entrada son dos: la pantalla, que quien no ha entrado tiene que ver,
+      // y la acción de entrar, que no puede pasar por la compuerta porque quien
+      // entra todavía no tiene sesión ni roles.
+      "la entrada": ["entrar", "ver la pantalla de entrada"],
+      // La ejecución recurrente es UNA, y corre con la credencial del sistema.
+      "la ejecución recurrente": ["la ejecución recurrente"],
+    });
+    // Y las dos del requisito están, ninguna de más.
+    expect([...porExcepcion.keys()].sort()).toEqual([...EXCEPCIONES].sort());
+  });
+
+  it("N15 ningún módulo de acciones del servidor vive fuera de app/, que es lo único que se recorre", () => {
+    // El recorrido de arriba solo mira `app/`. Una acción expuesta desde otro
+    // sitio —`lib/`, por ejemplo— no entraría en el catálogo, no tendría fila y
+    // N10/N11 seguirían pasando; y las celdas de HU-02.4 tampoco la cerrarían,
+    // porque una operación que nadie descubre no genera celda. El alcance no
+    // estaba declarado: ahora se declara Y se vigila. Hallazgo 2 de la corrida
+    // 1 y 3 de la corrida 2 de la ronda 1 del tramo 6.
+    // Lo que se salta es la carpeta `app` DE LA RAÍZ, no cualquiera con ese
+    // nombre a cualquier profundidad: el recorrido del catálogo arranca en
+    // RAIZ/app, así que un módulo en `lib/app/acciones.ts` quedaría fuera de los
+    // dos y nadie lo vería. Lo cazó la revisión interna del paso 7 (29/11/2026).
+    const SALTAR_SIEMPRE = ["node_modules", ".next", ".git", ".vercel"];
+    const fuera: string[] = [];
+    function recorrer(dir: string): void {
+      for (const nombre of readdirSync(dir)) {
+        if (SALTAR_SIEMPRE.includes(nombre)) continue;
+        const ruta = join(dir, nombre);
+        if (dir === RAIZ && nombre === "app") continue;
+        if (statSync(ruta).isDirectory()) recorrer(ruta);
+        else if (/\.(ts|tsx)$/.test(ruta) && accionesDelServidor(readFileSync(ruta, "utf8")).length > 0) {
+          fuera.push(relative(RAIZ, ruta).split(sep).join("/"));
+        }
+      }
+    }
+    recorrer(RAIZ);
+    expect(fuera).toEqual([]);
+    // Y el control: el detector no está ciego. Sobre el módulo que SÍ tiene
+    // acciones, encuentra las dos. Sin esto, un detector roto daría la lista
+    // vacía de arriba y este caso pasaría sin mirar nada.
+    expect(accionesDelServidor(leer("app/entrar/acciones.ts")).sort())
+      .toEqual(["accionDeCerrar", "accionDeEntrar"]);
   });
 
   function leer(archivo: string): string {

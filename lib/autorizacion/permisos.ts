@@ -6,12 +6,21 @@
 // de este ticket.
 // Pruebas: tests/unit/autorizacion.test.ts.
 //
-// Este fichero es PURO a propósito: no importa nada de Next ni toca la base,
-// así que la decisión se puede probar entera sin levantar nada. La compuerta
-// que la usa —con el desvío, el 404 y el mensaje— vive en
-// lib/autorizacion/exigir.ts, y los roles de quien pregunta salen de la base
-// por `misRoles`, que consulta por el módulo de separación (HU-03.2) y no por
-// su cuenta.
+// LA DECISIÓN DE ESTE FICHERO ES PURA, y el fichero NO LO ES DEL TODO: no
+// importa nada de Next, no abre ninguna conexión y no conoce ningún cliente
+// —todo lo que decide es función de sus argumentos—, así que la decisión se
+// prueba entera sin levantar nada. Pero `misRoles` hace una lectura de la base
+// POR EL CLIENTE QUE SE LE PASA, y por ahí puede fallar: eso es E/S, con
+// cliente inyectado, no una función pura.
+//
+// Decirlo así es una corrección de la ronda 1 del tramo 6 (hallazgo 6 de la
+// corrida 1): aquí decía «es PURO... ni toca la base», y esa frase afirmaba más
+// de lo que el fichero sostiene. Lo que vale, y es lo que se quería decir: la
+// decisión no necesita la base ni Next para probarse, y la única frontera de
+// E/S está en `misRoles`, con su cliente por argumento y su error declarado.
+// La compuerta que usa la decisión —con el desvío, el 404 y el mensaje— vive en
+// lib/autorizacion/exigir.ts, y `misRoles` consulta por el módulo de separación
+// (HU-03.2) y no por su cuenta.
 //
 // LAS DOS RESPUESTAS DISTINTAS, que es lo que pide el requisito:
 //   · Dato que la persona no puede ver —de otra organización, de otro
@@ -69,6 +78,29 @@ const ALCANCES: Record<Exclude<Alcance, "ninguno">, readonly Relacion[]> = {
 export const EXCEPCIONES = ["la entrada", "la ejecución recurrente"] as const;
 export type Excepcion = (typeof EXCEPCIONES)[number];
 
+/**
+ * LAS OPERACIONES QUE NO PASAN POR EL LUGAR DE AUTORIZACIÓN, enumeradas una por
+ * una. No es una cuenta: es la lista, y el caso P11 exige que el catálogo no
+ * tenga ni una más ni una menos.
+ *
+ * Por qué enumerada y no contada: P11 solo pedía «al menos dos», así que una
+ * TERCERA operación podía declararse con `excepcion: "la entrada"` y
+ * `porLaAutorizacion: false`, saltarse la compuerta y dejar la batería entera en
+ * verde —N11 la excluye por tener excepción, y P6 solo comprueba que el nombre
+ * de la excepción sea uno de los dos—. Eso rompe «Hay dos excepciones y no hay
+ * más». Hallazgo 3 de la corrida 1 de la ronda 1 del tramo 6. Es el mismo
+ * criterio de las nueve celdas por tabla: lo que importa se enumera.
+ *
+ * `la entrada` cubre DOS filas —la pantalla y la acción—, que son dos
+ * operaciones de la misma excepción del requisito; la ejecución recurrente es
+ * una.
+ */
+export const FUERA_DE_LA_AUTORIZACION = [
+  "ver la pantalla de entrada",
+  "entrar",
+  "la ejecución recurrente",
+] as const;
+
 /** Deja pasar. */
 export const PERMITIDO = Object.freeze({ estado: "permitido" } as const);
 
@@ -79,7 +111,19 @@ export const SIN_SESION = Object.freeze({
   mensaje: "Tu sesión no está abierta. Vuelve a entrar.",
 } as const);
 
-/** Su rol no permite la operación. Mensaje en español, y no se deja ningún cambio. */
+/**
+ * Su rol no permite la operación. Mensaje en español, y no se deja ningún
+ * cambio porque se corta antes de hacerlo.
+ *
+ * `codigo: 403` ES EL CÓDIGO QUE ESTA DECISIÓN LLEVA, NO LA RESPUESTA HTTP.
+ * Convertirlo en el estado de la respuesta es trabajo de la pantalla del
+ * rechazo, que es HU-02.3 y que el recorte v4 dejó fuera (HU-02.CA-11). Lo
+ * dicho hasta ahora —«la operación que su rol no permite responde con mensaje
+ * en español y 403»— afirmaba más de lo que el código sostiene: ver el límite
+ * declarado de `ErrorSinPermiso` en lib/autorizacion/exigir.ts. Corregido en la
+ * ronda 1 del tramo 6 (hallazgo 1 de la corrida 1 y 2 de la corrida 2, en las
+ * dos).
+ */
 export const SIN_PERMISO = Object.freeze({
   estado: "sin-permiso",
   codigo: 403,
@@ -282,6 +326,20 @@ export function sePuedeDecidirSola(nombre: string): boolean {
   return op.exige === "ninguna" && op.roles === "cualquiera" && op.alcance === "ninguno";
 }
 
+/**
+ * Si la decisión de esta operación necesita los roles de quien pregunta.
+ *
+ * Es la MISMA condición que usa `puede` para mirarlos (`roles !== "cualquiera"`),
+ * y los casos P15 y P16 lo comprueban operación por operación: así la compuerta no lee
+ * de la base algo que la decisión no va a consultar. Leerlo de todos modos no
+ * cambiaría ninguna respuesta y sí añade un modo de falla —un error de la base
+ * negando una operación que su rol siempre permite—, que es justo lo que pasaba
+ * con cerrar la sesión (hallazgo 4 de la corrida 2 de la ronda 1 del tramo 6).
+ */
+export function necesitaRoles(nombre: string): boolean {
+  return operacion(nombre).roles !== "cualquiera";
+}
+
 type Crudo = { data: unknown; error: { message: string } | null };
 
 function esRol(valor: unknown): valor is Rol {
@@ -348,9 +406,31 @@ export function rutaDeArchivo(relativo: string): string | null {
  * Límite declarado: la marca se busca en el texto y antes del primer `export`,
  * así que un fichero que solo mencione «use server» en un comentario después
  * de un export no cuenta; y no ve una acción definida como constante con una
- * función flecha, forma que esta entrega no usa. Si apareciera, no tendría
- * fila y la prueba no la vería: por eso la matriz de HU-02.4 prueba además
- * celda por celda contra la base.
+ * función flecha, forma que esta entrega no usa. Y quien lo llama —la batería
+ * de tests/unit/autorizacion.test.ts— solo recorre `app/`: una acción expuesta
+ * desde otro sitio no tendría fila y la batería seguiría en verde.
+ *
+ * QUÉ RESPALDA ESE HUECO, dicho con precisión desde la ronda 1 del tramo 6
+ * (hallazgo 2 de la corrida 1, 3 de la corrida 2): no son las celdas de
+ * HU-02.4. Una operación que nadie descubre no genera ninguna celda, así que
+ * las celdas no cierran el hueco del descubrimiento —aquí se decía que sí—.
+ *
+ * Lo que respalda son LAS REGLAS POR ROL DE LA BASE **cuando la acción actúa
+ * con la sesión de la persona**, que es como actúan todas las construidas: ahí
+ * la regla corta sin necesidad de descubrir la acción. **Y NO RESPALDAN NADA
+ * frente a la credencial del sistema**, que lleva `rolbypassrls` y por
+ * definición se salta las reglas de fila: una acción no descubierta que la
+ * usara no la corta ninguna regla. Hoy eso no puede ocurrir por otra razón —la
+ * aplicación rechaza al arrancar una clave secreta en el cliente
+ * (lib/sesion/entorno.ts)—, que es un hecho del arranque, no de las reglas, y
+ * la única operación prevista con esa credencial es la ejecución recurrente,
+ * que está en el catálogo como excepción. *La primera redacción de esta
+ * corrección decía «ninguna acción del servidor puede escribir lo que la regla
+ * prohíbe», sin más: lo cazó la revisión interna del paso 7 midiendo
+ * `rolbypassrls` en el motor, y era la misma familia que esta ronda castigó.*
+ *
+ * Lo que vigila el límite del directorio es el caso N15, que falla si aparece
+ * un módulo de acciones fuera de `app/`.
  */
 export function accionesDelServidor(codigo: string): string[] {
   const marca = /["']use server["']/.exec(codigo);

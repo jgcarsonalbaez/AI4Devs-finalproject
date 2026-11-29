@@ -19,7 +19,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-from base_local import psql
+from base_local import anotar_limpieza_fallida, psql
 
 RAIZ = Path(__file__).resolve().parents[2]
 
@@ -96,12 +96,24 @@ def crear_cuenta() -> tuple[str, str, str]:
     return cuerpo["id"], correo, clave
 
 
-def quitar_cuenta(identificador: str) -> None:
-    """Quita una cuenta de prueba. Si no se puede, lo dice; la base local es desechable."""
+def quitar_cuenta(identificador: str) -> bool:
+    """Quita una cuenta de prueba. Si no se puede, lo dice Y pone la prueba en rojo.
+
+    Antes solo imprimía un aviso, y la prueba salía en verde dejando cuentas en
+    el servicio de autenticación: la misma familia que las limpiezas SQL que se
+    corrigieron en la ronda 1 del tramo 6, y la mitad que esa corrección se
+    dejó. Lo cazó la revisión interna del paso 7 (29/11/2026) contando
+    `auth.users`. Ahora va al mismo sitio que `limpiar()`, así que el cierre de
+    la prueba lo ve y lo nombra.
+    """
     codigo, cuerpo = como_sistema("DELETE", f"/auth/v1/admin/users/{identificador}")
-    if codigo != 200:
-        print(f"AVISO: no se pudo quitar la cuenta de prueba {identificador} ({codigo}): {cuerpo}. "
-              "`supabase db reset` la borra.")
+    if codigo == 200:
+        return True
+    print(f"✗ LIMPIEZA FALLIDA (cuenta de prueba {identificador}): {codigo} {cuerpo}")
+    print("  El servicio de autenticación queda con cuentas de prueba. Rehaz la base con "
+          "`supabase db reset` antes de volver a creer estas pruebas.")
+    anotar_limpieza_fallida(f"cuenta de prueba {identificador}")
+    return False
 
 
 def contenido(pase: str) -> dict:

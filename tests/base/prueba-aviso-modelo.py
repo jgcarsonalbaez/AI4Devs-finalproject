@@ -36,7 +36,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "scripts" / "base"))
-from base_local import psql, psql_ok  # noqa: E402
+from base_local import limpiar, limpieza_incompleta, psql, psql_ok  # noqa: E402
 from api_local import crear_cuenta, quitar_cuenta  # noqa: E402
 
 COLUMNAS_ASIGNACION = ("organizacion_id, consultor_id, supervisor_id, cliente_id, "
@@ -231,21 +231,32 @@ def main() -> int:
             ok, d = corre("truncate public.aviso_inicio;", antes=creado, rol=rol)
             caso(f"N28 {rol} no puede vaciar la tabla de avisos", not ok and "permission denied" in d, d)
     finally:
-        psql(f"delete from public.asignacion where organizacion_id in ('{org_a}', '{org_b}');")
-        psql(f"delete from public.cliente where organizacion_id in ('{org_a}', '{org_b}');")
+        limpiar(f"delete from public.asignacion where organizacion_id in ('{org_a}', '{org_b}');",
+                "asignaciones de prueba")
+        limpiar(f"delete from public.cliente where organizacion_id in ('{org_a}', '{org_b}');",
+                "clientes de prueba")
         # Los roles, antes de los usuarios: la llave foránea los retiene. Las
         # asignaciones ya se borraron arriba, así que ningún rol queda en uso.
-        psql(f"delete from public.usuario_rol where organizacion_id in ('{org_a}', '{org_b}');")
-        psql(f"delete from public.usuario where organizacion_id in ('{org_a}', '{org_b}');")
+        limpiar(f"delete from public.usuario_rol where organizacion_id in ('{org_a}', '{org_b}');",
+                "roles de prueba")
+        limpiar(f"delete from public.usuario where organizacion_id in ('{org_a}', '{org_b}');",
+                "usuarios de prueba")
         # Los parámetros que el disparador de HU-07.1 le crea a toda
         # organización, antes de la organización: la llave foránea la retiene.
-        psql(f"delete from public.parametro where organizacion_id in ('{org_a}', '{org_b}');")
-        psql(f"delete from public.organizacion where id in ('{org_a}', '{org_b}');")
+        limpiar(f"delete from public.parametro where organizacion_id in ('{org_a}', '{org_b}');",
+                "parámetros de las organizaciones de prueba")
+        limpiar(f"delete from public.organizacion where id in ('{org_a}', '{org_b}');",
+                "organizaciones de prueba")
         for c in cuentas:
             quitar_cuenta(c)
 
     total, bien = len(resultados), sum(resultados)
     print(f"prueba-aviso-modelo: {bien} de {total} casos dieron lo esperado.")
+    sucias = limpieza_incompleta()
+    if sucias:
+        print(f"prueba-aviso-modelo: ROJO por la limpieza, no por los casos — "
+              f"quedó sin hacer: {', '.join(sucias)}.")
+        return 1
     return 0 if bien == total else 1
 
 

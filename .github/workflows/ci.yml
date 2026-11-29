@@ -143,6 +143,13 @@ jobs:
       # de datos, que no puede llamar al servicio de autenticación.
       - name: Los datos de arranque están completos y sus cuentas entran (H-3)
         run: python3 tests/base/prueba-datos-de-arranque.py
+      # La premisa de la compuerta de autorización: que una persona pueda leer
+      # SUS roles con su propia sesión, y solo los suyos. La prueba unitaria usa
+      # un cliente falso, así que comprueba el filtro del código, no que la base
+      # lo deje pasar; si la regla lo bloqueara, la compuerta negaría permisos a
+      # todo el mundo con las unitarias en verde.
+      - name: Una persona lee sus propios roles, y solo los suyos (HU-02.2)
+        run: python3 tests/base/prueba-autorizacion.py
       # La única prueba que pasa por el cliente oficial del servicio: cookies
       # reales, entrar, cerrar y reutilizar. Antes solo corría en local, así
       # que un cambio en ese cableado podía romperse con la CI en verde.

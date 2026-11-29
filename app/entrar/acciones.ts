@@ -11,6 +11,7 @@
 // servidor vea detrás de un intermediario.
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { exigirPermiso } from "@/lib/autorizacion/exigir";
 import { RUTA_DE_ENTRADA } from "@/lib/sesion/desvio";
 import { textoDeLaEntrada, textoDelCierre, type Tono } from "@/lib/sesion/mensajes";
 import { clienteDeLaPeticion, configuracionDelServidor } from "@/lib/sesion/peticion";
@@ -46,6 +47,10 @@ export async function accionDeEntrar(_anterior: EstadoDeLaEntrada, datos: FormDa
 // No declara parámetros a propósito: `useActionState` le pasa el estado
 // anterior y el formulario, y el cierre no usa ninguno de los dos.
 export async function accionDeCerrar(): Promise<EstadoDeLaEntrada> {
+  // HU-02.2: pasa por el lugar de autorización, como toda acción del servidor
+  // que no sea la entrada. Si la sesión ya no está vigente, desvía a la
+  // pantalla de entrada en vez de intentar cerrar lo que no está abierto.
+  await exigirPermiso("cerrar la sesión");
   const origen = (await headers()).get("origin");
   const { direccionPublica } = configuracionDelServidor();
   const resultado = await cerrar(await clienteDeLaPeticion(), origen, direccionPublica);

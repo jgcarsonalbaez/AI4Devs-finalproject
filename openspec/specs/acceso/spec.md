@@ -783,6 +783,33 @@ Origen: HU-02.CA-2, CA-5, CA-7, CA-8, CA-9; D-67.
 datos, desactivar y cambiar un parámetro no existen; la regla queda escrita y se prueba cuando
 cada operación se construya.
 
+*Construido en HU-02.2 (29/11/2026):* `lib/autorizacion/permisos.ts` es ese único lugar, y es
+**puro** —no importa nada de Next ni toca la base—, así que la decisión se prueba entera sin
+levantar nada (`tests/unit/autorizacion.test.ts`). La compuerta que la usa es
+`lib/autorizacion/exigir.ts`, y convierte cada respuesta en lo que la persona ve: sin sesión, al
+desvío de siempre; **dato ajeno, `notFound()`**, que es la misma página que un dato inexistente —D-67
+cumplido por el marco y no por un texto parecido—; y sin permiso, un error con el mensaje en
+español. La respuesta del dato ajeno **se reutiliza** del módulo de separación (`NO_EXISTE`), para
+que sea una en todo el sistema y no dos parecidas.
+
+**El orden de las dos preguntas es parte de la regla:** primero el rol, después el dato. La
+respuesta del rol no depende del dato, así que darla primero no revela nada de él; al revés, a quien
+su rol no le permite la operación se le contestaría «no existe» o «no tienes permiso» según si el
+dato está ahí, que es justo lo que D-67 evita. Lo fija el caso **P3**, y es el único que lo fija: al
+invertir el orden en una copia mutada del módulo, los demás casos siguieron en verde.
+
+**Nada se permite por omisión:** una operación que no está en el catálogo no se decide, se detiene
+con mensaje nuestro (caso N5). La regla de registrar el aviso —solo el consultor, y solo sobre lo
+propio— ya está escrita y probada aunque la operación no exista hasta HU-06.3: es lo que pide el
+límite de arriba.
+
+**Costo declarado, y su salida:** en una página del grupo con sesión se lee la sesión **dos veces**
+—una el layout del grupo, que es la compuerta por construcción, y otra la compuerta de
+autorización—, más una lectura de los roles. Son dos llamadas al servicio por página, no una (D-76
+valida la sesión en cada petición). No se quita la compuerta del layout para ahorrarla, porque es la
+que impide que una página nueva se olvide de la sesión. La salida es memorizar la lectura por
+petición, y va a la lista de versiones futuras (D-48).
+
 #### Scenario: dato ajeno dentro de la organización
 - **CUANDO** un consultor pide por su identificador el aviso de otro consultor de su organización
 - **ENTONCES** la respuesta es la misma que la de un identificador que no existe
@@ -835,8 +862,24 @@ antes de cerrar la entrega o como ticket propio, y mientras tanto es un riesgo a
 está cubierto para las seis tablas es el privilegio: la validación 1 a 1 comprueba que
 `authenticated` solo tenga `SELECT` sobre las cinco tablas con reglas y que `anon` no tenga nada, y
 las nueve celdas de `usuario_rol` se rechazan con «permission denied», no por una regla — así se ve
-que «Cambia: nadie» se cumple por privilegio. La parte de **operaciones** de este requisito (una
-fila por ruta y por acción del servidor) es de HU-02.2, en el tramo 6.
+que «Cambia: nadie» se cumple por privilegio.
+
+*Construida en HU-02.2 (29/11/2026) la parte de **operaciones** de este requisito:* el catálogo de
+`lib/autorizacion/permisos.ts` tiene una fila por ruta y por acción del servidor, y
+`tests/unit/autorizacion.test.ts` **recorre `app/` en las dos direcciones**: una ruta o una acción
+sin fila hace fallar la batería y la nombra (casos P9 y N10), y una fila que quedó nombrando algo
+que ya no está también (caso P10, el cruce inverso). El caso **N11** comprueba que toda operación
+construida pase por el lugar de autorización, y las **dos excepciones** del requisito —la entrada y
+la ejecución recurrente— están en el catálogo por nombre, con el control P11 de que son exactamente
+esas dos. Las operaciones salen de recorrer el código, como pide el requisito, no del lugar de
+autorización.
+
+**Límite declarado de ese recorrido:** son búsquedas en el texto, no un análisis del código. No ven
+una acción escrita como constante con función flecha, ni una ruta paralela o interceptada —formas que
+esta entrega no usa—, y la comprobación de «pasa por la autorización» corta el trozo de cada función
+por el siguiente `export`, así que una función envuelta en otra no se separaría. Cada límite tiene su
+control en la prueba, y lo que cierra el hueco de verdad es la parte de celdas de esta misma matriz,
+en HU-02.4.
 
 #### Scenario: operación sin fila
 - **CUANDO** existe una ruta o acción del servidor sin fila en la matriz, o que no pasa por el lugar de autorización

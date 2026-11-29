@@ -21,7 +21,9 @@
 // rechaza cualquier llamada directa.
 
 /** Tablas que el código puede consultar. Una tabla nueva entra aquí, o no se consulta. */
-export const TABLAS = ["organizacion", "usuario"] as const;
+// `usuario_rol` entra en HU-02.2 (tramo 6): los roles de quien pregunta los lee
+// `misRoles`, en lib/autorizacion/permisos.ts, y los lee por aquí.
+export const TABLAS = ["organizacion", "usuario", "usuario_rol"] as const;
 export type Tabla = (typeof TABLAS)[number];
 
 /** Quién pregunta: su usuario y su organización, tal como los da la sesión vigente. */
@@ -39,6 +41,16 @@ export interface ClienteDeDatos<Q extends Filtrable<Q>> {
 }
 export interface UnaFila {
   maybeSingle(): PromiseLike<{ data: unknown; error: { message: string } | null }>;
+}
+/**
+ * Una consulta que devuelve varias filas. El cliente oficial no tiene un
+ * método para eso: la propia consulta se espera. Se describe con el `then` que
+ * de verdad se usa —uno solo, el del cumplimiento— y no con `PromiseLike`
+ * entero, para que un cliente falso de una prueba se pueda escribir en tres
+ * líneas sin reproducir las sobrecargas de `then`. La usa HU-02.2.
+ */
+export interface VariasFilas {
+  then<R>(alCumplirse: (v: { data: unknown; error: { message: string } | null }) => R): PromiseLike<R>;
 }
 
 /** La misma respuesta, en código y en mensaje, para lo ajeno y lo inexistente (D-67). */

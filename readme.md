@@ -182,6 +182,7 @@ python3 tests/base/prueba-usuario-rol.py
 python3 tests/base/prueba-validacion-usuario-rol.py
 python3 tests/base/prueba-candados-concurrencia.py
 python3 tests/base/prueba-datos-de-arranque.py
+python3 tests/base/prueba-autorizacion.py
 ```
 
 Y, en el mismo trabajo, la única prueba que pasa por el cliente oficial del servicio: la sesión con cookies reales contra la base local (HU-01.2). Necesita la base levantada, así que `pnpm test` la salta; la integración continua la corre aquí, donde la base está arriba.
@@ -293,7 +294,8 @@ AI4Devs-finalproject/
 ├── lib/
 │   ├── datos/separacion.ts             # el único lugar por el que el código consulta la base (HU-03.2)
 │   ├── sesion/                         # sesión vigente, entrar y cerrar; reglas y cliente oficial (HU-01.2)
-│   └── aviso/regla.ts                  # la regla del aviso de inicio: a quién le toca y por qué (HU-06.2)
+│   ├── aviso/regla.ts                  # la regla del aviso de inicio: a quién le toca y por qué (HU-06.2)
+│   └── autorizacion/                   # qué puede cada rol, en un solo lugar, y la compuerta (HU-02.2)
 ├── openspec/
 │   ├── specs/{acceso,aviso-inicio,no-reportados}/spec.md
 │   └── plantillas/migracion-controlada.sql
@@ -326,7 +328,7 @@ AI4Devs-finalproject/
 app/ (pantallas)          # HU-06.4 (consultor)
 ```
 
-La organización interna del código del servidor se decide en el primer ticket que la necesita y se documenta aquí en su pull request. Hasta ahora: las consultas a la base, en `lib/datos/` (HU-03.2); la sesión, en `lib/sesion/` (HU-01.2); y la regla del aviso de inicio, en `lib/aviso/` (HU-06.2). La autorización por rol (HU-02.2) todavía no tiene lugar.
+La organización interna del código del servidor se decide en el primer ticket que la necesita y se documenta aquí en su pull request. Hasta ahora: las consultas a la base, en `lib/datos/` (HU-03.2); la sesión, en `lib/sesion/` (HU-01.2); la regla del aviso de inicio, en `lib/aviso/` (HU-06.2); y la autorización por rol, en `lib/autorizacion/` (HU-02.2), partida en dos: `permisos.ts` decide y es puro, `exigir.ts` es la compuerta que llaman las páginas y las acciones.
 
 ### **2.4. Infraestructura y despliegue**
 
@@ -633,7 +635,7 @@ HU-03.CA-5, CA-6 y CA-7 dependen de historias que no entran en esta entrega (HU-
 | 3 | HU-01.1, HU-03.2 | Usuarios; filtro por organización en el código | ✅ Cerrado (pull request #3) |
 | 4 | HU-01.2, HU-06.1 | Sesión; modelo del aviso | ✅ Cerrado (pull request 2 de la sección 7) |
 | 5 | HU-01.3, HU-02.1, HU-06.2 | Se puede entrar; roles en la base; regla del aviso | ✅ Cerrado (pull request 3 de la sección 7) |
-| 6 | H-3, HU-02.2, HU-07.1 | Datos de prueba; autorización; modelo del no reportado | En construcción: **H-3 hecho**; faltan HU-02.2 y HU-07.1 |
+| 6 | H-3, HU-02.2, HU-07.1 | Datos de prueba; autorización; modelo del no reportado | En construcción: **H-3 y HU-02.2 hechos**; falta HU-07.1 |
 | 7 | HU-02.4, HU-03.3, HU-07.2 | Permisos y separación probados; núcleo del reporte | |
 | 8 | HU-06.3, HU-07.3 | El aviso se registra y el reporte se genera | |
 | 9 | HU-06.4, HU-07.4, HU-07.5 | El consultor avisa; sale el correo; clasificación probada de punta a punta | |

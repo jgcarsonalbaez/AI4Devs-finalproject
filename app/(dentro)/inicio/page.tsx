@@ -4,10 +4,15 @@
 // recorte v4 (HU-02.3 diferido, HU-02.CA-11).
 //
 // Aquí no se muestra ningún dato de negocio: solo que la sesión está abierta.
-// Quién es quien pregunta lo da el layout del grupo, que exige la sesión.
+// El layout del grupo exige la sesión —la compuerta por construcción— y esta
+// página pasa además por el lugar de autorización (HU-02.2), que es el que
+// conoce la regla de la operación y devuelve quién pregunta con sus roles.
+import { exigirPermiso } from "@/lib/autorizacion/exigir";
+
 export const metadata = { title: "Inicio · Controlador de Tiempo" };
 
-export default function Inicio() {
+export default async function Inicio() {
+  await exigirPermiso("ver el inicio");
   return (
     <main className="flex flex-col gap-2 p-6">
       <h1 className="text-xl font-semibold">Controlador de Tiempo</h1>

@@ -33,6 +33,7 @@ const ORIGEN = "https://ct.example.com";
 const DIRECCION_PUBLICA = "https://publica.example.com";
 
 const cerrar = vi.fn();
+const compuerta = vi.fn();
 const desvio = vi.fn((ruta: string) => {
   throw new Error(`${DESVIADA}:${ruta}`);
 });
@@ -54,12 +55,23 @@ vi.mock("@/lib/sesion/vigente", async (real) => ({
   ...(await real<typeof import("@/lib/sesion/vigente")>()),
   cerrar: (...a: unknown[]) => cerrar(...a),
 }));
+// Desde HU-02.2 la acción pasa primero por la compuerta de autorización, que
+// lee la sesión y los roles. Aquí se dobla: lo que esa compuerta decide se
+// prueba entero en tests/unit/autorizacion.test.ts, y que ESTA acción la llame
+// lo comprueba el recorrido del código de esa misma prueba (caso N11). Lo que
+// se prueba aquí con el doble es el ORDEN: la compuerta antes del cierre.
+vi.mock("@/lib/autorizacion/exigir", () => ({
+  exigirPermiso: (...a: unknown[]) => compuerta(...a),
+  ErrorSinPermiso: class extends Error {},
+}));
 
 const { accionDeCerrar } = await import("@/app/entrar/acciones");
 
 beforeEach(() => {
   cerrar.mockReset();
   desvio.mockClear();
+  compuerta.mockReset();
+  compuerta.mockResolvedValue({ usuarioId: "u", organizacionId: "o", roles: ["consultor"] });
 });
 
 describe("a la entrada se va solo si el cierre se logró", () => {
@@ -88,6 +100,26 @@ describe("a la entrada se va solo si el cierre se logró", () => {
   it("N2 el cierre que no viene del propio sitio tampoco desvía", async () => {
     cerrar.mockResolvedValue(ORIGEN_RECHAZADO);
     await expect(accionDeCerrar()).resolves.toEqual({ tono: "rechazo", texto: ORIGEN_RECHAZADO.mensaje });
+    expect(desvio).not.toHaveBeenCalled();
+  });
+});
+
+describe("la compuerta de autorización va ANTES del cierre (HU-02.2)", () => {
+  it("P3 se pregunta por la operación con su nombre del catálogo, y antes de cerrar", async () => {
+    cerrar.mockResolvedValue({ estado: "cerrada" });
+    await expect(accionDeCerrar()).rejects.toThrow(DESVIADA);
+    expect(compuerta).toHaveBeenCalledWith("cerrar la sesión");
+    // El orden, no solo que las dos se llamaron: el número de invocación de
+    // Vitest es creciente, así que la compuerta tiene que ser la menor.
+    expect(compuerta.mock.invocationCallOrder[0]).toBeLessThan(cerrar.mock.invocationCallOrder[0]);
+  });
+
+  it("N3 si la compuerta corta, NO se intenta cerrar nada", async () => {
+    // Es lo que «no deja ningún cambio» quiere decir en esta acción: se corta
+    // antes de tocar la sesión, no después de tocarla y arrepentirse.
+    compuerta.mockRejectedValue(new Error("CORTADA"));
+    await expect(accionDeCerrar()).rejects.toThrow("CORTADA");
+    expect(cerrar).not.toHaveBeenCalled();
     expect(desvio).not.toHaveBeenCalled();
   });
 });

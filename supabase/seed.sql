@@ -25,6 +25,8 @@
 --   `service_role` del servicio —que no tiene INSERT sobre usuario_rol ni
 --   sobre asignacion— ni una identidad propia de arranque.
 --   Queda declarado en supabase/config.toml, [db.seed], sql_paths.
+--   Que se aplique así, automáticamente, y no con un script aparte, es
+--   **D-111** (29/11/2026), con su alternativa y su consecuencia escritas.
 --
 -- QUÉ ESCRIBE (conteos comprobados por el propio fichero)
 --   2 organizaciones · 6 cuentas en el servicio de autenticación · 6 usuarios
@@ -78,6 +80,17 @@
 --   - La comprobación de que una cuenta de aquí **de verdad entra** no la hace
 --     este fichero, que no puede llamar al servicio: la hace el caso P1 de
 --     tests/base/prueba-datos-de-arranque.py.
+--   - **Lo que NO está medido, y se dice en vez de suponerlo:** que
+--     `supabase start` sobre una base nueva —el camino que corre
+--     scripts/base/levantar-base.sh en la integración continua— aplique este
+--     fichero. Medido de verdad está `supabase db reset`, corrido dos veces
+--     el 29/11/2026 leyendo sus mensajes. Para `supabase start` la evidencia
+--     es indirecta: en el tramo 2 quedó escrito que la integración continua
+--     procesaba este mismo `sql_paths` y avisaba cuando el fichero no
+--     existía. **Se sabrá de verdad en la corrida del pull request del tramo
+--     6**; si ahí no se aplicara, el paso de la CI que corre
+--     tests/base/prueba-datos-de-arranque.py falla y lo dice, porque sus
+--     primeras comprobaciones son los conteos.
 -- ============================================================
 
 

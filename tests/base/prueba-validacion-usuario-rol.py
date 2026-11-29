@@ -38,7 +38,7 @@ F_ASIGNACION = "función public.puedo_ver_asignacion(uuid)"
 F_CLIENTE = "función public.puedo_ver_cliente(uuid)"
 D_ASIGNACION = "disparador asignacion_roles_coherentes"
 D_ROL = "disparador usuario_rol_en_uso"
-CANDADOS = "los candados se toman en orden de identificador"
+CANDADOS = "los candados se toman en orden de identificador y sin tocar la llave"
 P_AUTH = "privilegios de authenticated (solo leer)"
 P_ANON = "privilegios de anon (ninguno)"
 P_SISTEMA = "privilegios de service_role (sin tocar aviso_inicio)"
@@ -156,6 +156,23 @@ CASOS = [
     ("N32 el disparador del rol deja de tomar el candado del usuario",
      "create or replace function public.impedir_quitar_rol_en_uso() returns trigger "
      "language plpgsql set search_path = '' as $f$ begin return old; end; $f$;", CANDADOS),
+    # N31b y N32b no QUITAN el candado como N31 y N32: lo RETROCEDEN a
+    # FOR UPDATE, que es el defecto concreto que la corrección del tramo 5
+    # quitó. Hacen falta aparte porque la fila 19 es, desde esa corrección, la
+    # ÚNICA pieza automática que fija el modo —la prueba de concurrencia toma
+    # los candados a mano y no lo fija—, y hasta aquí esa detección solo se
+    # había comprobado con un experimento de un uso, sin artefacto en el
+    # repositorio (hallazgo del paso 7 de G6, 28/11/2026).
+    ("N31b el disparador de la asignación retrocede el modo del candado a FOR UPDATE",
+     "create or replace function public.comprobar_roles_de_asignacion() returns trigger "
+     "language plpgsql set search_path = '' as $f$ begin "
+     "perform 1 from public.usuario u where u.id in (new.consultor_id, new.supervisor_id) "
+     "order by u.id for update; return new; end; $f$;", CANDADOS),
+    ("N32b el disparador del rol retrocede el modo del candado a FOR UPDATE",
+     "create or replace function public.impedir_quitar_rol_en_uso() returns trigger "
+     "language plpgsql set search_path = '' as $f$ begin "
+     "perform 1 from public.usuario u where u.id = old.usuario_id for update; "
+     "return old; end; $f$;", CANDADOS),
 
     # ---- privilegios
     ("N33 las personas pueden insertar roles", "grant insert on public.usuario_rol to authenticated;", P_AUTH),

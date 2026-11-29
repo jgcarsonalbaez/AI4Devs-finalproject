@@ -12,7 +12,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { RUTA_DE_ENTRADA } from "@/lib/sesion/desvio";
-import { textoDeLaEntrada, type Tono } from "@/lib/sesion/mensajes";
+import { textoDeLaEntrada, textoDelCierre, type Tono } from "@/lib/sesion/mensajes";
 import { clienteDeLaPeticion, configuracionDelServidor } from "@/lib/sesion/peticion";
 import { cerrar, entrar } from "@/lib/sesion/vigente";
 
@@ -34,13 +34,22 @@ export async function accionDeEntrar(_anterior: EstadoDeLaEntrada, datos: FormDa
   return textoDeLaEntrada(resultado);
 }
 
-export async function accionDeCerrar(): Promise<void> {
+/**
+ * Cierra la sesión de este navegador. A la pantalla de entrada se va solo si
+ * el cierre se logró.
+ *
+ * Si no se pudo cerrar, la persona se queda donde está y ve el aviso: el
+ * escenario «el cierre falla y la sesión sigue abierta» pide que no se le diga
+ * que quedó cerrada. Llevarla a la pantalla de entrada con la sesión viva era
+ * decírselo sin palabras, y además podía volver a `/inicio` sin escribir nada.
+ */
+// No declara parámetros a propósito: `useActionState` le pasa el estado
+// anterior y el formulario, y el cierre no usa ninguno de los dos.
+export async function accionDeCerrar(): Promise<EstadoDeLaEntrada> {
   const origen = (await headers()).get("origin");
   const { direccionPublica } = configuracionDelServidor();
-  await cerrar(await clienteDeLaPeticion(), origen, direccionPublica);
-  // Se vuelve a la entrada en los tres casos. Si el cierre no se pudo hacer, la
-  // comprobación de «Sesión vigente» de la petición siguiente lo vuelve a
-  // intentar; y si la sesión sigue viva, esa comprobación la deja entrar otra
-  // vez, que es lo que de verdad pasó.
-  redirect(RUTA_DE_ENTRADA);
+  const resultado = await cerrar(await clienteDeLaPeticion(), origen, direccionPublica);
+  const aviso = textoDelCierre(resultado);
+  if (!aviso) redirect(RUTA_DE_ENTRADA);
+  return aviso;
 }

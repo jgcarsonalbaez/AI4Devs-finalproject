@@ -256,6 +256,24 @@ pase anterior puede seguir siendo válido en el servicio hasta que caduque. Este
 tiene; quien tuviera una copia podría usarlo mientras el usuario esté activo y dentro del plazo.
 Revocar a la fuerza, o avisar de que la revocación quedó pendiente, es una característica futura.
 
+*Construido en HU-01.3 (27/11/2026):* quién **usa** ese resultado. `accionDeCerrar`, en
+`app/entrar/acciones.ts`, solo desvía a la pantalla de entrada cuando el cierre quedó hecho; si no,
+devuelve el aviso y el botón —`app/(dentro)/salir.tsx`— lo muestra donde la persona está. Qué aviso
+corresponde a cada resultado lo decide `textoDelCierre`, en `lib/sesion/mensajes.ts`, con los casos
+P10, N10 y N11 de `tests/unit/entrada.test.ts`. La primera versión de HU-01.3 desviaba a la entrada
+en los tres casos y tiraba el resultado: con el cierre fallido la persona veía la pantalla de
+entrada, sin aviso, mientras su sesión seguía viva, y podía volver adentro sin escribir nada
+(revisión del tramo 5, ronda 1). La corrección de `cerrar` del tramo 4 estaba bien; lo que faltaba
+era mirar lo que devuelve.
+
+**La decisión del desvío tiene su propia prueba, y hay que distinguirla:** P10, N10 y N11 ejercitan
+`textoDelCierre`, que es una tabla de correspondencias, no el desvío. El desvío lo fijan P1, N1 y N2
+de `tests/unit/cierre-accion.test.ts`, que llaman a `accionDeCerrar` y comprueban que solo desvía
+cuando el cierre quedó hecho; **vistas fallar** el 28/11/2026 reponiendo el `redirect` sin condición,
+donde N1 y N2 pasaron a rojo y el resto del conjunto siguió en verde. Mientras no existían, reponer
+ese `redirect` dejaba el escenario roto con las pruebas en verde (hallazgo 3 de la revisión interna
+del tramo 5).
+
 #### Scenario: cierre
 - **DADO** una persona con sesión abierta
 - **CUANDO** la cierra
@@ -439,6 +457,55 @@ el CHECK de los tres roles (migración `20261127140000_usuario_rol`,
 `tests/base/prueba-usuario-rol.py`). Que el consultor y el supervisor de una asignación tengan su
 rol, y que no se les quite mientras la asignación no haya terminado, lo hacen los dos disparadores
 de esa misma migración (especificación `aviso-inicio`, «La asignación es coherente en la base»).
+
+Dos correcciones de la ronda 1 de ese tramo, las dos comprobadas contra el motor:
+
+- **Las cuatro funciones auxiliares responden «no» a un argumento nulo**, también a la dirección. La
+  comprobación del argumento va antes que la del rol; al revés, `puedo_ver_asignacion(null)` y
+  `puedo_ver_cliente(null)` devolvían «sí» a quien tuviera el rol `direccion`. Hoy ninguna regla las
+  llama con nulo —las columnas son NOT NULL—, pero son funciones de autorización y una pregunta sin
+  sujeto no puede responder «sí». Caso **N7b** de `tests/base/prueba-usuario-rol.py`; la validación
+  no lo puede fijar, porque corre sin sesión.
+- **Los dos disparadores toman el candado con `FOR NO KEY UPDATE`, no con `FOR UPDATE`.** El
+  mecanismo **no es el mismo en los dos**, y decirlo como si lo fuera era repetir a nivel de
+  especificación un error que ya estaba señalado en el comentario del SQL (hallazgo 9 de la revisión
+  interna, en ticket propio):
+  - En **`asignacion`**, las llaves foráneas de la propia escritura ya dejan un `FOR KEY SHARE`
+    sobre la fila del usuario, y ese candado se toma **antes** de que el disparador corra.
+    Comprobado el 28/11/2026 en el motor, en una transacción deshecha: un `INSERT` con un
+    `consultor_id` inexistente **y** sin rol falla por la llave foránea, no con el mensaje del
+    disparador — el disparador es `AFTER` y el de integridad referencial va primero. Con
+    `FOR UPDATE`, dos transacciones que tocaran a las mismas personas se bloqueaban en cruz, que es
+    justo lo que el orden de identificador pretendía evitar y no podía evitar.
+  - En **`usuario_rol`**, el disparador es `BEFORE DELETE OR UPDATE` y su escritura **no** toma
+    `KEY SHARE` sobre `public.usuario`. Lo que importa ahí es el conflicto con el `KEY SHARE` de
+    **otra** transacción, la que esté insertando una asignación para esa misma persona.
+  Son **dos parejas distintas** y hay que decirlas por separado, con quién respalda cada una:
+
+  - **Frente al `FOR KEY SHARE` de las llaves foráneas:** `FOR NO KEY UPDATE` no espera ni aborta,
+    mientras `FOR UPDATE` lleva al bloqueo cruzado que el motor rompe abortando una transacción. Lo
+    demuestra `tests/base/prueba-candados-concurrencia.py` con dos sesiones a la vez (casos P1
+    y N1).
+  - **Entre los dos disparadores:** dos `FOR NO KEY UPDATE` sobre la misma fila entran en conflicto,
+    y ese conflicto es la exclusión que hace falta. Esto se apoya en la **matriz de compatibilidad
+    de candados de fila del motor**, no en nuestra prueba: P2 comprueba que la secuencia no aborta,
+    y **no observa que la segunda sesión espere** —`bloqueadas()` se mide una sola vez, tras la
+    primera petición—. Queda declarado así y no afirmado de más.
+
+  *Historia de estas dos frases, porque es instructiva:* primero decían «no hay espera ni aborto **y**
+  la exclusión se conserva», juntando las dos parejas en algo que no puede ser cierto a la vez
+  (hallazgo 2 de la revisión interna). Al separarlas, la mitad nueva pasó a afirmar que la prueba
+  observaba la espera, que no la observa — y eso lo cazó la revisión del paso 7 **siguiente**. Dos
+  rondas internas sobre la misma frase: corregir abre huecos, que es la razón de ser del control.
+
+  **Qué fija el modo, que no es la prueba.** La prueba toma los candados a mano: no lee el cuerpo de
+  las funciones ni dispara los disparadores, así que **no falla si alguien vuelve a poner
+  `FOR UPDATE`**. Eso lo caza la validación 1 a 1, fila 19, que lee el cuerpo de las dos funciones;
+  y que la validación lo caza lo fijan los casos **N31b y N32b** de
+  `tests/base/prueba-validacion-usuario-rol.py`, que recrean cada función con `FOR UPDATE` y exigen
+  que la fila la marque. Antes esa comprobación existía solo como un experimento de un uso, hecho a
+  mano el 28/11/2026 y sin artefacto en el repositorio. Las dos piezas juntas cubren la propiedad;
+  ninguna sola la cubre.
 
 #### Scenario: una persona con dos roles
 - **DADO** un usuario con los roles `supervisor` y `consultor`
@@ -626,8 +693,28 @@ sus reglas por rol van con ellas, por la Definition of Done de Migración/DB. Co
 escenario «el consultor y el reporte» y la parte de `parametro` del escenario «un consultor y los
 datos de sus compañeros», que hoy no tienen caso.
 
-«Nadie» quiere decir ninguna persona con su sesión. La ejecución recurrente y los datos de
-arranque usan una credencial del sistema, que no pasa por estas reglas y vive solo en el servidor.
+«Nadie» quiere decir ninguna persona con su sesión. La **ejecución recurrente** usa la credencial
+del sistema, que no pasa por estas reglas y vive solo en el servidor. Los **datos de arranque** no la
+usan: los escribe el rol con el que corren las migraciones (D-109).
+
+> ✅ **Decidido el 28/11/2026 (D-109);** se presentó sin decidir el 27/11/2026, en la ronda 1 del
+> tramo 5. El problema era que «credencial del sistema» nombraba aquí dos identidades distintas, y
+> para los datos de arranque no pueden ser la misma: la `service_role` del servicio **no tiene
+> `INSERT` sobre `usuario_rol`** —lo fija la fila 22 de
+> `supabase/validaciones/20261127140000_usuario_rol.sql`— mientras que el rol con el que corren las
+> migraciones sí.
+>
+> **Queda así:** los datos de arranque los escribe el rol de las migraciones, y «credencial del
+> sistema» queda reservada para la identidad con la que el sistema **en servicio** se conecta. No
+> añade ningún privilegio ni abre superficie nueva: es lo que ya ocurre con `asignacion`, donde
+> `service_role` no tiene `SELECT`, `INSERT`, `UPDATE` ni `DELETE`, así que el patrón existía sin que
+> nadie lo hubiera declarado. **Se descartó** darle `INSERT` sobre `usuario_rol` a `service_role`,
+> porque contradiría la decisión ya tomada de que esa credencial no toca `aviso_inicio` —la comprueba
+> la fila N37 de la validación— y abriría aquí lo que allá se cerró; y **se descartó** una identidad
+> propia solo para arranque, que es más maquinaria y nadie la ha pedido.
+>
+> **Qué queda por hacer:** H-3, en el tramo 6, carga los roles de arranque con el rol de las
+> migraciones. Esta decisión tenía que tomarse **antes** de construirlo, y por eso se tomó hoy.
 **Esa credencial tampoco puede insertar avisos:** la base no le da el permiso (especificación
 `aviso-inicio`, Datos). **El registro del aviso no la usa:** es una operación de la base que se llama con la sesión de la
 persona, y que deduce el consultor y la organización de esa sesión (especificación `aviso-inicio`).
@@ -727,6 +814,23 @@ Toda operación nueva agrega su fila, y toda tabla nueva sus casos, en el mismo 
 
 Origen: HU-02.CA-1 a CA-8; Definition of Done de los tickets de tipo Endpoint/API y Migración/DB.
 
+*Estado en HU-02.1 (27/11/2026), tras la ronda 1 de su revisión:* de la parte de **tablas** de este
+requisito, la tabla que el ticket crea —`usuario_rol`— tiene sus nueve celdas de escritura (las tres
+operaciones por cada uno de los tres roles) **enumeradas**, no elegidas a ojo, y el caso **N30** de
+`tests/base/prueba-usuario-rol.py` hace fallar la batería nombrando la celda que falte. Las tres
+celdas que había antes —N10, N11 y N12— se conservan porque las cita la respuesta de la ronda.
+
+**Lo que falta, declarado:** las otras cinco tablas de negocio (`organizacion`, `usuario`,
+`cliente`, `asignacion`, `aviso_inicio`) **no** tienen sus nueve celdas cada una; tienen una muestra
+que nació en los tramos 2 a 4, y no hay comprobación de completitud para ellas. Son 45 celdas, y
+completarlas no lo pidió ningún ticket de este tramo: queda a decisión de la Dirección si entra
+antes de cerrar la entrega o como ticket propio, y mientras tanto es un riesgo aceptado. Lo que sí
+está cubierto para las seis tablas es el privilegio: la validación 1 a 1 comprueba que
+`authenticated` solo tenga `SELECT` sobre las cinco tablas con reglas y que `anon` no tenga nada, y
+las nueve celdas de `usuario_rol` se rechazan con «permission denied», no por una regla — así se ve
+que «Cambia: nadie» se cumple por privilegio. La parte de **operaciones** de este requisito (una
+fila por ruta y por acción del servidor) es de HU-02.2, en el tramo 6.
+
 #### Scenario: operación sin fila
 - **CUANDO** existe una ruta o acción del servidor sin fila en la matriz, o que no pasa por el lugar de autorización
 - **ENTONCES** la batería falla y nombra la operación
@@ -747,6 +851,7 @@ Origen: HU-02.CA-1 a CA-8; Definition of Done de los tickets de tipo Endpoint/AP
 | Desactivación | El estado activo lo comprueba el sistema —en «Sesión vigente» y en las reglas de la base—, no el bloqueo del servicio | El bloqueo del servicio no corta el pase ya emitido (prueba P4) |
 | Sesión por cookie | La sesión viaja en una cookie que gestiona el cliente oficial del servicio para el servidor; no hay pase en cabecera | El único cliente es la aplicación web |
 | Identidad ante la base | Cada petición consulta la base con el pase de la persona que la hace, a través del cliente oficial del servicio. El sistema no mantiene conexiones propias a las que les ponga la identidad a mano | Así no hay identidad que pueda quedar heredada de una petición a otra |
+| Qué clave del servicio se acepta (HU-01.3, corregido el 27/11/2026) | Solo la que se **reconoce** como pública: el pase cuyo rol es `anon`, o la que empieza por `sb_publishable_`. La del sistema —el pase `service_role` o la que empieza por `sb_secret_`— se rechaza por su nombre, y una clave que no se puede identificar también. Lo comprueba `instrumentation.ts` al arrancar el servidor, antes de atender a nadie, y además `lib/sesion/entorno.ts` en cada petición | Los dos errores no cuestan igual: una clave pública legítima de un formato futuro que se rechace detiene el arranque con un mensaje que dice qué se esperaba, y se ve enseguida; una clave secreta de un formato futuro que se acepte viaja al navegador y omite las reglas de la base, y eso no se ve nunca. Por esa asimetría la lista cerrada va del lado de lo aceptado. Antes solo se rechazaba el pase `service_role`, así que una `sb_secret_` —que según la documentación del servicio, consultada el 27/11/2026, omite las reglas igual que `service_role`— pasaba como pública (revisión del tramo 5, ronda 1) |
 
 ## Riesgos aceptados
 

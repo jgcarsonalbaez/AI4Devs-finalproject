@@ -37,12 +37,12 @@ Lo que NO prueba, y por qué:
     tests/base/prueba-sesion.py (HU-01.2); aquí se prueba lo que HU-02.1
     agrega: los consultores que supervisa y la organización completa para la
     dirección.
-  - El orden de los candados por identificador (para que dos cambios
-    simultáneos no se bloqueen entre sí) no se prueba con datos: haría falta
-    provocar un bloqueo cruzado real entre dos transacciones, y una prueba así
-    es inestable. Que el disparador los tome en ese orden lo comprueba la
-    validación 1 a 1 sobre el cuerpo de la función
-    (supabase/validaciones/20261127140000_usuario_rol.sql).
+  - Los candados no se prueban aquí. Que el disparador los tome, en orden de
+    identificador y en el modo que no toca la llave, lo comprueba la validación
+    1 a 1 sobre el cuerpo de la función
+    (supabase/validaciones/20261127140000_usuario_rol.sql); que ese modo sea el
+    que de verdad no se bloquea en cruz lo comprueba, con dos sesiones a la vez,
+    tests/base/prueba-candados-concurrencia.py.
 
 Uso:  python3 tests/base/prueba-usuario-rol.py
 Sale con 0 si todos los casos dan lo esperado, y con 1 si alguno falla.
@@ -357,6 +357,24 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
                all(v[t] == "" for t in ("usuario_rol", "cliente", "asignacion", "aviso_inicio")),
                {t: v[t] for t in orden})
 
+        # Las cuatro funciones auxiliares, preguntadas de frente.
+        # Hoy ninguna regla las llama con nulo —`asignacion_id` y `cliente_id`
+        # son NOT NULL—, pero son funciones de autorización: una pregunta sin
+        # sujeto no puede responder «sí». Antes `puedo_ver_asignacion(null)` y
+        # `puedo_ver_cliente(null)` respondían «sí» a la dirección, porque el
+        # rol se comprobaba antes que el argumento.
+        directas = e.leer("dir1", [
+            "select public.tengo_rol('direccion')::text;",
+            "select public.tengo_rol(null)::text;",
+            "select public.supervisa_a(null)::text;",
+            "select public.puedo_ver_asignacion(null)::text;",
+            "select public.puedo_ver_cliente(null)::text;",
+        ])
+        p.caso("P21b la dirección preguntada por su propio rol responde «sí»",
+               directas[0] == "true", directas[0])
+        p.caso("N7b con argumento nulo las cuatro funciones responden «no», también a la dirección",
+               directas[1:] == ["false"] * 4, directas[1:])
+
         # Sin sesión: el rol de quien no entró no ve ninguna fila.
         # Una consulta por transacción: el primer error aborta la transacción,
         # así que juntas solo probarían la primera tabla.
@@ -425,6 +443,40 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         for nombre, quien, sentencia, comprobacion, esperado in cambios:
             ok, detalle = e.rechaza(sentencia, quien, comprobacion, esperado)
             p.caso(nombre, ok, detalle)
+
+        # LA MATRIZ DE usuario_rol, ENUMERADA.
+        # El requisito «Matriz de permisos» pide, por tabla de negocio, un
+        # intento rechazado de insertar, uno de editar y uno de quitar CON CADA
+        # ROL, y su escenario «tabla sin sus casos de consulta directa» pide que
+        # la batería falle nombrando la celda que falte. Para `usuario_rol`, que
+        # es la tabla que crea este ticket, las nueve celdas se enumeran aquí en
+        # vez de escribirse a mano: así una celda que falte la delata el conteo,
+        # no la vista. Antes había tres de las nueve —N10, N11 y N12—, elegidas a
+        # ojo; se conservan porque la respuesta de la ronda las cita, y el bucle
+        # vuelve a cubrir esas mismas tres al enumerar.
+        OPERACIONES = {
+            "insertar": (f"insert into public.usuario_rol (usuario_id, organizacion_id, rol) "
+                         f"values ('{g['sinrol']['id']}', '{e.org['a']}', 'consultor');",
+                         cuantos_roles, "8"),
+            "editar": (f"update public.usuario_rol set rol = 'direccion' "
+                       f"where usuario_id = '{g['cons1']['id']}';",
+                       rol_de_cons1, "consultor"),
+            "quitar": (f"delete from public.usuario_rol where usuario_id = '{g['cons1']['id']}';",
+                       cuantos_roles, "8"),
+        }
+        QUIENES = {"cons1": "el consultor", "sup1": "el supervisor", "dir1": "la dirección"}
+        celdas = set()
+        for quien, etiqueta in QUIENES.items():
+            for operacion, (sentencia, comprobacion, esperado) in OPERACIONES.items():
+                ok, detalle = e.rechaza(sentencia, quien, comprobacion, esperado)
+                p.caso(f"N29.{quien}.{operacion} usuario_rol: {etiqueta} no puede {operacion} con su sesión",
+                       ok, detalle)
+                if ok:
+                    celdas.add((quien, operacion))
+        faltan = sorted({(q, o) for q in QUIENES for o in OPERACIONES} - celdas)
+        p.caso("N30 la matriz de usuario_rol está completa: las tres operaciones por cada rol",
+               not faltan,
+               f"{len(celdas)} de 9 celdas" + (f"; falta {faltan}" if faltan else ""))
 
         # ---------------------------------------------------------------
         # 4. Los disparadores de los roles de la asignación.

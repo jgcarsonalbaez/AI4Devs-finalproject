@@ -24,6 +24,12 @@
 --        · public.puedo_ver_cliente(uuid)     — si puede ver ese cliente
 --      Entran en la lista cerrada de supabase/comprobaciones/estructura.sql,
 --      que es lo que ese cambio exige (D-74).
+--      Ninguna es STRICT, y ante un argumento nulo las cuatro responden «no»,
+--      no nulo: la comprobación del argumento va ANTES que la del rol, porque
+--      si no la dirección obtenía «sí» preguntando por una asignación o un
+--      cliente que no se nombra. Lo fija el caso N7b de
+--      tests/base/prueba-usuario-rol.py, con la identidad de la dirección; la
+--      validación no lo puede fijar, porque corre sin sesión.
 --   3. Reglas de la base activadas y forzadas en usuario_rol, y su regla
 --      restrictiva de separación por organización.
 --   4. Las cinco reglas permisivas por rol, una por tabla: usuario_rol,
@@ -51,6 +57,15 @@
 --   candados —el del consultor y el del supervisor—, se toman en orden de
 --   identificador, para que dos asignaciones simultáneas con las mismas
 --   personas no se bloqueen entre sí.
+--   El modo es FOR NO KEY UPDATE, y eso importa tanto como el orden: las
+--   llaves foráneas de la propia escritura ya dejan un FOR KEY SHARE sobre
+--   esas filas de public.usuario, y FOR UPDATE choca con el FOR KEY SHARE de
+--   otra transacción. Con FOR UPDATE, dos transacciones que tocaran a las
+--   mismas personas se quedaban cada una con su KEY SHARE esperando el
+--   FOR UPDATE de la otra, y el motor abortaba una: el orden no lo evitaba,
+--   porque el candado en conflicto se toma antes de que el disparador corra.
+--   FOR NO KEY UPDATE es compatible con KEY SHARE y sigue excluyendo a los dos
+--   disparadores entre sí, que es lo único que este candado tiene que lograr.
 --
 -- LÍMITES DECLARADOS
 --   - `parametro` y `no_reportado` no existen todavía: los crea HU-07.1, y sus
@@ -197,11 +212,15 @@ BEGIN
       SECURITY DEFINER
       SET search_path = ''
     AS $fn$
-      SELECT public.tengo_rol('direccion')
+      -- El argumento primero: sin asignación por la que preguntar, la
+      -- respuesta es «no» aunque quien pregunte sea la dirección. Una función
+      -- de autorización no puede decir «sí» a una pregunta sin sujeto.
+      SELECT puedo_ver_asignacion.asignacion IS NOT NULL
+         AND (public.tengo_rol('direccion')
           OR EXISTS (SELECT 1
                        FROM public.asignacion a
                       WHERE a.id = puedo_ver_asignacion.asignacion
-                        AND (SELECT auth.uid()) IN (a.consultor_id, a.supervisor_id));
+                        AND (SELECT auth.uid()) IN (a.consultor_id, a.supervisor_id)));
     $fn$;
     REVOKE ALL ON FUNCTION public.puedo_ver_asignacion(uuid) FROM PUBLIC, anon;
     GRANT EXECUTE ON FUNCTION public.puedo_ver_asignacion(uuid) TO authenticated;
@@ -236,11 +255,13 @@ BEGIN
       SECURITY DEFINER
       SET search_path = ''
     AS $fn$
-      SELECT public.tengo_rol('direccion')
+      -- El argumento primero, por lo mismo que en puedo_ver_asignacion.
+      SELECT puedo_ver_cliente.cliente IS NOT NULL
+         AND (public.tengo_rol('direccion')
           OR EXISTS (SELECT 1
                        FROM public.asignacion a
                       WHERE a.cliente_id = puedo_ver_cliente.cliente
-                        AND (SELECT auth.uid()) IN (a.consultor_id, a.supervisor_id));
+                        AND (SELECT auth.uid()) IN (a.consultor_id, a.supervisor_id)));
     $fn$;
     REVOKE ALL ON FUNCTION public.puedo_ver_cliente(uuid) FROM PUBLIC, anon;
     GRANT EXECUTE ON FUNCTION public.puedo_ver_cliente(uuid) TO authenticated;
@@ -393,10 +414,24 @@ BEGIN
     AS $fn$
     BEGIN
       -- Los dos candados, en una sola sentencia y en orden de identificador.
+      -- FOR NO KEY UPDATE, no FOR UPDATE: la llave foránea de esta misma
+      -- inserción ya dejó un FOR KEY SHARE sobre estas filas, y FOR UPDATE
+      -- choca con el FOR KEY SHARE de OTRA transacción. Dos transacciones que
+      -- tocaran a las mismas personas se quedaban cada una con su KEY SHARE
+      -- esperando el FOR UPDATE de la otra: el bloqueo cruzado que el orden de
+      -- identificador pretendía evitar, y que el orden no puede evitar porque
+      -- el candado en conflicto se tomó antes del disparador. FOR NO KEY
+      -- UPDATE es compatible con KEY SHARE y sigue siendo exclusivo entre los
+      -- dos disparadores, que es lo único que hace falta.
+      -- QUIÉN FIJA ESTE MODO: la validación 1 a 1 (fila 19), que lee el
+      -- cuerpo de las dos funciones; comprobado recreándolas con FOR UPDATE.
+      -- tests/base/prueba-candados-concurrencia.py NO lo fija: toma los
+      -- candados a mano, así que demuestra la propiedad del motor que justifica
+      -- la elección, no qué modo usa este código.
       PERFORM 1 FROM public.usuario u
        WHERE u.id IN (NEW.consultor_id, NEW.supervisor_id)
        ORDER BY u.id
-         FOR UPDATE;
+         FOR NO KEY UPDATE;
 
       IF NOT EXISTS (SELECT 1 FROM public.usuario_rol r
                       WHERE r.usuario_id = NEW.consultor_id AND r.rol = 'consultor') THEN
@@ -461,7 +496,10 @@ BEGIN
       END IF;
 
       -- El candado de la fila del usuario, antes de mirar sus asignaciones.
-      PERFORM 1 FROM public.usuario u WHERE u.id = OLD.usuario_id FOR UPDATE;
+      -- FOR NO KEY UPDATE por lo mismo que en comprobar_roles_de_asignacion:
+      -- exclusivo frente al otro disparador, compatible con el FOR KEY SHARE
+      -- que dejan las llaves foráneas.
+      PERFORM 1 FROM public.usuario u WHERE u.id = OLD.usuario_id FOR NO KEY UPDATE;
 
       IF OLD.rol = 'supervisor' THEN
         SELECT EXISTS (SELECT 1

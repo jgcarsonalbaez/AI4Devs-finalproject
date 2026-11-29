@@ -148,7 +148,26 @@ por la que pasa cualquier «hoy» de una asignación, e `inicioComprometido` y `
 dos casos del cambio de hora del Vocabulario. **El instante actual y el margen entran como
 parámetros:** ninguna función mira el reloj del sistema, así que los bordes se prueban y una
 petición decide con un solo instante de principio a fin; el margen vive en `parametro` (HU-07.1) y
-quién lo lee es de HU-07.2. Pruebas: `tests/unit/aviso.test.ts`, 43 casos.
+quién lo lee es de HU-07.2. Pruebas: `tests/unit/aviso.test.ts`, 58 casos.
+
+De los dos casos del cambio de hora, **la hora que existe dos veces** se resolvía mal en las zonas
+adelantadas a UTC: se devolvía la segunda ocurrencia y no la primera, porque el desfase se tomaba
+del instante pedido leído como UTC, y en esas zonas ese punto ya cae del otro lado del cambio.
+Ahora los dos candidatos se calculan con el desfase de **un día antes y un día después**, y se toma
+el menor de los válidos. Lo fijan dos casos: **P6b**, con Madrid el 25/10/2026 a las 02:30, que
+ocurre a las 00:30 y a las 01:30 UTC; y **P6c**, con Auckland el 05/04/2026 a las 02:30, que ocurre
+a las 13:30 y a las 14:30 UTC del día 04. El caso P6, con Santiago, no cazaba nada de esto porque
+su desfase es negativo y allí el algoritmo viejo acertaba (revisión del tramo 5, ronda 1).
+
+**Por qué un día a cada lado y no medio.** El punto que se sondea no es «el instante pedido ± X»:
+es ese punto leído con el desfase de la zona, o sea «± X + desfase». Con media jornada, una zona a
+UTC+12 o más deja los dos sondeos del mismo lado del cambio y el defecto vuelve igual —Auckland
+daba 14:30Z en vez de 13:30Z—, así que la primera corrección arreglaba Madrid y no esas zonas. El
+desfase máximo de la lista estándar es +14, y un día a cada lado cubre toda zona. Comprobado por
+fuerza bruta contra el motor de zonas del entorno: 10.200 casos en 16 zonas, 0 diferencias contra
+una referencia independiente, y 10 diferencias —todas en Auckland y Chatham— al volver a media
+jornada. Lo encontró la revisión interna de las correcciones (G6, paso 7), después de que la
+primera corrección pasara la ronda.
 
 #### Scenario: antes de la hora de inicio
 - **DADO** una asignación con inicio a las 08:00
@@ -183,14 +202,109 @@ tiene asignación ve un mensaje simple).
 **Decidido aquí**, porque el backlog no lo dice: con más de una asignación y ninguna pendiente se
 muestra un solo motivo, el primero que aplique en este orden: ya avisó · el horario de hoy ya
 terminó · hoy no es día laborable · la asignación todavía no empieza · la asignación ya terminó.
-Si el motivo se refiere a una asignación y varias lo cumplen, se muestra el de la que tiene el
-inicio comprometido de hoy más temprano, y ante un empate la de identificador menor: la misma
-regla de «Cuál asignación toca».
+Si el motivo se refiere a una asignación y **varias lo dan** —no «varias lo cumplen de hecho»: ver
+el párrafo siguiente, y el caso **N17b**—, se muestra el de la que tiene el inicio comprometido de
+hoy más temprano, y ante un empate la de identificador menor: la misma regla de «Cuál asignación
+toca».
+
+**QUÉ QUIERE DECIR «QUE APLIQUE», y hay que leerlo antes que el orden de arriba** (D-107,
+28/11/2026). Cada asignación da **un solo motivo**, el suyo, decidido en dos tramos (más abajo: la
+vigencia como condición previa y después el orden entre los tres motivos de una asignación activa).
+El orden de arriba elige **entre esos motivos ya dados**, no entre todas las condiciones que se
+cumplan por ahí. Dicho al revés, que es como se malinterpreta: **una asignación fuera de su vigencia
+no aporta al orden de arriba los motivos que no son el suyo.** Una asignación que ya terminó no
+«tiene» el horario de hoy ni días laborables: no los tiene, y por eso no compite con ellos.
+
+**Esto vale igual para el desempate y para el aviso que se devuelve, y hay que decirlo porque no se
+dijo la primera vez.** El desempate por inicio comprometido se aplica entre las asignaciones que
+**dan** el motivo, no entre las que lo cumplirían de hecho: con una vencida que empezaba a las 06:00
+y una vigente que empieza a las 08:00, un sábado se muestra **la vigente**, aunque la vencida empiece
+más temprano y también caiga en sábado. Y **la hora del aviso se devuelve solo con el motivo «ya
+avisó»**: una asignación vencida con el aviso de hoy devuelve «la asignación ya terminó» y **ningún
+aviso**, para que la pantalla no pueda pintar una hora de aviso debajo de «ya terminó». La primera la
+fija **N17b**, que afirma también de qué asignación es el motivo. La segunda la fija **N16b, mitad
+(b)**, que es la única que mira el campo del aviso: N17b afirma el motivo y la asignación, no el
+aviso devuelto. *Se dice así porque la primera redacción de este párrafo le atribuyó a N17b las dos,
+y una de ellas no la prueba (quinta revisión interna del paso 7, 28/11/2026).*
+
+*Por qué así, y no al contrario.* Si una asignación fuera de vigencia aportara sus otras condiciones
+al orden, volvería el defecto que los dos tramos quitaron: una asignación vencida sacaría «el
+horario de hoy ya terminó» —cierto y vacío— por encima de lo que le pasa hoy a la que sigue viva.
+Con esta lectura, lo que se muestra es el motivo de la asignación que todavía le importa al
+consultor. **Consecuencia medida**, sábado a las 10:00 con una asignación vencida (horario
+06:00–09:00) y otra vigente de lunes a viernes: se muestra «hoy no es día laborable», que habla de
+la vigente, y no «el horario de hoy ya terminó», que hablaría de la muerta. Caso **N17b**.
+
+*De dónde salió esta decisión:* la tercera revisión interna del paso 7 (28/11/2026) leyó el párrafo
+de arriba al pie de la letra y midió que el motivo mostrado no siempre es el primero del orden entre
+todas las condiciones cumplidas —seis combinaciones, cuatro alcanzables—. El párrafo no decía qué
+aportaba una asignación fuera de su vigencia; ahora lo dice. **No hubo cambio de código:** `motivoDe`
+y `cualToca` ya se comportaban así.
 
 *Construido en HU-06.2 (27/11/2026):* `cualToca`, en `lib/aviso/regla.ts`, con el orden de los seis
 motivos en una lista explícita y el desempate compartido con «Cuál asignación toca». Si ninguna
 asignación quedara pendiente y ninguna diera un motivo conocido, la función lo dice en vez de
 callar; no hay camino hasta ahí, y por eso el error nombra la causa.
+
+**DENTRO de una asignación la decisión tiene dos tramos (Dirección, 28/11/2026).** Primero la
+**vigencia, como condición previa**: si el día de hoy cae antes de su inicio o después de su fin, el
+motivo es ese y no se mira nada más, porque fuera de su vigencia una asignación **no tiene horario
+hoy**. Después, para una asignación activa, manda el mismo orden de arriba entre los tres motivos
+que le quedan: ya avisó · el horario de hoy ya terminó · hoy no es día laborable.
+
+**LAS TRES fechas que se comparan como texto se comprueban antes de compararlas** (revisiones
+internas del paso 7, 28/11/2026): el **inicio** y el **fin** de la vigencia, y el **día del aviso**.
+La comparación es entre fechas escritas AAAA-MM-DD, así que una que no tenga esa forma se rechaza con
+mensaje propio —nombrando el campo— en vez de dar un resultado silencioso. Las tres fallan hacia su
+lado peligroso: «2026-11-25» no resulta mayor que «2026-9-30» —el mismo día sin relleno de ceros— y
+una asignación terminada hace dos meses pasaba por activa **ofreciendo el botón**; y un aviso fechado
+«2026-11-5» no coincidía con el día de hoy, se ignoraba, y **el botón se volvía a ofrecer el mismo
+día**. Casos N23, N24, P23, N25, P26 y N26.
+
+*La tercera se añadió después, y conviene saber por qué:* la primera corrección guardó solo las dos
+de vigencia y escribió que eran «las únicas» comparaciones sin validar del módulo. La revisión
+interna siguiente encontró la tercera **en esa misma frase**. Hoy las tres columnas de la base son
+`date` y entregan la forma correcta, así que no hay vía de entrada; las guardas están porque el fallo
+era silencioso y en la dirección peligrosa.
+
+**Radio del fallo, declarado:** una sola asignación con una fecha imposible **detiene el cálculo de
+todas**, y el consultor pierde el botón que tenía. Se acepta así porque es un dato que la base no
+puede producir y porque seguir adelante sería decidir con un dato que no entendemos. Por lo mismo un
+`fin` sin valor —una consulta que no pidió la columna— se rechaza en vez de leerse como «sin fecha de
+fin».
+
+Así cada motivo es el más informativo de los que aplican. Medido el 28/11/2026, con horario de 08:00
+a 17:00 y días laborables de lunes a viernes:
+
+| Situación de la asignación | Momento | Motivo que se muestra |
+|---|---|---|
+| Ya terminó (fin 20/11) | miércoles 13:00 | la asignación ya terminó |
+| Ya terminó (fin 20/11) | miércoles 17:01 | la asignación ya terminó |
+| Todavía no empieza (inicio 01/12) | miércoles 13:00 | todavía no empieza |
+| Todavía no empieza (inicio 01/12) | miércoles 17:01 | todavía no empieza |
+| Vigente | sábado 10:00 | hoy no es día laborable |
+| Vigente | sábado 18:00 | **el horario de hoy ya terminó** (el orden decidido, no «no es día laborable») |
+
+**Cómo se llegó a esta forma, en dos pasos el mismo día, porque el camino importa.** Al principio
+`motivoDe` comprobaba en un orden propio y la misma pregunta tenía dos respuestas según si el
+conflicto era dentro de una asignación o entre varias; estaba anotado como límite declarado con un
+solo par nombrado. La revisión interna del paso 7 encontró **otro par sin nombrar que se alcanza
+cada fin de semana después de la hora de fin** (la última fila de la tabla). Se alineó entonces todo
+el orden —y al medirlo salió que una asignación **no vigente** pasaba a decir «el horario de hoy ya
+terminó» todos los días después de las 17:00: cierto, pero diciendo menos—. De ahí los dos tramos,
+que quitan el par alcanzable y conservan el mensaje bueno.
+
+**Y un tercer paso, al día siguiente de ninguna hora: D-107.** Con los dos tramos puestos, la fila
+de «Riesgos aceptados» declaraba que quedaba **un solo par discrepante y era inalcanzable**. La
+tercera revisión interna del paso 7 lo midió y eran **seis, con cuatro alcanzables** sin tocar
+ninguna asignación. Lo que estaba mal no era el código: era este requisito, que no decía qué aporta
+al orden una asignación fuera de su vigencia. Con D-107 lo dice —**nada que no sea su propio
+motivo**— y entonces no queda ningún par discrepante: la fila de riesgo se **retira**, y no se
+cambia una línea de código.
+
+Casos: **N16b** (las tres mitades, dentro de una asignación), **N17** y **N17b** (entre
+asignaciones), **P24** (la última fila de la tabla de arriba, con sus parámetros) y **P25** (el
+desempate para los dos motivos de vigencia).
 
 **Para los tickets v5:** la ficha de HU-06.2 en los tickets v4 dice «los cinco motivos» y esta
 especificación fija **seis** (el sexto es «no tiene ninguna asignación», que viene del recorte, con
@@ -198,9 +312,19 @@ HU-02.3 diferido). La spec es la que rige (CLAUDE.md, sección 3); la ficha se c
 versión 5.
 
 #### Scenario: ya avisó
-- **DADO** un consultor con una asignación y su aviso de hoy
+- **DADO** un consultor con una asignación **vigente hoy** y su aviso de hoy
 - **CUANDO** abre la aplicación
 - **ENTONCES** no ve el botón, ve que ya avisó y la hora de su aviso
+
+#### Scenario: avisó y después la asignación quedó fuera de vigencia
+- **DADO** un consultor cuya única asignación tiene el aviso de hoy y **ya terminó**
+- **CUANDO** abre la aplicación
+- **ENTONCES** no ve el botón, ve que la asignación ya terminó y **no ve ninguna hora de aviso**
+
+*Este escenario lo pide D-107:* la vigencia es condición previa, así que una asignación fuera de
+vigencia da su propio motivo y no «ya avisó», y el aviso viaja solo con «ya avisó». Sin él, el
+escenario de arriba quedaba falsificado por el cambio y ninguno cubría lo que el código hace
+(quinta revisión interna del paso 7, 28/11/2026). Caso **N16b, mitad (b)**.
 
 #### Scenario: cada motivo
 - **DADO** un consultor cuya única asignación cae en uno de los otros cuatro motivos
@@ -404,6 +528,13 @@ vencimiento cuenta como puntual, y los minutos se truncan, no se redondean: un a
 minutos y 59 segundos guarda 60. Lo fija el caso N20 de `tests/unit/aviso.test.ts`. Quién la llama
 al registrar el aviso, y con qué hora, es de HU-06.3.
 
+**Toma un solo instante, y es el del aviso.** El día de la asignación y su inicio comprometido
+salen de `recibidoEn`. La primera versión recibía además el instante actual y derivaba el día de
+ese segundo valor: con el aviso y la clasificación en días distintos del cliente —un aviso de las
+23:59 clasificado a las 00:01— el aviso se comparaba contra el inicio del día siguiente y un
+retraso de dieciséis horas salía puntual. El parámetro sobraba y se quitó, que es lo que este
+requisito y «Registrar el aviso» piden. Lo fija el caso **N22** (revisión del tramo 5, ronda 1).
+
 #### Scenario: en el instante exacto
 - **DADO** inicio a las 08:00 y margen de 60 minutos
 - **CUANDO** el aviso se recibe a las 09:00:00
@@ -497,3 +628,6 @@ no tiene tope propio: la observación de H-4 la incluye, y no garantiza las dem�
 | «La primera asignación del día» con clientes en días distintos (E-7) | D-58 | La regla de arriba da siempre el mismo resultado; los datos de arranque tienen todos los clientes en la misma zona |
 | Los datos de arranque no prueban lo que pasa cerca de la medianoche con zonas distintas | D-48, D-58 | Los escenarios de esta especificación que nombran zonas se prueban con reloj controlado en pruebas unitarias |
 | Con el cambio de hora, un horario que cae entero en la hora que no existe (por ejemplo, de 02:30 a 02:45 en un salto de 02:00 a 03:00) queda con inicio y fin en el mismo instante. Tampoco hay escenarios para la hora que se repite ni para un fin que no existe | D-85 | Panamá, Lima y Bogotá no tienen horario de verano (comprobado el 19/11/2026), y los clientes de los datos de arranque están en una sola zona |
+| **La conversión de hora de pared a instante no tiene barrera: solo la convención de que vive en un sitio.** `instanteDe` es privada y hoy nadie fuera de este módulo convierte, pero nada lo impide: un ticket futuro puede escribir su propia conversión y volver a tener los tres defectos que esta regla ya tuvo (la segunda ocurrencia en vez de la primera, la ventana de sondeo corta en zonas a UTC+12, y clasificar con dos instantes distintos). La Dirección propuso rediseñar el modelo de husos —cálculo en GMT, huso del cliente solo para presentación— y **se decidió no hacerlo en esta entrega** | D-106 (28/11/2026) | Que la regla sea **el único lugar del código** que decide día, inicio, fin y clasificación, que `instanteDe` no se exporte, y qué cubren exactamente las 58 pruebas unitarias, dicho sin generalizar: **la hora repetida** en zonas de desfase negativo (Santiago, P6), positivo (Madrid, P6b) y ≥ +12 (Auckland, P6c), y **la hora que no existe solo en Madrid** (P5) — de las dos caras del cambio de hora, solo Madrid tiene las dos, y no hay ningún caso de hora inexistente en desfase negativo ni en ≥ +12. El código sí está bien en las dos caras (barrido de 10.200 casos en 16 zonas, 0 diferencias), pero ese barrido **no está en el repositorio ni en la integración continua**: es lo que esta misma fila pone como característica futura, así que la mitigación no puede apoyarse en él. Decía «las dos caras … en Santiago, Madrid y Auckland», que era falso para dos de las tres zonas (revisión interna del paso 7, 28/11/2026). Para versiones futuras (D-48): un tipo que no se pueda construir fuera de la regla, y un barrido por fuerza bruta contra el motor de zonas en la integración continua, no un caso por zona. **Por qué el huso del cliente no puede salir del cálculo:** «las 08:00 de cada día laborable» es una hora de pared, no un instante, y un cliente con horario de verano no tiene un único instante GMT que la represente todo el año; además una jornada local cruza dos días GMT en las zonas lejanas, y «un aviso por día» se cuenta por el día del cliente |
+| ~~**Cuando una MISMA asignación tiene el aviso de hoy Y ADEMÁS quedó fuera de vigencia** se muestra «la asignación ya terminó», no «ya avisó», que es lo que el orden decidido diría. Es el único par en que los dos tramos discrepan~~ | ~~**Riesgo aceptado** (28/11/2026)~~ → **RETIRADO: ya no es un riesgo** (D-107, 28/11/2026) | **No había riesgo que aceptar: había un párrafo sin terminar de escribir.** Esta fila nació de leer el orden de «Motivo cuando no hay botón» como si una asignación aportara al orden todas las condiciones que cumple. Con D-107 el requisito dice lo que siempre hizo el código —cada asignación da **un solo motivo**, el suyo, y el orden elige entre los motivos dados—, así que una asignación fuera de su vigencia no «tiene» aviso de hoy que competir: **no queda ningún par discrepante, ni este ni ninguno.** *Historia, que se conserva porque explica dos días de trabajo: el 28/11 el límite nombraba este par; la segunda revisión interna encontró otro que se alcanzaba cada fin de semana; se alineó el orden, lo que creó un problema diario; los dos tramos lo quitaron y esta fila quedó con el par que se creía inalcanzable; y la tercera revisión interna midió que los pares eran **seis, cuatro alcanzables**, lo que destapó que el defecto no estaba en el código sino en el requisito. La mitigación que esta fila declaraba («solo escriben los datos de arranque») era además falsa: no hay datos de arranque todavía.* El caso **N16b**, mitad (b), se conserva y ahora fija el diseño, no un límite |
+| **El radio del fallo de una fecha imposible es TODA la pantalla, no la asignación que la trae.** Las tres fechas que se comparan como texto —el inicio, el fin y la fecha del aviso— se comprueban antes de compararlas, y si una no tiene la forma AAAA-MM-DD el cálculo **se detiene**: `cualToca` no devuelve nada y el consultor no ve ni su botón ni un motivo, sino un error. Una sola asignación mal escrita deja sin pantalla a quien tenga otras diez bien escritas | ⚠️ **Sin decidir, presentado el 28/11/2026** (quinta revisión interna del paso 7). Se declara aquí porque el radio estaba escrito en el código y no en esta tabla, contra la regla de que todo riesgo aceptado se anota también como característica futura | Las tres fechas vienen de columnas `date` de la base, que no admite una fecha imposible: para llegar aquí hay que entrar por otra vía. El radio está declarado en el comentario de `diaBienEscrito`, y lo fijan los casos **N23**, **N24**, **N25**, **N26** y **P27** de `tests/unit/aviso.test.ts` —P27 fija además que el fin sin valor **no** pasa por esa comprobación—. Para versiones futuras (D-48): o aislar el fallo por asignación (que la mal escrita quede fuera, se registre y las demás se calculen) o un tipo de fecha que no se pueda construir con un valor imposible, que es la misma pieza que pide la fila de arriba para las horas |

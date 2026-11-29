@@ -8,11 +8,12 @@
 // de un marco de otro sitio).
 // Cada pieza con un caso que pasa y uno que se rechaza (CLAUDE.md, sección 4).
 import { describe, expect, it } from "vitest";
-import { MENSAJE_UNICO, ORIGEN_RECHAZADO } from "@/lib/sesion/reglas";
+import { MENSAJE_UNICO, NO_SE_CERRO, ORIGEN_RECHAZADO } from "@/lib/sesion/reglas";
 import { leerConfiguracion } from "@/lib/sesion/entorno";
 import { RUTA_DE_ENTRADA, decidirDesvio, esRutaDelSistema, hayCookieDeSesion } from "@/lib/sesion/desvio";
-import { SERVICIO_NO_DISPONIBLE, textoDeLaEntrada } from "@/lib/sesion/mensajes";
+import { SERVICIO_NO_DISPONIBLE, textoDeLaEntrada, textoDelCierre } from "@/lib/sesion/mensajes";
 import { cabecerasDelSistema } from "@/lib/sesion/cabeceras";
+import { comprobarConfiguracion, register } from "@/instrumentation";
 
 // Un pase con la forma del que emite el servicio: su parte central dice el rol.
 function clave(rol: string): string {
@@ -35,7 +36,10 @@ describe("la configuración sale del entorno del servidor", () => {
     });
   });
 
-  it("N1 falta una variable: se dice cuál, y no se arranca a medias", () => {
+  it("N1 falta una variable: se dice cuál", () => {
+    // Se llamaba «y no se arranca a medias», y esa promesa no la cumple esta
+    // capa: `leerConfiguracion` es la segunda, la de cada petición. Quien la
+    // cumple es `register` (P3b y N7b).
     for (const cual of Object.keys(BUENO)) {
       const sinEsa = { ...BUENO, [cual]: undefined };
       expect(() => leerConfiguracion(sinEsa)).toThrow(new RegExp(cual));
@@ -63,9 +67,66 @@ describe("la configuración sale del entorno del servidor", () => {
       .toThrow(/credencial del sistema/i);
   });
 
-  it("P2 una clave que no tiene la forma de un pase se acepta: no se adivina", () => {
+  it("P2 la clave publicable del servicio se acepta", () => {
     const otra = { ...BUENO, CT_SERVICIO_CLAVE_PUBLICA: "sb_publishable_abc123" };
     expect(leerConfiguracion(otra).clave).toBe("sb_publishable_abc123");
+  });
+
+  it("N5 la clave secreta del servicio puesta como clave pública se rechaza", () => {
+    // `sb_secret_…` omite las reglas de la base igual que el pase
+    // `service_role`: es la misma credencial del sistema con otro formato.
+    expect(() => leerConfiguracion({ ...BUENO, CT_SERVICIO_CLAVE_PUBLICA: "sb_secret_abc123" }))
+      .toThrow(/credencial del sistema/i);
+  });
+
+  it("P3 el arranque del servidor comprueba la configuración y pasa si está completa", () => {
+    expect(() => comprobarConfiguracion(BUENO)).not.toThrow();
+  });
+
+  it("N7 el arranque se detiene si falta una variable o la clave no es la pública", () => {
+    // La promesa de .env.example y del readme: no se arranca a medias. Antes
+    // esto solo se comprobaba al crear el cliente, ya dentro de una petición.
+    expect(() => comprobarConfiguracion({ ...BUENO, CT_SERVICIO_URL: undefined }))
+      .toThrow(/CT_SERVICIO_URL/);
+    expect(() => comprobarConfiguracion({ ...BUENO, CT_SERVICIO_CLAVE_PUBLICA: "sb_secret_abc123" }))
+      .toThrow(/credencial del sistema/i);
+  });
+
+  it("P3b `register`, que es lo que el entorno llama, comprueba de verdad el entorno del proceso", async () => {
+    // P3 y N7 prueban `comprobarConfiguracion`, que es nuestra. Lo que Next
+    // llama es `register`, tras comprobar `if (instrumentation?.register)`: si
+    // se renombra el export o su cuerpo deja de comprobar, el entorno **omite
+    // el hook en silencio** y el servidor arranca a medias con todas las
+    // pruebas en verde. Esto fija el export y su efecto, no solo su nombre.
+    const previo = { ...process.env };
+    try {
+      Object.assign(process.env, BUENO);
+      await expect(register()).resolves.toBeUndefined();
+    } finally {
+      for (const k of Object.keys(process.env)) delete process.env[k];
+      Object.assign(process.env, previo);
+    }
+  });
+
+  it("N7b `register` se detiene si al proceso le falta una variable", async () => {
+    const previo = { ...process.env };
+    try {
+      Object.assign(process.env, BUENO);
+      delete process.env.CT_SERVICIO_URL;
+      await expect(register()).rejects.toThrow(/CT_SERVICIO_URL/);
+    } finally {
+      for (const k of Object.keys(process.env)) delete process.env[k];
+      Object.assign(process.env, previo);
+    }
+  });
+
+  it("N6 una clave que no se reconoce como pública no arranca el sistema", () => {
+    // Lista de lo aceptado, no de lo rechazado: una clave secreta de un
+    // formato que hoy no existe se rechazaría igual.
+    for (const valor of ["clave-cualquiera", "sb_otracosa_abc123", "sb_secretoide", clave("authenticated")]) {
+      expect(() => leerConfiguracion({ ...BUENO, CT_SERVICIO_CLAVE_PUBLICA: valor }))
+        .toThrow(/CT_SERVICIO_CLAVE_PUBLICA/);
+    }
   });
 });
 
@@ -161,5 +222,23 @@ describe("qué texto ve quien no entra", () => {
     const desactivada = textoDeLaEntrada({ estado: "rechazada", codigo: 401, mensaje: MENSAJE_UNICO });
     const correoSinCuenta = textoDeLaEntrada({ estado: "rechazada", codigo: 401, mensaje: MENSAJE_UNICO });
     expect(desactivada).toEqual(correoSinCuenta);
+  });
+});
+
+describe("qué se ve tras pedir el cierre", () => {
+  it("P10 el cierre que se logró no deja aviso: se puede ir a la entrada", () => {
+    expect(textoDelCierre({ estado: "cerrada" })).toBeNull();
+  });
+
+  it("N10 el cierre que no se pudo hacer deja su aviso, no un cierre fingido", () => {
+    // El escenario «el cierre falla y la sesión sigue abierta» exige que no se
+    // le diga que quedó cerrada.
+    const r = textoDelCierre(NO_SE_CERRO);
+    expect(r).toEqual({ tono: "servicio", texto: NO_SE_CERRO.mensaje });
+    expect(r?.texto).toMatch(/de nuevo/i);
+  });
+
+  it("N11 un cierre que no viene del propio sitio dice eso", () => {
+    expect(textoDelCierre(ORIGEN_RECHAZADO)).toEqual({ tono: "rechazo", texto: ORIGEN_RECHAZADO.mensaje });
   });
 });

@@ -31,6 +31,7 @@ import {
 const PANAMA = "America/Panama"; // UTC-5 todo el año, sin cambio de hora
 const MADRID = "Europe/Madrid";  // con cambio de hora
 const SANTIAGO = "America/Santiago";
+const AUCKLAND = "Pacific/Auckland"; // GMT+13 en verano, GMT+12 en invierno
 
 /** Una asignación de lunes a viernes, de 08:00 a 17:00, con cliente en Panamá. */
 function asignacion(cambios: Partial<Asignacion> = {}): Asignacion {
@@ -105,6 +106,32 @@ describe("inicio y fin comprometidos de hoy", () => {
     expect(inicioComprometido(a, sabado).toISOString()).toBe("2026-04-05T02:30:00.000Z");
   });
 
+  it("P6b la hora repetida toma la primera también en una zona adelantada a UTC", () => {
+    // En Madrid, el 25/10/2026 el reloj vuelve de las 03:00 a las 02:00: las
+    // 02:30 ocurren dos veces, a las 00:30 UTC (GMT+2) y a las 01:30 UTC
+    // (GMT+1). Comprobado con el motor de zonas del entorno.
+    // Santiago (P6) no basta: su desfase es negativo, y el defecto solo
+    // aparecía donde la zona va adelantada a UTC.
+    const a = asignacion({ zonaHorariaDelCliente: MADRID, horaInicio: "02:30:00", horaFin: "17:00:00" });
+    const domingo = new Date("2026-10-25T10:00:00Z"); // 11:00 en Madrid, ya en GMT+1
+    expect(diaDeLaAsignacion(a, domingo)).toBe("2026-10-25");
+    expect(inicioComprometido(a, domingo).toISOString()).toBe("2026-10-25T00:30:00.000Z");
+  });
+
+  it("P6c la hora repetida toma la primera también en una zona a UTC+12 o más", () => {
+    // En Auckland, el 05/04/2026 el reloj vuelve de las 03:00 a las 02:00: las
+    // 02:30 ocurren dos veces, a las 13:30 UTC del día 04 (GMT+13) y a las
+    // 14:30 UTC del día 04 (GMT+12). Comprobado con el motor de zonas del
+    // entorno.
+    // Madrid (P6b) no basta: con un sondeo a ±12 h los dos candidatos caen del
+    // mismo lado del cambio en cuanto el desfase llega a +12, y la primera
+    // ocurrencia no se genera nunca. Ese defecto quedó vivo tras corregir P6b.
+    const a = asignacion({ zonaHorariaDelCliente: AUCKLAND, horaInicio: "02:30:00", horaFin: "17:00:00" });
+    const domingo = new Date("2026-04-05T00:00:00Z"); // 12:00 del domingo 05 en Auckland
+    expect(diaDeLaAsignacion(a, domingo)).toBe("2026-04-05");
+    expect(inicioComprometido(a, domingo).toISOString()).toBe("2026-04-04T13:30:00.000Z");
+  });
+
   it("N2 una hora mal escrita se rechaza con mensaje nuestro", () => {
     const a = asignacion({ horaInicio: "8h" });
     expect(() => inicioComprometido(a, MIERCOLES_1300)).toThrow(/hora/i);
@@ -174,6 +201,62 @@ describe("una asignación está pendiente de aviso", () => {
   it("P14 el primer y el último día de vigencia cuentan", () => {
     expect(estaPendiente(asignacion({ inicio: "2026-11-25" }), [], MIERCOLES_1300)).toBe(true);
     expect(estaPendiente(asignacion({ fin: "2026-11-25" }), [], MIERCOLES_1300)).toBe(true);
+  });
+
+  // LA VIGENCIA SE COMPARA ENTRE FECHAS, NO ENTRE CADENAS (revisión interna
+  // del paso 7, 28/11/2026). La comparación es de texto, así que una fecha sin
+  // relleno de ceros da un resultado silencioso y al revés: «2026-11-25» NO es
+  // mayor que «2026-9-30» porque '1' < '9'. Sin esta guarda, una asignación
+  // terminada hace dos meses pasaba por activa y OFRECÍA el botón del aviso.
+  // El resto del módulo ya lanza mensaje propio ante una fecha mal formada
+  // (`diaDeLaSemana`, `instanteDe`); estas dos comparaciones no pasaban por
+  // ahí, y además deciden ANTES que ellas. **Aquí decía «eran las únicas» y era
+  // falso:** la del día del aviso es la tercera, y la cazó la cuarta revisión
+  // interna en esta misma frase. La cubren N25, P26 y N26, abajo.
+  it("N23 un fin sin relleno de ceros no pasa por activo: lo dice con mensaje propio", () => {
+    expect(() => estaPendiente(asignacion({ fin: "2026-9-30" }), [], MIERCOLES_1300))
+      .toThrow(/forma AAAA-MM-DD/);
+  });
+
+  it("N24 un inicio vacío tampoco se lee como «siempre empezó»", () => {
+    expect(() => estaPendiente(asignacion({ inicio: "" }), [], MIERCOLES_1300))
+      .toThrow(/forma AAAA-MM-DD/);
+  });
+
+  it("P23 control de N23: el MISMO día, bien escrito, sí se lee como terminado", () => {
+    expect(estaPendiente(asignacion({ fin: "2026-09-30" }), [], MIERCOLES_1300)).toBe(false);
+  });
+
+  // LA FECHA DEL AVISO ES LA TERCERA COMPARACIÓN DE TEXTO, y se nos quedó
+  // fuera: la cuarta revisión interna la encontró justo donde habíamos escrito
+  // que ya no quedaba ninguna. Un aviso fechado sin relleno de ceros no coincide
+  // con el día de hoy, el aviso se ignora y **el botón se vuelve a ofrecer el
+  // mismo día** — que es el defecto opuesto al de N23 y del mismo tamaño.
+  it("N25 un aviso con la fecha mal escrita no se ignora en silencio", () => {
+    const malEscrito = [aviso("a1", "2026-11-5", "2026-11-05T18:00:00Z")];
+    const jueves = new Date("2026-11-05T18:00:00Z"); // 13:00 en Panamá
+    expect(() => estaPendiente(asignacion(), malEscrito, jueves))
+      .toThrow(/forma AAAA-MM-DD/);
+  });
+
+  it("P26 control de N25: el mismo aviso, bien fechado, sí cierra el día", () => {
+    const bienEscrito = [aviso("a1", "2026-11-05", "2026-11-05T18:00:00Z")];
+    const jueves = new Date("2026-11-05T18:00:00Z");
+    expect(estaPendiente(asignacion(), bienEscrito, jueves)).toBe(false);
+  });
+
+  // Los mensajes NOMBRAN EL CAMPO, y hasta ahora nada lo exigía: las tres
+  // guardas del módulo decían «no tiene la forma AAAA-MM-DD» y cualquiera de
+  // ellas pasaba por la otra. Un mensaje que no dice qué arreglar no cumple el
+  // estándar de mensajes propios.
+  it("N26 cada guarda de fecha dice de qué campo habla", () => {
+    expect(() => estaPendiente(asignacion({ inicio: "2026-1-1" }), [], MIERCOLES_1300))
+      .toThrow(/del inicio/);
+    expect(() => estaPendiente(asignacion({ fin: "2026-9-30" }), [], MIERCOLES_1300))
+      .toThrow(/del fin/);
+    const malEscrito = [aviso("a1", "2026-11-5", "2026-11-05T18:00:00Z")];
+    expect(() => estaPendiente(asignacion(), malEscrito, new Date("2026-11-05T18:00:00Z")))
+      .toThrow(/del aviso/);
   });
 
   it("N9 el día lo marca el cliente: para él ya es sábado, aunque en el servidor sea viernes", () => {
@@ -280,6 +363,57 @@ describe("cuál asignación toca", () => {
     expect(r).toMatchObject({ estado: "sin-boton", motivo: "ya-termino" });
   });
 
+  it("N16b una MISMA asignación con dos motivos: la vigencia primero, y después el orden decidido", () => {
+    // Esto es lo que nadie probaba. N17 cubre el conflicto ENTRE asignaciones;
+    // dentro de una sola, `motivoDe` decidía por el orden en que comprobaba.
+    // Forma decidida por la Dirección el 28/11/2026, en dos pasos: primero
+    // alinear todo el orden, y al medir la consecuencia, dejar la vigencia como
+    // condición previa. Las TRES mitades de abajo —(a), (b) y (c)— fijan cada
+    // una algo distinto, y hay que leerlas sabiendo cuál es cuál. (Decía «dos»:
+    // era el rastro del primer paso del día, cuando el caso tenía dos tramos.
+    // Lo cazó la revisión interna del paso 7 contando los tramos etiquetados.)
+    const sabado = SABADO_1000; // 28/11/2026, sábado, 10:00 en Panamá
+
+    // (a) FIJA EL ORDEN DECIDIDO. No es día laborable Y el horario de hoy ya
+    //     terminó, con la asignación vigente: «horario-terminado» (2.º) gana a
+    //     «no-es-dia-laborable» (3.º). Este par se alcanza CADA FIN DE SEMANA
+    //     después de la hora de fin; no hay que forzar nada para llegar, y es
+    //     el que motivó el cambio.
+    const finDeSemanaTarde = asignacion({ horaInicio: "06:00:00", horaFin: "09:00:00" });
+    expect(cualToca([finDeSemanaTarde], [], sabado))
+      .toMatchObject({ estado: "sin-boton", motivo: "horario-terminado" });
+
+    // (b) FIJA EL DISEÑO, y hasta el 28/11 esta mitad decía que fijaba un
+    //     «límite declarado» (D-107): ya avisó hoy Y quedó fuera de vigencia,
+    //     gana «ya-termino». No es una excepción al orden: es que una
+    //     asignación fuera de su vigencia NO TIENE aviso de hoy que aportar al
+    //     orden, igual que no tiene horario ni días laborables. El orden elige
+    //     entre los motivos que las asignaciones dan, no entre las condiciones
+    //     que se cumplen por ahí. No hay riesgo aceptado detrás de esta mitad.
+    const vencidaConAviso = asignacion({ fin: "2026-11-20" });
+    const suAviso = [aviso("a1", "2026-11-28", "2026-11-28T14:00:00Z")];
+    const r = cualToca([vencidaConAviso], suAviso, sabado);
+    expect(r).toMatchObject({ estado: "sin-boton", motivo: "ya-termino" });
+    //     Y el aviso NO viaja con ese motivo. `toMatchObject` es parcial, así
+    //     que sin esta línea el caso era ciego a la mitad que cuenta: devolvía
+    //     «ya terminó» Y el aviso que el requisito declara que no aporta, con lo
+    //     que la pantalla podría pintar la hora del aviso bajo «ya terminó».
+    //     Lo cazó la cuarta revisión interna.
+    expect(r.estado === "sin-boton" && r.aviso).toBeUndefined();
+
+    // (c) Y la consecuencia que esta forma evita: una asignación NO vigente,
+    //     pasada la hora de fin, sigue diciendo que terminó —no «el horario de
+    //     hoy ya terminó», que sería cierto y diría menos—. Con todo el orden
+    //     alineado esto devolvía «horario-terminado» todos los días.
+    const vencida = asignacion({ fin: "2026-11-20" });
+    const miercolesTarde = new Date("2026-11-25T22:01:00Z"); // 17:01 en Panamá
+    expect(cualToca([vencida], [], miercolesTarde))
+      .toMatchObject({ estado: "sin-boton", motivo: "ya-termino" });
+    const sinEmpezar = asignacion({ inicio: "2026-12-01" });
+    expect(cualToca([sinEmpezar], [], miercolesTarde))
+      .toMatchObject({ estado: "sin-boton", motivo: "todavia-no-empieza" });
+  });
+
   it("N17 con varios motivos a la vez, manda el orden decidido en la spec", () => {
     const termino = asignacion({ id: "termino", fin: "2026-11-20" });
     const noEmpieza = asignacion({ id: "no-empieza", inicio: "2026-12-01" });
@@ -307,6 +441,122 @@ describe("cuál asignación toca", () => {
       .toMatchObject({ estado: "pendiente" });
   });
 
+  it("N17b entre asignaciones, el orden elige entre los motivos dados, no entre las condiciones", () => {
+    // D-107 (28/11/2026). N17 reparte UNA condición por asignación, así que no
+    // puede ver esto: hace falta una asignación que cumpla una condición de
+    // vigencia Y ADEMÁS una de las tres altas.
+    //
+    // Una asignación fuera de su vigencia NO APORTA al orden los motivos que no
+    // son el suyo. «vencida» cumple de hecho tres cosas —ya terminó, su horario
+    // de hoy pasó y hoy no es su día laborable— y aporta una sola: «ya-termino».
+    // Por eso gana el motivo de «viva», que es de quien el consultor quiere
+    // saber. Leído al contrario, el orden sacaría «horario-terminado», cierto y
+    // vacío, de una asignación muerta.
+    const vencida = asignacion({ id: "vencida", fin: "2026-11-20", horaInicio: "06:00:00", horaFin: "09:00:00" });
+    const viva = asignacion({ id: "viva" }); // L-V 08:00-17:00
+    // Y SE AFIRMA TAMBIÉN DE QUÉ ASIGNACIÓN: «vencida» empieza más temprano
+    // (06:00 contra 08:00) y de hecho también cae en sábado, así que leyendo el
+    // desempate por «las que cumplen» saldría ella y la pantalla nombraría otro
+    // cliente. El desempate es entre las que DAN el motivo, y solo «viva» lo da.
+    // Sin esta afirmación el caso era ciego a eso (cuarta revisión interna).
+    expect(cualToca([vencida, viva], [], SABADO_1000)).toMatchObject({
+      estado: "sin-boton",
+      motivo: "no-es-dia-laborable",
+      asignacion: { id: "viva" },
+    });
+
+    // Lo mismo con el aviso de hoy en la vencida: tampoco lo aporta, aunque
+    // «ya-aviso» sea el primero del orden.
+    const suAviso = [aviso("vencida", "2026-11-28", "2026-11-28T14:00:00Z")];
+    expect(cualToca([vencida, viva], suAviso, SABADO_1000)).toMatchObject({
+      estado: "sin-boton",
+      motivo: "no-es-dia-laborable",
+      asignacion: { id: "viva" },
+    });
+
+    // Control: la vencida sola sí da su propio motivo. Sin esto, los dos de
+    // arriba podrían estar pasando porque «vencida» no diera motivo alguno.
+    expect(cualToca([vencida], [], SABADO_1000))
+      .toMatchObject({ estado: "sin-boton", motivo: "ya-termino" });
+  });
+
+  it("P24 la fila de la tabla de consecuencias: vigente, sábado 18:00, horario 08:00-17:00", () => {
+    // La especificación destaca esta combinación —el orden decidido gana a «no
+    // es día laborable»— y era la única de sus seis filas que ninguna prueba
+    // reproducía con los parámetros que la fila declara: N16b(a) usa sábado
+    // 10:00 con horario 06:00-09:00. La midió la tercera revisión interna.
+    const sabado1800 = new Date("2026-11-28T23:00:00Z"); // 18:00 en Panamá
+    expect(cualToca([asignacion()], [], sabado1800))
+      .toMatchObject({ estado: "sin-boton", motivo: "horario-terminado" });
+  });
+
+  it("P25 el desempate también vale para los motivos de vigencia", () => {
+    // Hueco que señaló la tercera revisión interna: el desempate por inicio
+    // comprometido estaba probado para «horario-terminado» (P19) y «ya-aviso»
+    // (N12), y no para los dos de vigencia, que son los que la condición previa
+    // devuelve. Fuera de vigencia la asignación no tiene MOTIVO de horario, pero
+    // sí tiene inicio comprometido de hoy, que es lo que desempata.
+    const dosVencidas = [
+      asignacion({ id: "tarde", fin: "2026-11-20", horaInicio: "14:00:00", horaFin: "15:00:00" }),
+      asignacion({ id: "manana", fin: "2026-11-20", horaInicio: "08:00:00", horaFin: "09:00:00" }),
+    ];
+    expect(cualToca(dosVencidas, [], MIERCOLES_1300))
+      .toMatchObject({ estado: "sin-boton", motivo: "ya-termino", asignacion: { id: "manana" } });
+
+    const dosSinEmpezar = [
+      asignacion({ id: "tarde", inicio: "2026-12-01", horaInicio: "14:00:00", horaFin: "15:00:00" }),
+      asignacion({ id: "manana", inicio: "2026-12-01", horaInicio: "08:00:00", horaFin: "09:00:00" }),
+    ];
+    expect(cualToca(dosSinEmpezar, [], MIERCOLES_1300))
+      .toMatchObject({ estado: "sin-boton", motivo: "todavia-no-empieza", asignacion: { id: "manana" } });
+  });
+
+  it("N27 en una asignación activa, el aviso de hoy gana al horario terminado, y el aviso viaja", () => {
+    // El orden entre los TRES motivos de una MISMA asignación activa no tenía
+    // ningún caso propio: N16b mide la vigencia contra el orden, y P19 y P24
+    // miden un motivo a solas. A las 17:01 con el aviso de hoy las dos
+    // condiciones son ciertas a la vez, así que el caso distingue el ORDEN y no
+    // solo que el motivo exista.
+    //
+    // QUÉ MATA ESTE CASO, medido y no razonado (28/11/2026): intercambiar en
+    // `motivoDe` la pregunta por el aviso y la del horario. Antes de este caso
+    // ese cambio no rompía ninguna prueba. **Lo que NO mata, y conviene decirlo
+    // porque yo lo afirmé mal antes de medirlo:** invertir «ya-aviso» y
+    // «horario-terminado» en `ORDEN_DE_MOTIVOS` — eso ya lo caza N17, y no
+    // podría cazarlo este caso, porque con UNA sola asignación la lista no
+    // participa: dentro de una asignación decide el orden de las guardas de
+    // `motivoDe`, y la lista solo arbitra ENTRE asignaciones.
+    const suAviso = [aviso("a1", "2026-11-25", "2026-11-25T13:05:00Z")];
+    const r = cualToca([asignacion()], suAviso, MIERCOLES_1701);
+    expect(r).toMatchObject({ estado: "sin-boton", motivo: "ya-aviso" });
+    if (r.estado !== "sin-boton") return;
+    // Y con el motivo viaja la hora, que es lo que la pantalla pinta.
+    expect(r.aviso?.recibidoEn).toEqual(new Date("2026-11-25T13:05:00Z"));
+
+    // Control: sin el aviso, la misma asignación en el mismo instante da el
+    // otro motivo. Sin esto, el de arriba pasaría con cualquiera de los dos.
+    expect(cualToca([asignacion()], [], MIERCOLES_1701))
+      .toMatchObject({ estado: "sin-boton", motivo: "horario-terminado" });
+  });
+
+  it("P27 una asignación sin fecha de fin no termina nunca, y ese fin no se comprueba", () => {
+    // La guarda del fin vive DETRÁS de `asignacion.fin !== null`, así que el
+    // camino del nulo no llega a `diaBienEscrito`. Ninguna prueba miraba ese
+    // cortocircuito: comprobar el fin antes de ver si existe rompería a TODA
+    // asignación abierta —que son todas mientras nadie las cierre— y el único
+    // síntoma sería un error de fecha donde no hay fecha.
+    const abierta = asignacion({ fin: null });
+    expect(cualToca([abierta], [], MIERCOLES_1300)).toMatchObject({ estado: "pendiente" });
+    expect(() => cualToca([abierta], [], MIERCOLES_1300)).not.toThrow();
+
+    // Control: con el fin en el pasado la misma asignación sí termina, y con un
+    // fin mal escrito se detiene. El nulo no es ninguna de las dos cosas.
+    expect(cualToca([asignacion({ fin: "2026-11-20" })], [], MIERCOLES_1300))
+      .toMatchObject({ estado: "sin-boton", motivo: "ya-termino" });
+    expect(() => cualToca([asignacion({ fin: "2026-13-01" })], [], MIERCOLES_1300))
+      .toThrow(/del fin/);
+  });
+
   it("P19 el motivo que se refiere a una asignación nombra la de inicio más temprano", () => {
     const dosSinHorario = [
       asignacion({ id: "tarde", horaInicio: "14:00:00", horaFin: "15:00:00" }),
@@ -330,37 +580,47 @@ describe("puntual o llegada tardía", () => {
   const a = asignacion(); // inicio 08:00 en Panamá = 13:00 UTC
 
   it("P20 en el instante exacto del vencimiento es puntual", () => {
-    expect(clasificar(new Date("2026-11-25T14:00:00Z"), a, MIERCOLES_1300, 60))
+    expect(clasificar(new Date("2026-11-25T14:00:00Z"), a, 60))
       .toEqual({ minutosRetraso: null });
   });
 
   it("N19 un segundo después es llegada tardía, con 60 minutos", () => {
-    expect(clasificar(new Date("2026-11-25T14:00:01Z"), a, MIERCOLES_1300, 60))
+    expect(clasificar(new Date("2026-11-25T14:00:01Z"), a, 60))
       .toEqual({ minutosRetraso: 60 });
   });
 
   it("P21 temprano es puntual", () => {
-    expect(clasificar(new Date("2026-11-25T12:10:00Z"), a, MIERCOLES_1300, 60))
+    expect(clasificar(new Date("2026-11-25T12:10:00Z"), a, 60))
       .toEqual({ minutosRetraso: null });
   });
 
   it("N20 los minutos se cuentan desde el inicio comprometido y sin fracción", () => {
     // 09:40 en Panamá = 14:40 UTC: 100 minutos desde las 08:00.
-    expect(clasificar(new Date("2026-11-25T14:40:00Z"), a, MIERCOLES_1300, 60))
+    expect(clasificar(new Date("2026-11-25T14:40:00Z"), a, 60))
       .toEqual({ minutosRetraso: 100 });
     // 09:00:59 son 60 minutos y 59 segundos: 60, sin redondear hacia arriba.
-    expect(clasificar(new Date("2026-11-25T14:00:59Z"), a, MIERCOLES_1300, 60))
+    expect(clasificar(new Date("2026-11-25T14:00:59Z"), a, 60))
       .toEqual({ minutosRetraso: 60 });
   });
 
   it("P22 con margen cero, el instante del inicio sigue siendo puntual", () => {
-    expect(clasificar(new Date("2026-11-25T13:00:00Z"), a, MIERCOLES_1300, 0))
+    expect(clasificar(new Date("2026-11-25T13:00:00Z"), a, 0))
       .toEqual({ minutosRetraso: null });
-    expect(clasificar(new Date("2026-11-25T13:00:01Z"), a, MIERCOLES_1300, 0))
+    expect(clasificar(new Date("2026-11-25T13:00:01Z"), a, 0))
       .toEqual({ minutosRetraso: 0 });
   });
 
   it("N21 un margen que no es un entero no negativo se rechaza", () => {
-    expect(() => clasificar(new Date("2026-11-25T14:00:00Z"), a, MIERCOLES_1300, -5)).toThrow(/margen/i);
+    expect(() => clasificar(new Date("2026-11-25T14:00:00Z"), a, -5)).toThrow(/margen/i);
+  });
+
+  it("N22 el día sale de la hora del aviso, no de cuándo se clasifique", () => {
+    // El aviso llega el martes 24 a las 23:59 de Panamá (04:59 UTC del 25) y
+    // se clasifica un par de minutos después, ya con el miércoles 25 empezado
+    // allí. El inicio comprometido que manda es el del martes —13:00 UTC del
+    // 24—, así que son 959 minutos de retraso. Si se tomara el día de cuándo
+    // se clasifica, el aviso saldría puntual, que es justo lo contrario.
+    expect(clasificar(new Date("2026-11-25T04:59:00Z"), a, 60))
+      .toEqual({ minutosRetraso: 959 });
   });
 });

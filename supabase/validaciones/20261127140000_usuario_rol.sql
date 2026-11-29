@@ -16,13 +16,16 @@
 -- tests/base/prueba-usuario-rol.py. Aquí se comprueba que cada objeto existe
 -- y que está hecho como dice la spec.
 --
--- Los candados sí se comprueban aquí, y solo aquí: que el disparador los tome
--- —y en orden de identificador cuando son dos— se lee en el cuerpo de la
--- función, porque provocar un bloqueo cruzado real entre dos transacciones
--- daría una prueba inestable. Límite declarado: esto comprueba que la
--- sentencia del candado está escrita, no que el motor la ejecute antes de
--- cada comprobación; eso lo garantiza el orden de las sentencias de la
--- función, que es lo que se está leyendo.
+-- De los candados, aquí se comprueba lo que se puede leer en el cuerpo de la
+-- función: que se tomen, en orden de identificador cuando son dos, y en el
+-- modo que no toca la llave (FOR NO KEY UPDATE). El modo es parte del
+-- contrato, no un detalle: con FOR UPDATE dos transacciones que tocaran a las
+-- mismas personas se bloqueaban en cruz, porque la llave foránea ya había
+-- dejado un FOR KEY SHARE sobre esas filas.
+-- Límite declarado: esto comprueba que la sentencia está escrita, no que el
+-- motor se comporte como se espera. Eso lo comprueba con dos sesiones de
+-- verdad tests/base/prueba-candados-concurrencia.py, que es la prueba que
+-- antes faltaba y por cuya falta el defecto del modo pasó inadvertido.
 -- ============================================================
 set search_path = pg_catalog;
 
@@ -82,14 +85,14 @@ disp as (
 ),
 cuerpo as (
   select
-    coalesce((select case when p.prosrc ~* 'in \(new\.consultor_id, new\.supervisor_id\)[^;]*order by u\.id[^;]*for update'
-                     then 'asignacion: los dos candados, en orden de identificador'
-                     else 'asignacion: no toma los dos candados en orden de identificador' end
+    coalesce((select case when p.prosrc ~* 'in \(new\.consultor_id, new\.supervisor_id\)[^;]*order by u\.id[^;]*for no key update'
+                     then 'asignacion: los dos candados, en orden de identificador y sin tocar la llave'
+                     else 'asignacion: no toma los dos candados en orden de identificador y sin tocar la llave' end
               from pg_proc p where p.oid = to_regprocedure('public.comprobar_roles_de_asignacion()')),
              'asignacion: la función no existe') as asignacion,
-    coalesce((select case when p.prosrc ~* 'where u\.id = old\.usuario_id[^;]*for update'
-                     then 'usuario_rol: el candado del usuario'
-                     else 'usuario_rol: no toma el candado del usuario' end
+    coalesce((select case when p.prosrc ~* 'where u\.id = old\.usuario_id[^;]*for no key update'
+                     then 'usuario_rol: el candado del usuario, sin tocar la llave'
+                     else 'usuario_rol: no toma el candado del usuario sin tocar la llave' end
               from pg_proc p where p.oid = to_regprocedure('public.impedir_quitar_rol_en_uso()')),
              'usuario_rol: la función no existe') as rol
 ),
@@ -200,8 +203,9 @@ filas(orden, objeto, esperado, encontrado) as (
          'BEFORE DELETE OR UPDATE · FOR EACH ROW · public.impedir_quitar_rol_en_uso() · activo',
          coalesce((select como from disp where tgname = 'usuario_rol_en_uso'), '(no existe)')
   union all
-  select 19, 'los candados se toman en orden de identificador',
-         'asignacion: los dos candados, en orden de identificador · usuario_rol: el candado del usuario',
+  select 19, 'los candados se toman en orden de identificador y sin tocar la llave',
+         'asignacion: los dos candados, en orden de identificador y sin tocar la llave · '
+         'usuario_rol: el candado del usuario, sin tocar la llave',
          (select asignacion || ' · ' || rol from cuerpo)
   union all
   -- 6. Privilegios: leer, y solo leer.

@@ -125,6 +125,33 @@ export function diaDeLaAsignacion(asignacion: Asignacion, ahora: Date): string {
   return `${String(p.anio).padStart(4, "0")}-${dos(p.mes)}-${dos(p.dia)}`;
 }
 
+/**
+ * La misma fecha, después de comprobar que tiene la forma AAAA-MM-DD. La usan
+ * LAS TRES comparaciones del módulo que son entre cadenas y no entre instantes:
+ * las dos de vigencia (`motivoDe`) y la del día del aviso (`avisoDeHoy`). Las
+ * tres fallan en silencio y en la dirección peligrosa con una fecha mal
+ * escrita, cada una hacia su lado: las de vigencia dejan activa una asignación
+ * terminada, y la del aviso vuelve a ofrecer el botón el mismo día.
+ *
+ * `cual` nombra el campo en el mensaje —«del inicio», «del fin», «del aviso»—
+ * para que quien lo lea sepa qué arreglar, y el caso N26 lo exige: sin él los
+ * tres mensajes eran indistinguibles.
+ *
+ * RADIO DEL FALLO, declarado a propósito: una sola asignación con una fecha
+ * imposible **detiene el cálculo de todas** y el consultor pierde el botón que
+ * tenía. Se acepta así porque es un dato que la base no puede producir —las tres
+ * columnas son `date`— y porque seguir adelante significaría decidir con un dato
+ * que no entendemos. Por lo mismo un `fin` **`undefined`** (una consulta que no
+ * pidió la columna) lanza en vez de leerse como «sin fecha de fin»: el tipo dice
+ * `string | null`, y `undefined` es un error de quien consulta, no un valor.
+ */
+function diaBienEscrito(fecha: string, cual: string): string {
+  if (!FECHA_VALIDA.test(fecha)) {
+    throw new Error(`La fecha «${fecha}» ${cual} no tiene la forma AAAA-MM-DD.`);
+  }
+  return fecha;
+}
+
 /** Día de la semana de una fecha, de 1 (lunes) a 7 (domingo). No depende de ninguna zona. */
 function diaDeLaSemana(fecha: string): number {
   const m = FECHA_VALIDA.exec(fecha);
@@ -148,11 +175,28 @@ function instanteDe(fecha: string, hora: string, zona: string): Date {
   const deseado = Date.UTC(Number(f[1]), Number(f[2]) - 1, Number(f[3]),
                            Number(h[1]), Number(h[2]), Number(h[4] ?? 0));
 
-  // Dos candidatos: con el desfase de antes y con el de después del posible
-  // cambio de hora. En una zona sin cambio ese día, los dos son el mismo.
-  const primerIntento = new Date(deseado - desfase(new Date(deseado), zona) * MINUTO_MS);
-  const segundoIntento = new Date(deseado - desfase(primerIntento, zona) * MINUTO_MS);
-  const validos = [primerIntento, segundoIntento]
+  // Dos candidatos: la misma hora local resuelta con el desfase de antes y con
+  // el de después del posible cambio de hora de ese día. Se mira un día entero
+  // a cada lado; en una zona sin cambio ese día, los dos candidatos son el
+  // mismo.
+  //
+  // El desfase NO se puede tomar del propio instante deseado leído como UTC:
+  // en una zona adelantada a UTC ese punto ya cae del otro lado del cambio, y
+  // entonces la primera de las dos ocurrencias no se genera nunca y se
+  // devuelve la segunda. Así fallaba Madrid el 25/10/2026 a las 02:30, que
+  // daba 01:30Z en vez de 00:30Z.
+  //
+  // POR QUÉ UN DÍA Y NO MEDIO. El punto que se sondea no es `deseado ± X`: es
+  // ese punto leído con el desfase de la zona, o sea `deseado ± X + desfase`.
+  // Con media jornada, una zona a +12 o más deja los dos sondeos del mismo
+  // lado del cambio y vuelve el mismo defecto: Auckland el 05/04/2026 a las
+  // 02:30 daba 14:30Z en vez de 13:30Z. El desfase máximo de la lista estándar
+  // es +14, así que un día a cada lado cubre toda zona. Comprobado por fuerza
+  // bruta contra el motor del entorno en las zonas con cambio de hora.
+  const UN_DIA = 24 * 60 * MINUTO_MS;
+  const candidatos = [deseado - UN_DIA, deseado + UN_DIA]
+    .map((punto) => new Date(deseado - desfase(new Date(punto), zona) * MINUTO_MS));
+  const validos = candidatos
     .filter((c) => comoSiFueraUTC(c, zona) === deseado)
     .map((c) => c.getTime());
   // La hora existe (una o dos veces): la primera.
@@ -161,8 +205,9 @@ function instanteDe(fecha: string, hora: string, zona: string): Date {
   // No existe: el primer instante cuya hora local llega o pasa la pedida.
   // Se busca al segundo, dentro de una ventana que contiene el salto.
   const DOS_HORAS = 120 * MINUTO_MS;
-  let bajo = Math.min(primerIntento.getTime(), segundoIntento.getTime()) - DOS_HORAS;
-  let alto = Math.max(primerIntento.getTime(), segundoIntento.getTime()) + DOS_HORAS;
+  const momentos = candidatos.map((c) => c.getTime());
+  let bajo = Math.min(...momentos) - DOS_HORAS;
+  let alto = Math.max(...momentos) + DOS_HORAS;
   if (comoSiFueraUTC(new Date(alto), zona) < deseado) {
     throw new Error(`No se pudo situar la hora «${hora}» del ${fecha} en la zona «${zona}».`);
   }
@@ -204,7 +249,9 @@ export function vencimientoDelMargen(asignacion: Asignacion, ahora: Date, margen
 /** El aviso de esa asignación en su día de hoy, si lo hay. */
 function avisoDeHoy(asignacion: Asignacion, avisos: AvisoDelDia[], ahora: Date): AvisoDelDia | undefined {
   const hoy = diaDeLaAsignacion(asignacion, ahora);
-  return avisos.find((a) => a.asignacionId === asignacion.id && a.fecha === hoy);
+  return avisos.find(
+    (a) => a.asignacionId === asignacion.id && diaBienEscrito(a.fecha, "del aviso") === hoy,
+  );
 }
 
 /**
@@ -216,23 +263,82 @@ function avisoDeHoy(asignacion: Asignacion, avisos: AvisoDelDia[], ahora: Date):
  *   4. el instante actual no pasó del fin de hoy.
  * Se puede avisar desde que empieza el día, aunque falte para la hora de
  * inicio: no hay condición de «ya empezó».
+ *
+ * NO SIEMPRE DEVUELVE UN BOOLEANO: lanza, con mensaje propio y nombrando el
+ * campo, si el inicio, el fin o la fecha de un aviso de esa asignación no
+ * tienen la forma AAAA-MM-DD. Está en la cabecera de `diaBienEscrito`, con su
+ * radio declarado; se dice también aquí porque esta es la función exportada y
+ * quien la llame no lee las privadas. Casos N23, N24, N25 y N26.
  */
 export function estaPendiente(asignacion: Asignacion, avisos: AvisoDelDia[], ahora: Date): boolean {
   return motivoDe(asignacion, avisos, ahora) === null;
 }
 
 /**
- * Por qué esta asignación no está pendiente, o null si lo está. El orden de
- * las comprobaciones no es el de la prioridad entre asignaciones: aquí cada
- * asignación da un motivo, y `cualToca` elige entre los de todas.
+ * Por qué esta asignación no está pendiente, o null si lo está.
+ *
+ * DOS TRAMOS, Y EL SEGUNDO ES EL ORDEN DECIDIDO (Dirección, 28/11/2026). La
+ * vigencia se comprueba primero, como CONDICIÓN PREVIA: fuera de su vigencia
+ * una asignación no tiene horario hoy. Después, para una asignación activa,
+ * manda `ORDEN_DE_MOTIVOS` en su mismo orden, así que entre los tres motivos
+ * que puede dar una asignación activa gana el mismo que ganaría entre dos
+ * asignaciones.
+ *
+ * CÓMO SE LLEGÓ AQUÍ, en tres pasos el mismo día. Al principio todo el orden de
+ * aquí era otro y había dos respuestas posibles para la misma pregunta; estuvo
+ * anotado como límite declarado con un solo par nombrado (tener el aviso de hoy
+ * y estar fuera de vigencia). La revisión interna del paso 7 encontró otro par
+ * sin nombrar que se alcanza **cada fin de semana después de la hora de fin**:
+ * no es día laborable y además el horario de hoy ya terminó. Se alineó entonces
+ * todo el orden, y al medir la consecuencia salió que una asignación NO vigente
+ * pasaba a decir «el horario de hoy ya terminó» todos los días después de la
+ * hora de fin: cierto, pero diciendo menos que «ya terminó». De ahí esta forma,
+ * que quita el par alcanzable y conserva el mensaje bueno. **Tercer paso:** con
+ * esta forma puesta, la especificación declaraba que quedaba un par discrepante
+ * e inalcanzable; la tercera revisión interna midió que eran seis y cuatro
+ * alcanzables, y la Dirección cerró el requisito (D-107) en vez de cambiar el
+ * código, que ya hacía lo correcto.
+ *
+ * NO QUEDA NINGÚN LÍMITE (D-107, 28/11/2026). Aquí se declaraba uno: que con el
+ * aviso de hoy Y fuera de vigencia gana «ya terminó» y no «ya avisó». No era un
+ * límite, era el requisito sin terminar de escribir. La especificación dice
+ * ahora que **cada asignación da un solo motivo, el suyo**, y que el orden de
+ * `ORDEN_DE_MOTIVOS` elige entre los motivos dados, no entre todas las
+ * condiciones que se cumplan por ahí: una asignación fuera de su vigencia no
+ * tiene aviso de hoy, ni horario de hoy, ni días laborables que aportar. Con
+ * eso no hay par discrepante que declarar. Lo destapó la tercera revisión
+ * interna del paso 7, midiendo que los pares eran seis y cuatro alcanzables, no
+ * uno inalcanzable. **El código no cambió:** ya se comportaba así.
+ *
+ * Lo fijan los casos N16b —las tres mitades— y N17b, que es el de dos
+ * asignaciones.
  */
 function motivoDe(asignacion: Asignacion, avisos: AvisoDelDia[], ahora: Date): Motivo | null {
   const hoy = diaDeLaAsignacion(asignacion, ahora);
-  if (hoy < asignacion.inicio) return "todavia-no-empieza";
-  if (asignacion.fin !== null && hoy > asignacion.fin) return "ya-termino";
+
+  // CONDICIÓN PREVIA, no motivo de la lista: fuera de su vigencia la asignación
+  // no tiene horario hoy, así que decir «el horario de hoy ya terminó» sería
+  // cierto y diría menos. Estas dos salen antes que el orden decidido.
+  //
+  // LAS FECHAS SE VALIDAN AQUÍ, y no es adorno: la comparación es de texto, así
+  // que una fecha sin relleno de ceros falla al revés y en silencio
+  // («2026-11-25» NO es mayor que «2026-9-30» porque '1' < '9'), y una
+  // asignación terminada pasaría por activa OFRECIENDO el botón. Y deciden
+  // antes que las comprobaciones que sí validan. Casos N23, N24 y P23.
+  //
+  // SON DOS DE TRES, no dos de dos: la tercera comparación de texto del módulo
+  // es la del día del aviso, en `avisoDeHoy`, y aquí decía que estas dos «eran
+  // las únicas». No lo eran, y la cuarta revisión interna la encontró justo en
+  // la frase que declaraba la corrección completa. Las tres validan ya.
+  if (hoy < diaBienEscrito(asignacion.inicio, "del inicio")) return "todavia-no-empieza";
+  if (asignacion.fin !== null && hoy > diaBienEscrito(asignacion.fin, "del fin")) {
+    return "ya-termino";
+  }
+
+  // ASIGNACIÓN ACTIVA: aquí sí manda `ORDEN_DE_MOTIVOS`, en su mismo orden.
   if (avisoDeHoy(asignacion, avisos, ahora)) return "ya-aviso";
-  if (!asignacion.diasLaborables.includes(diaDeLaSemana(hoy))) return "no-es-dia-laborable";
   if (ahora.getTime() > finDeHoy(asignacion, ahora).getTime()) return "horario-terminado";
+  if (!asignacion.diasLaborables.includes(diaDeLaSemana(hoy))) return "no-es-dia-laborable";
   return null;
 }
 
@@ -262,7 +368,8 @@ const ORDEN_DE_MOTIVOS: Motivo[] = [
  * De las pendientes, la del inicio comprometido de hoy más temprano. Si no hay
  * ninguna pendiente, se muestra un solo motivo —el primero que aplique en el
  * orden decidido— y, si ese motivo se refiere a una asignación y varias lo
- * cumplen, la de inicio más temprano, con el mismo desempate.
+ * DAN —el suyo, no las condiciones que cumplirían de hecho: D-107—, la de
+ * inicio más temprano, con el mismo desempate.
  */
 export function cualToca(asignaciones: Asignacion[], avisos: AvisoDelDia[], ahora: Date): QueToca {
   if (asignaciones.length === 0) return { estado: "sin-boton", motivo: "sin-asignacion" };
@@ -287,7 +394,12 @@ export function cualToca(asignaciones: Asignacion[], avisos: AvisoDelDia[], ahor
       estado: "sin-boton",
       motivo,
       asignacion: elegida.asignacion,
-      aviso: avisoDeHoy(elegida.asignacion, avisos, ahora),
+      // EL AVISO VIAJA SOLO CON SU MOTIVO. Antes se adjuntaba con cualquiera, así
+      // que una asignación vencida devolvía «ya terminó» Y el aviso de hoy, que
+      // es justo lo que el requisito dice que no aporta: la pantalla podía pintar
+      // la hora del aviso bajo «ya terminó». Solo el escenario «ya avisó» manda
+      // mostrar esa hora. Lo fija N16b, mitad (b) (cuarta revisión interna).
+      aviso: motivo === "ya-aviso" ? avisoDeHoy(elegida.asignacion, avisos, ahora) : undefined,
     };
   }
   // No hay camino hasta aquí: toda asignación da un motivo de la lista o es
@@ -300,14 +412,21 @@ export function cualToca(asignaciones: Asignacion[], avisos: AvisoDelDia[], ahor
  * llega hasta el instante del vencimiento del margen, incluido ese instante;
  * después es llegada tardía y guarda los minutos de retraso, contados desde el
  * inicio comprometido y sin fracción. El aviso tardío se acepta igual.
+ *
+ * UN SOLO INSTANTE, EL DEL AVISO. El día de la asignación y su inicio
+ * comprometido salen de `recibidoEn`, no de cuándo se clasifique: el requisito
+ * «Registrar el aviso» toma un solo instante y con él comprueba todo. Antes
+ * entraba además el instante actual, y con el aviso y la clasificación en días
+ * distintos del cliente —un aviso de las 23:59 clasificado a las 00:01— el
+ * aviso se comparaba contra el inicio del día siguiente y un retraso de
+ * dieciséis horas salía puntual.
  */
 export function clasificar(
   recibidoEn: Date,
   asignacion: Asignacion,
-  ahora: Date,
   margenEnMinutos: number,
 ): { minutosRetraso: number | null } {
-  const inicio = inicioComprometido(asignacion, ahora);
+  const inicio = inicioComprometido(asignacion, recibidoEn);
   const vence = inicio.getTime() + margenValido(margenEnMinutos) * MINUTO_MS;
   if (recibidoEn.getTime() <= vence) return { minutosRetraso: null };
   return { minutosRetraso: Math.floor((recibidoEn.getTime() - inicio.getTime()) / MINUTO_MS) };

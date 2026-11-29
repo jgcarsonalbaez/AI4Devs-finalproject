@@ -14,7 +14,7 @@
 //
 //   El límite que queda (D-77, riesgo aceptado): el tiempo de respuesta no es
 //   el mismo en todos los casos.
-import type { ResultadoDeEntrar } from "@/lib/sesion/vigente";
+import type { ResultadoDeCerrar, ResultadoDeEntrar } from "@/lib/sesion/vigente";
 
 // La constante vive con sus hermanas en lib/sesion/reglas.ts —el mensaje
 // único, el origen rechazado y el cierre que no se pudo hacer—, para que
@@ -39,5 +39,24 @@ export function textoDeLaEntrada(
   if (resultado.estado === "servicio-no-disponible") {
     return { tono: "servicio", texto: resultado.mensaje };
   }
+  return { tono: "rechazo", texto: resultado.mensaje };
+}
+
+/**
+ * El aviso que se muestra tras pedir el cierre, o null si la sesión quedó
+ * cerrada y se puede ir a la pantalla de entrada.
+ *
+ * POR QUÉ ESTA FUNCIÓN EXISTE. El escenario «el cierre falla y la sesión sigue
+ * abierta» exige que no se le diga a la persona que quedó cerrada: ve un aviso
+ * para intentarlo de nuevo. `cerrar` ya distingue los tres casos; quien la
+ * llama tiene que mirar el resultado, y antes no lo miraba: iba a la pantalla
+ * de entrada en los tres, con lo que un cierre fallido se veía igual que uno
+ * logrado mientras la sesión seguía viva.
+ */
+export function textoDelCierre(
+  resultado: ResultadoDeCerrar,
+): { tono: Tono; texto: string } | null {
+  if (resultado.estado === "cerrada") return null;
+  if (resultado.estado === "no-cerrada") return { tono: "servicio", texto: resultado.mensaje };
   return { tono: "rechazo", texto: resultado.mensaje };
 }

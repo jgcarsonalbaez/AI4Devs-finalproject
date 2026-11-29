@@ -688,10 +688,17 @@ responden sí o no sobre quien consulta, no devuelven filas, y las reglas las ne
 los privilegios de su dueño la regla de `usuario_rol` se preguntaría por `usuario_rol` y no
 terminaría nunca. Agregarlas es el cambio que D-74 pide revisar en su ticket.
 
-**Las dos filas que faltan:** `parametro` y `no_reportado` no existen todavía —los crea HU-07.1— y
-sus reglas por rol van con ellas, por la Definition of Done de Migración/DB. Con ellas llegan el
-escenario «el consultor y el reporte» y la parte de `parametro` del escenario «un consultor y los
-datos de sus compañeros», que hoy no tienen caso.
+*Construido en HU-07.1 (29/11/2026):* las dos filas que faltaban, `parametro` y `no_reportado`, con
+sus dos reglas permisivas de solo lectura, en la misma migración que crea las tablas, por la
+Definition of Done de Migración/DB (migración `20261129011200_no_reportado`;
+`tests/base/prueba-no-reportado.py`, 62 casos). Con ellas llegan el escenario **«el consultor y el
+reporte»** y la parte de `parametro` del escenario **«un consultor y los datos de sus compañeros»**,
+que hasta hoy no tenían caso, y la parte de no reportados de los escenarios «un supervisor frente a
+los supervisados de otro», «la dirección ve su organización» y «supervisor con asignación propia»,
+que antes solo se podía comprobar sobre avisos y asignaciones. La regla de `no_reportado` **no usa
+`puedo_ver_asignacion`**: esa función diría sí también al consultor, y aquí el consultor no ve
+nada; la condición pregunta por el supervisor de la asignación, escrita en la propia regla, así que
+la lista cerrada de funciones con los privilegios de su dueño no crece.
 
 «Nadie» quiere decir ninguna persona con su sesión. La **ejecución recurrente** usa la credencial
 del sistema, que no pasa por estas reglas y vive solo en el servidor. Los **datos de arranque** no la

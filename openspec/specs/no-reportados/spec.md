@@ -49,6 +49,18 @@ Así no depende de que la carga se acuerde de crearlos.
 regla general de las tres especificaciones aplica aquí: toda columna es NOT NULL salvo las que
 dicen «admite nulo».
 
+*Construido en HU-07.1 (29/11/2026):* las dos tablas con sus restricciones, el disparador de
+`organizacion` que crea el margen y el intervalo de arranque, el disparador que conserva el no
+reportado y las dos reglas por rol de la especificación `acceso`, todo en la misma migración
+(`20261129011200_no_reportado`), con su validación 1 a 1 de 28 filas y
+`tests/base/prueba-no-reportado.py`, 62 casos. La fecha de `vigente_desde` se calcula **en el
+motor**, con sus tipos (`now() AT TIME ZONE <zona>` y `::date`), no en el lenguaje anfitrión: es el
+control F4 del charter, y el caso que lo fija compara dos organizaciones en zonas de los extremos
+del mundo, porque a cualquier hora exactamente una de las dos está en otra fecha que el servidor.
+**Lo que este ticket NO construye, y está declarado:** cuál es el parámetro *vigente* —el de la
+`vigente_desde` más reciente que no pasa de hoy— es el cálculo de HU-07.2; y `minutos_retraso` no
+lleva CHECK porque la especificación no lo pide y quien calcula ese número es ese mismo ticket.
+
 ## Requisitos
 
 ### Requirement: Parámetro vigente

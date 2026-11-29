@@ -442,6 +442,57 @@ entrada; mensaje único ante credenciales incorrectas. Frontend. CA 2, 3, 6, 7. 
 
 *Lo que se torció:* la nueva página de inicio del grupo con sesión chocaba con la página provisional del ticket H-2, que resolvía la misma ruta; el área con sesión pasó a `/inicio` y la raíz lleva allí, para no tener que borrar nada sin autorización. La constante del servicio no disponible iba a vivir junto a su explicación, pero eso dejaba a dos ficheros importándose en círculo: vive con sus hermanas en `lib/sesion/reglas.ts` y se reexporta donde se explica.
 
+**H-3 · Datos de arranque (tramo 6, 29/11/2026)**
+
+```text
+Ticket H-3: Datos de arranque para pruebas y demostración: dos organizaciones, los tres roles, un
+supervisor con asignación propia, un consultor con dos asignaciones, clientes en la misma zona
+horaria. Migración/DB. Origen: las semillas del README v2 (T-02 en la numeración anterior); la
+carga controlada (HU-05) aún no se construye. Depende de HU-01.1, HU-02.1, HU-03.1 y HU-06.1.
+```
+
+*Decisiones del agente:* **todo es literal.** Ni una fecha, ni una hora, ni un identificador se calculan, y las asignaciones no terminan, así que el escenario es el mismo en cualquier máquina y cualquier día: es el control F4 del charter aplicado al dato, porque un escenario que dependa de `current_date` deja pruebas que hoy pasan y mañana fallan sin que nadie haya tocado nada. El fichero lleva mensajes nuestros de éxito y de error en cada bloque y **se detiene** con nuestro mensaje si los datos ya están. La validación 1 a 1 vive en la prueba y no en `supabase/validaciones/`, porque esa carpeta es de las migraciones y su corredor falla si encuentra algo que no corresponde a ninguna.
+
+*Comprobado contra el motor, no de memoria* (paso 8 de G6, anclado a la **versión**): en **GoTrue v2.192.0** una cuenta escrita desde SQL **no entra** si `confirmation_token`, `recovery_token` o `email_change_token_new` quedan en nulo; el servicio responde 500 con «Database error querying schema», que **no nombra la columna**. Se halló creando una cuenta con la propia API de administración y comparando columna por columna con la escrita en SQL: esas tres eran la única diferencia. Van en cadena vacía y el post-check del fichero lo exige, para que el mensaje que señala la causa sea el nuestro.
+
+*Lo que se torció:* los datos rompieron **dos controles negativos** que suponían la base vacía —los casos N4 de `prueba-validacion-usuario-rol` y de `prueba-validacion-aviso-modelo`—: con datos, el desvío que querían provocar lo rechazaba el dato y no la estructura, así que el control pasaba a no probar nada. Se vieron fallar primero y el arreglo prepara el terreno dentro de la misma transacción que se deshace. Un control que solo funciona contra una tabla vacía caduca el día que el sistema tiene usuarios.
+
+*Límite declarado:* la contraseña de las seis cuentas está **en claro en el repositorio**, a propósito, y vale para la base local y la demostración. **En H-4 (tramo 10) esas cuentas no pueden viajar tal cual.**
+
+**HU-02.2 · La autorización por rol, en un solo lugar (tramo 6, 29/11/2026)**
+
+```text
+Ticket HU-02.2: Autorización en el código, en un solo lugar: qué puede cada rol, quién actúa sobre
+lo propio, el dato ajeno responde como inexistente y la operación no permitida responde con
+mensaje. Modelo/Dominio. CA 1, 2, 4, 5, 6, 7, 8, 9, 10. Depende de HU-02.1.
+```
+
+*Decisiones del agente:* `lib/autorizacion/` queda partido en dos a propósito. **`permisos.ts` decide y es puro** —no importa nada de Next ni toca la base, así que la decisión se prueba entera sin levantar nada— y **`exigir.ts` es la compuerta delgada** que convierte esa decisión en lo que la persona ve. Las dos respuestas no se mezclan: el dato que la persona no puede ver responde **como inexistente**, reutilizando `NO_EXISTE` del módulo de separación para que esa respuesta sea una en el sistema y no dos parecidas, y con `notFound()` en la compuerta, así que D-67 lo cumple el marco; la operación que su rol no permite responde con mensaje en español y 403. **El orden de las dos preguntas es parte de la regla:** primero el rol, después el dato, porque la respuesta del rol no depende del dato y darla primero no revela nada de él.
+
+*Rojo primero, con cuatro mutantes:* invertir el orden de las dos preguntas lo mata **solo P3**, porque los demás casos de esa familia pasan una relación donde el rol y el dato coinciden y no ven el orden; confundir las dos respuestas lo matan N2 y P5; permitir por omisión una operación fuera del catálogo lo mata N5; y un detector que mire el fichero en vez de la función lo mata N14.
+
+*Una premisa que no se dio por buena:* que una persona pueda leer **sus** roles en la base. La unitaria usa un cliente falso, así que comprueba el filtro que el código arma, no que la base lo deje pasar; si la regla de `usuario_rol` lo bloqueara, la compuerta devolvería una lista vacía y **negaría permisos a todo el mundo con las unitarias en verde**. Se midió contra la base real (`tests/base/prueba-autorizacion.py`).
+
+*Costo declarado, con su salida escrita:* una página del grupo con sesión lee la sesión **dos veces** —el layout del grupo y la compuerta— más una lectura de los roles. **No se quita la del layout:** es la que impide que una página nueva se olvide de la sesión. Memorizar la lectura por petición va a versiones futuras (D-48).
+
+**HU-07.1 · El modelo del no reportado y de los parámetros (tramo 6, 29/11/2026)**
+
+```text
+Ticket HU-07.1: No reportado: uno por asignación y día, con su marca de notificado; margen e
+intervalo por organización, con la fecha desde la que rigen. Migración/DB. CA 6, 10, 13, 14.
+Depende de HU-06.1 y HU-02.1.
+```
+
+*Decisiones del agente:* la regla por rol de `no_reportado` **no usa `public.puedo_ver_asignacion`**, que es la función que ya existía para esto. Diría sí también al **consultor** de la asignación, y aquí el consultor no ve nada, tampoco lo suyo (D-62): la condición pregunta por el supervisor de la asignación y va escrita en la propia regla, con un EXISTS sobre `asignacion`, no en una función nueva con los privilegios de su dueño. Así la lista cerrada de `supabase/comprobaciones/estructura.sql` no crece, no se añade superficie de confianza, y la regla por rol de `asignacion` se sigue aplicando dentro del EXISTS. Los parámetros de arranque los pone un **disparador de `organizacion`**, no la carga: así una organización no puede nacer sin ellos, y una organización sin parámetros no se clasificaría nunca.
+
+*Dónde se calcula la fecha, y por qué ahí* (control **F4** del charter): `vigente_desde` se calcula en el motor, con sus tipos —`now() AT TIME ZONE <zona>` y `::date`—, y no pasa por el lenguaje anfitrión, que para un día del calendario solo tiene un instante disfrazado de fecha. Y se toma de `now()`, el inicio de la transacción, no del reloj en curso, así que dentro de una transacción la respuesta no cambia a mitad de camino (criterio de D-102).
+
+*Rojo primero, con cinco mutantes, todos muertos:* usar `puedo_ver_asignacion` en la regla lo matan **N24 —el escenario «el consultor y el reporte», que este ticket estrena— y P15**; una regla de `parametro` que no pregunte por el rol la matan N20 y N21, pero **no** N22, que mide la separación entre organizaciones y no el rol; quitar el disparador de sentencia lo mata N19, porque `TRUNCATE` no dispara el control por fila; tomar la fecha del servidor en vez de la de la organización lo mata P2 —a esta hora, su mitad «atrás»: a cualquier hora exactamente una de las dos zonas de los extremos discrimina, y por eso están las dos—; y un control de inmutabilidad que se olvide de `minutos_retraso` lo mata N13, que **exige el mensaje correcto**: el cambio seguía rechazándose, pero por el control equivocado. Esa es la lección del hallazgo 4 del tramo 5 aplicada antes de que la ronda la encuentre.
+
+*Decisión de alcance declarada:* las nueve celdas de «Cambia: nadie» de estas dos tablas se prueban aquí **exigiendo `permission denied`**, no cualquier error, así que no heredan el defecto del hallazgo 4; la ampliación de las 45 celdas de las cinco tablas de los tramos 2 a 4 sigue siendo de HU-02.4 y va después de corregirlo (D-108). Y `minutos_retraso` **no lleva CHECK**: la especificación no lo pide y quien calcula ese número es HU-07.2. Queda dicho, no olvidado.
+
+*Lo que se torció:* dos filas de la validación 1 a 1 decían FALLA la primera vez, por una diferencia de una palabra: el motor devuelve la definición de una llave foránea con el esquema delante (`REFERENCES public.organizacion(id)`) cuando se lee con `search_path = pg_catalog`, que es como la corre el verificador, y sin él cuando `public` está a la vista. Lo cazó la propia validación, que es para lo que existe.
+
 ---
 
 > **El prompt que no funcionó (se registra a propósito).** El 17/10/2026 el agente intentó obtener tres decisiones de la Dirección con un cuadro de opciones (stack, visibilidad del repositorio, resultado de la reunión del 16/09). El cuadro se cerró dos veces sin respuesta porque llegaron mensajes del usuario mientras estaba abierto. Se procedió con las recomendaciones del agente como **supuestos declarados** en el README, revisables sección por sección. Lección: con el reloj puesto, preguntar en texto plano y seguir; no bloquear el trabajo en un diálogo.

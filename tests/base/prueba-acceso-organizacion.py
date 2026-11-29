@@ -331,6 +331,9 @@ def main() -> int:
              psql("begin; insert into public.organizacion (nombre) values ('N22'); rollback;").returncode != 0,
              "se rechaza")
     finally:
+        # Los parámetros que el disparador de HU-07.1 le crea a toda
+        # organización, antes de la organización: la llave foránea la retiene.
+        psql_ok(f"delete from public.parametro where organizacion_id = '{org_id}';")
         psql_ok(f"delete from public.organizacion where id = '{org_id}';")
 
     malos = resultados.count(False)

@@ -27,10 +27,10 @@ que se crea de verdad son las cuentas del servicio de autenticación —la base
 exige que el correo del usuario sea el de su cuenta—, y se quitan al terminar.
 
 Lo que NO prueba, y por qué:
-  - `parametro` y `no_reportado` no existen todavía: los crea HU-07.1 (tramo 6)
-    y sus reglas por rol van con ellas, por la Definition of Done de
-    Migración/DB. Las filas de esas dos tablas de «Reglas por rol en la base»
-    quedan sin caso hasta ese ticket; con ellas, el escenario «el consultor y
+  - `parametro` y `no_reportado`, que las crea HU-07.1 (tramo 6) con sus reglas
+    por rol en la misma migración, por la Definition of Done de Migración/DB.
+    Sus filas de «Reglas por rol en la base» se prueban en
+    tests/base/prueba-no-reportado.py, y con ellas el escenario «el consultor y
     el reporte» y la parte de `parametro` del escenario «un consultor y los
     datos de sus compañeros».
   - `usuario` y `organizacion` en su parte «la propia» ya las prueba

@@ -172,6 +172,9 @@ def main() -> int:
              "(cerrar las demás es HU-01.CA-11, fuera de esta entrega)", len(filas or []) == 1, (codigo, filas))
     finally:
         psql(f"delete from public.usuario where organizacion_id in ('{org_a}', '{org_b}');")
+        # Los parámetros que el disparador de HU-07.1 le crea a toda
+        # organización, antes de la organización: la llave foránea la retiene.
+        psql(f"delete from public.parametro where organizacion_id in ('{org_a}', '{org_b}');")
         psql(f"delete from public.organizacion where id in ('{org_a}', '{org_b}');")
         for c in cuentas:
             quitar_cuenta(c)

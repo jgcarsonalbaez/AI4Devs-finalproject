@@ -292,6 +292,9 @@ def main() -> int:
         psql(f"delete from public.usuario where id in ('{id_1}', '{id_2}', '{id_3}');")
         for cuenta in cuentas:
             quitar_cuenta(cuenta)
+        # Los parámetros que el disparador de HU-07.1 le crea a toda
+        # organización, antes de la organización: la llave foránea la retiene.
+        psql(f"delete from public.parametro where organizacion_id in ('{org_a}', '{org_b}');")
         psql(f"delete from public.organizacion where id in ('{org_a}', '{org_b}');")
 
     malos = resultados.count(False)

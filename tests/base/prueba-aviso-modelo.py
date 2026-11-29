@@ -237,6 +237,9 @@ def main() -> int:
         # asignaciones ya se borraron arriba, así que ningún rol queda en uso.
         psql(f"delete from public.usuario_rol where organizacion_id in ('{org_a}', '{org_b}');")
         psql(f"delete from public.usuario where organizacion_id in ('{org_a}', '{org_b}');")
+        # Los parámetros que el disparador de HU-07.1 le crea a toda
+        # organización, antes de la organización: la llave foránea la retiene.
+        psql(f"delete from public.parametro where organizacion_id in ('{org_a}', '{org_b}');")
         psql(f"delete from public.organizacion where id in ('{org_a}', '{org_b}');")
         for c in cuentas:
             quitar_cuenta(c)

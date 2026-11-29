@@ -150,6 +150,12 @@ jobs:
       # todo el mundo con las unitarias en verde.
       - name: Una persona lee sus propios roles, y solo los suyos (HU-02.2)
         run: python3 tests/base/prueba-autorizacion.py
+      # El modelo del no reportado y de los parámetros, con sus reglas por rol:
+      # el consultor no ve ningún no reportado, tampoco los suyos, y solo la
+      # dirección ve los parámetros. Las nueve celdas de «Cambia: nadie» de
+      # estas dos tablas exigen `permission denied`, no cualquier error.
+      - name: El modelo del no reportado y sus reglas por rol (HU-07.1)
+        run: python3 tests/base/prueba-no-reportado.py
       # La única prueba que pasa por el cliente oficial del servicio: cookies
       # reales, entrar, cerrar y reutilizar. Antes solo corría en local, así
       # que un cambio en ese cableado podía romperse con la CI en verde.

@@ -211,6 +211,9 @@ def main() -> int:
                "y las dos a la vez dan bloqueo cruzado",
                espero and "deadlock" in dijeron.lower(), f"esperó={espero} · {dijeron[:160]}")
     finally:
+        # Los parámetros que el disparador de HU-07.1 le crea a toda
+        # organización, antes de la organización: la llave foránea la retiene.
+        psql(f"delete from public.parametro where organizacion_id = '{org}';")
         limpieza = psql(f"delete from public.organizacion where id = '{org}';")
         if limpieza.returncode != 0:
             print(f"AVISO: no se pudo borrar la organización de prueba {org}: "

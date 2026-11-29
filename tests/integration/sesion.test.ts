@@ -108,7 +108,9 @@ describe.skipIf(!ACTIVA)("sesión con el cliente oficial y la base local", () =>
 
   afterAll(async () => {
     if (org) {
-      psql(`delete from public.usuario where organizacion_id = '${org}'; delete from public.organizacion where id = '${org}';`);
+      // Los parámetros que el disparador de HU-07.1 le crea a toda
+      // organización van antes que ella: la llave foránea la retiene.
+      psql(`delete from public.usuario where organizacion_id = '${org}'; delete from public.parametro where organizacion_id = '${org}'; delete from public.organizacion where id = '${org}';`);
     }
     for (const id of cuentas) {
       await fetch(`${env.API_URL}/auth/v1/admin/users/${id}`, {

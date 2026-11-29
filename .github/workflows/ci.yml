@@ -137,6 +137,12 @@ jobs:
         run: python3 tests/base/prueba-validacion-usuario-rol.py
       - name: El modo de los candados, con dos sesiones de verdad (HU-02.1)
         run: python3 tests/base/prueba-candados-concurrencia.py
+      # Los datos de arranque los aplica la herramienta al levantar la base, en
+      # el paso de arriba: aquí se comprueba que quedaron completos y que sus
+      # cuentas de verdad entran. Esa última parte no la puede hacer el fichero
+      # de datos, que no puede llamar al servicio de autenticación.
+      - name: Los datos de arranque están completos y sus cuentas entran (H-3)
+        run: python3 tests/base/prueba-datos-de-arranque.py
       # La única prueba que pasa por el cliente oficial del servicio: cookies
       # reales, entrar, cerrar y reutilizar. Antes solo corría en local, así
       # que un cambio en ese cableado podía romperse con la CI en verde.

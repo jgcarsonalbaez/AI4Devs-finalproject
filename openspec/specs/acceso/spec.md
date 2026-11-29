@@ -715,6 +715,13 @@ usan: los escribe el rol con el que corren las migraciones (D-109).
 >
 > **Qué queda por hacer:** H-3, en el tramo 6, carga los roles de arranque con el rol de las
 > migraciones. Esta decisión tenía que tomarse **antes** de construirlo, y por eso se tomó hoy.
+>
+> *Construido en H-3 (29/11/2026):* `supabase/seed.sql`, que la herramienta aplica al levantar la
+> base y en cada `supabase db reset` **con el rol de las migraciones** (`postgres`), declarado en
+> `supabase/config.toml`, `[db.seed]`. La decisión no quedó solo escrita: el caso **N5** de
+> `tests/base/prueba-datos-de-arranque.py` comprueba que la credencial del sistema **no** puede
+> escribir un rol, y su control **P6** que el rol de las migraciones sí — que es exactamente la
+> razón por la que esta decisión existe.
 **Esa credencial tampoco puede insertar avisos:** la base no le da el permiso (especificación
 `aviso-inicio`, Datos). **El registro del aviso no la usa:** es una operación de la base que se llama con la sesión de la
 persona, y que deduce el consultor y la organización de esa sesión (especificación `aviso-inicio`).

@@ -57,7 +57,7 @@ N: docs/trazabilidad/04-Backlog/Backlog-MVP-Controlador-de-Tiempo-20261118-v5.md
 
 [previstas]
 # ruta  ticket que la crea. Cuando la ruta exista, se saca de aquí.
-supabase/seed.sql  H-3
+# (vacía desde el 29/11/2026: supabase/seed.sql ya existe, la creó H-3)
 
 [no-son-rutas]
 # Texto entre comillas invertidas que parece ruta y no lo es.

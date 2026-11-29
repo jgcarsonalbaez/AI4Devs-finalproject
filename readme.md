@@ -181,6 +181,7 @@ python3 tests/base/prueba-validacion-vigencia-del-pase.py
 python3 tests/base/prueba-usuario-rol.py
 python3 tests/base/prueba-validacion-usuario-rol.py
 python3 tests/base/prueba-candados-concurrencia.py
+python3 tests/base/prueba-datos-de-arranque.py
 ```
 
 Y, en el mismo trabajo, la única prueba que pasa por el cliente oficial del servicio: la sesión con cookies reales contra la base local (HU-01.2). Necesita la base levantada, así que `pnpm test` la salta; la integración continua la corre aquí, donde la base está arriba.
@@ -189,7 +190,24 @@ Y, en el mismo trabajo, la única prueba que pasa por el cliente oficial del ser
 CT_BASE_LOCAL=1 pnpm vitest run tests/integration/sesion.test.ts
 ```
 
-Para volver a aplicar las migraciones desde cero, con la base ya levantada: `supabase db reset` (borra los datos de la base local, que son solo de prueba). Los datos de arranque llegan en `supabase/seed.sql` con H-3.
+Para volver a aplicar las migraciones desde cero, con la base ya levantada: `supabase db reset` (borra los datos de la base local, que son solo de prueba).
+
+**Datos de arranque (H-3).** Al levantar la base —y en cada `supabase db reset`— la herramienta aplica `supabase/seed.sql` con el rol con el que corren las migraciones, que es lo que exige D-109. Deja dos organizaciones, los tres roles, un supervisor con asignación propia, un consultor con dos asignaciones, tres clientes y cuatro asignaciones vigentes; ningún aviso (D-86, punto 32). Las seis cuentas entran con la contraseña `Arranque-2026`:
+
+| Correo | Organización | Roles | Qué tiene |
+|---|---|---|---|
+| `direccion.alfa@example.com` | Alfa | dirección | ve toda su organización |
+| `supervision.alfa@example.com` | Alfa | supervisor | supervisa las tres asignaciones de Alfa |
+| `supervision.con.asignacion.alfa@example.com` | Alfa | supervisor **y** consultor | una asignación propia (HU-02.CA-10) |
+| `consultoria.alfa@example.com` | Alfa | consultor | **dos** asignaciones, en clientes distintos |
+| `supervision.beta@example.com` | Beta | supervisor | supervisa la asignación de Beta |
+| `consultoria.beta@example.com` | Beta | consultor | una asignación |
+
+Esa contraseña está en claro en el repositorio a propósito: vale para la base local, que es desechable, y para la demostración. **En el despliegue (H-4) estas cuentas no pueden viajar tal cual.** Que los datos quedaron completos y que las cuentas de verdad entran lo comprueba:
+
+```bash
+python3 tests/base/prueba-datos-de-arranque.py
+```
 
 ---
 
@@ -271,10 +289,11 @@ AI4Devs-finalproject/
 ├── CLAUDE.md                           # reglas de proceso del repositorio
 ├── .claude/hooks/datos-que-no-salen.py # bloquea secretos, nombres y dominios reales
 ├── .github/workflows/ci.yml            # guardarraíles, aplicación y base, en cada cambio
-├── app/                                # Next.js (App Router): página provisional de H-2
+├── app/                                # Next.js (App Router): entrada (HU-01.3) y la zona con sesión
 ├── lib/
 │   ├── datos/separacion.ts             # el único lugar por el que el código consulta la base (HU-03.2)
-│   └── sesion/                         # sesión vigente, entrar y cerrar; reglas y cliente oficial (HU-01.2)
+│   ├── sesion/                         # sesión vigente, entrar y cerrar; reglas y cliente oficial (HU-01.2)
+│   └── aviso/regla.ts                  # la regla del aviso de inicio: a quién le toca y por qué (HU-06.2)
 ├── openspec/
 │   ├── specs/{acceso,aviso-inicio,no-reportados}/spec.md
 │   └── plantillas/migracion-controlada.sql
@@ -282,6 +301,7 @@ AI4Devs-finalproject/
 │   ├── config.toml                     # base local
 │   ├── migrations/                     # una migración por tabla, con la plantilla controlada (desde HU-03.1)
 │   ├── validaciones/                   # validación 1 a 1 de solo lectura por migración
+│   ├── seed.sql                        # datos de arranque, con el rol de las migraciones (H-3, D-109)
 │   └── comprobaciones/estructura.sql   # comprobación de estructura (HU-03.1)
 ├── docs/
 │   ├── trazabilidad/                   # decisiones, PRD, backlog, tickets y revisiones (D-91)
@@ -303,11 +323,10 @@ AI4Devs-finalproject/
 **Lo que se agrega, y quién lo crea:**
 
 ```
-supabase/seed.sql         # H-3: dos organizaciones, los tres roles, un consultor con dos asignaciones
-app/ (pantallas)          # HU-01.3 (entrada) y HU-06.4 (consultor)
+app/ (pantallas)          # HU-06.4 (consultor)
 ```
 
-La organización interna del código del servidor se decide en el primer ticket que la necesita y se documenta aquí en su pull request. Hasta ahora: las consultas a la base, en `lib/datos/` (HU-03.2), y la sesión, en `lib/sesion/` (HU-01.2). La autorización por rol (HU-02.2) y las reglas del aviso (HU-06.2) todavía no tienen lugar.
+La organización interna del código del servidor se decide en el primer ticket que la necesita y se documenta aquí en su pull request. Hasta ahora: las consultas a la base, en `lib/datos/` (HU-03.2); la sesión, en `lib/sesion/` (HU-01.2); y la regla del aviso de inicio, en `lib/aviso/` (HU-06.2). La autorización por rol (HU-02.2) todavía no tiene lugar.
 
 ### **2.4. Infraestructura y despliegue**
 
@@ -612,9 +631,9 @@ HU-03.CA-5, CA-6 y CA-7 dependen de historias que no entran en esta entrega (HU-
 | 1 | H-1 | Especificación inicial refutada y aprobada | ✅ Cerrado (D-89) |
 | 2 | HU-03.1 | Organizaciones en la base y comprobación de estructura | ✅ Cerrado (pull request #2) |
 | 3 | HU-01.1, HU-03.2 | Usuarios; filtro por organización en el código | ✅ Cerrado (pull request #3) |
-| 4 | HU-01.2, HU-06.1 | Sesión; modelo del aviso | Construido; vuelve por su pull request |
-| 5 | HU-01.3, HU-02.1, HU-06.2 | Se puede entrar; roles en la base; regla del aviso | Siguiente |
-| 6 | H-3, HU-02.2, HU-07.1 | Datos de prueba; autorización; modelo del no reportado | |
+| 4 | HU-01.2, HU-06.1 | Sesión; modelo del aviso | ✅ Cerrado (pull request 2 de la sección 7) |
+| 5 | HU-01.3, HU-02.1, HU-06.2 | Se puede entrar; roles en la base; regla del aviso | ✅ Cerrado (pull request 3 de la sección 7) |
+| 6 | H-3, HU-02.2, HU-07.1 | Datos de prueba; autorización; modelo del no reportado | En construcción: **H-3 hecho**; faltan HU-02.2 y HU-07.1 |
 | 7 | HU-02.4, HU-03.3, HU-07.2 | Permisos y separación probados; núcleo del reporte | |
 | 8 | HU-06.3, HU-07.3 | El aviso se registra y el reporte se genera | |
 | 9 | HU-06.4, HU-07.4, HU-07.5 | El consultor avisa; sale el correo; clasificación probada de punta a punta | |

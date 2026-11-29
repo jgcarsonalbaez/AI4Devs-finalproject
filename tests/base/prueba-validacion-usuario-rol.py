@@ -61,7 +61,18 @@ CASOS = [
      "alter table public.usuario_rol alter column organizacion_id drop not null;", TABLA),
     ("N3 sin la llave primaria (usuario_id, rol)",
      "alter table public.usuario_rol drop constraint usuario_rol_pkey cascade;", PK),
+    # Desde H-3 la base trae datos de arranque, y entre ellos hay una persona
+    # con DOS roles —quien supervisa y además tiene asignación propia, que es
+    # justo lo que D-56 y HU-02.CA-10 exigen—. Con esa fila, una llave primaria
+    # de solo el usuario la rechaza el dato y no la estructura, así que el caso
+    # no probaría nada. El desvío empieza dejando un rol por persona; el
+    # disparador que impide quitar un rol en uso se apaga antes, porque esa
+    # persona tiene una asignación que no ha terminado. Todo dentro de la misma
+    # transacción que se deshace: no queda nada en la base.
     ("N4 la llave primaria pasa a ser solo el usuario",
+     "alter table public.usuario_rol disable trigger usuario_rol_en_uso;"
+     "delete from public.usuario_rol where (usuario_id, rol) not in "
+     "(select usuario_id, min(rol) from public.usuario_rol group by usuario_id);"
      "alter table public.usuario_rol drop constraint usuario_rol_pkey cascade;"
      "alter table public.usuario_rol add constraint usuario_rol_pkey primary key (usuario_id);", PK),
     ("N5 la llave foránea no lleva la organización",

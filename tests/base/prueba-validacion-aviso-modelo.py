@@ -42,7 +42,14 @@ CASOS = [
      "columnas de public.cliente"),
     ("N3 el alias deja de ser único en la organización",
      "alter table public.cliente drop constraint cliente_organizacion_id_alias_key;", "constraints de public.cliente"),
-    ("N4 la fecha de fin pasa a ser obligatoria", "alter table public.asignacion alter column fin set not null;",
+    # Desde H-3 la base trae datos de arranque, y sus cuatro asignaciones no
+    # terminan (`fin` nulo a propósito: así están vigentes cualquier día). Por
+    # eso el desvío empieza dándoles un fin: sin eso el ALTER lo rechaza el
+    # dato, no la estructura, y el caso no probaría nada. Va dentro de la misma
+    # transacción que se deshace.
+    ("N4 la fecha de fin pasa a ser obligatoria",
+     "update public.asignacion set fin = inicio where fin is null;"
+     "alter table public.asignacion alter column fin set not null;",
      "columnas de public.asignacion"),
     ("N5 los días laborables nacen con otro valor por defecto",
      "alter table public.asignacion alter column dias_laborables set default '{1,2,3,4,5,6}';",

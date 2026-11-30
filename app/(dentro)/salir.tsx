@@ -6,7 +6,7 @@
 // navegador, así que va por una acción del servidor que comprueba el origen,
 // no por un enlace.
 //
-// El recorte v4 deja fuera cerrar las demás sesiones (HU-01.CA-11): se cierra
+// El recorte v5 deja fuera cerrar las demás sesiones (HU-01.CA-11): se cierra
 // solo la de este navegador, y el botón no promete otra cosa.
 //
 // POR QUÉ ES UN COMPONENTE DE CLIENTE. Cuando el cierre se logra, la acción

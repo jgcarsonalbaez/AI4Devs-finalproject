@@ -17,7 +17,7 @@
 // este navegador) y la petición se trata como sin sesión.
 //
 // Límites declarados:
-//   - Cerrar las demás sesiones (HU-01.CA-11) queda fuera por el recorte v4:
+//   - Cerrar las demás sesiones (HU-01.CA-11) queda fuera por el recorte v5:
 //     se cierra solo la de este navegador.
 //   - Un error de la base al leer el usuario no cierra la sesión: se informa
 //     con mensaje nuestro (cerrarla por una falla pasajera sacaría a todos).

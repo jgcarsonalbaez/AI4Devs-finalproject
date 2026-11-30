@@ -17,7 +17,9 @@
 // en verde.
 //
 // Crea cuentas de prueba con correo de example.com y una organización de
-// prueba, que quita al terminar.
+// prueba, que quita al terminar **y comprueba que quitó**: si queda resto, la
+// suite falla. El detalle, y por qué se corrigió aquí sin que el hallazgo
+// nombrara este fichero, está en el `afterAll`.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -106,17 +108,66 @@ describe.skipIf(!ACTIVA)("sesión con el cliente oficial y la base local", () =>
     );
   });
 
+  // LA LIMPIEZA SE COMPRUEBA. El hallazgo 6 de la ronda 1 de Thibaut sobre el
+  // tramo 7 (30/11/2026) señaló este mismo defecto en la suite HERMANA, la de
+  // `separacion.test.ts`, y aquí estaba igual: el DELETE de cada cuenta
+  // ignoraba la respuesta —un 401 o un 500 dejaban la cuenta viva y la suite
+  // terminaba verde— y los dos bloques estaban encadenados, así que un fallo
+  // del `psql()` impedía que el bucle de las cuentas se ejecutara.
+  //
+  // Se corrige aquí aunque el hallazgo no nombre este fichero, y es la lección
+  // de su hallazgo 1: «cada sentencia pide un solo privilegio» era cierto para
+  // la sentencia que se acababa de arreglar y falso para la de al lado. Una
+  // corrección que solo alcanza al caso señalado deja viva la misma falla.
   afterAll(async () => {
+    const problemas: string[] = [];
+    const porque = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+    // Bloque 1 · la base.
     if (org) {
-      // Los parámetros que el disparador de HU-07.1 le crea a toda
-      // organización van antes que ella: la llave foránea la retiene.
-      psql(`delete from public.usuario where organizacion_id = '${org}'; delete from public.parametro where organizacion_id = '${org}'; delete from public.organizacion where id = '${org}';`);
+      try {
+        // Los parámetros que el disparador de HU-07.1 le crea a toda
+        // organización van antes que ella: la llave foránea la retiene.
+        psql(`delete from public.usuario where organizacion_id = '${org}'; delete from public.parametro where organizacion_id = '${org}'; delete from public.organizacion where id = '${org}';`);
+      } catch (e) {
+        problemas.push(`no se pudo borrar la organización de prueba (${org}): ${porque(e)}`);
+      }
     }
+
+    // Bloque 2 · las cuentas del servicio, independiente del anterior.
     for (const id of cuentas) {
-      await fetch(`${env.API_URL}/auth/v1/admin/users/${id}`, {
-        method: "DELETE",
-        headers: { apikey: env.SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SERVICE_ROLE_KEY}` },
-      });
+      try {
+        const r = await fetch(`${env.API_URL}/auth/v1/admin/users/${id}`, {
+          method: "DELETE",
+          headers: { apikey: env.SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SERVICE_ROLE_KEY}` },
+        });
+        if (!r.ok) problemas.push(`el servicio respondió ${r.status} al borrar la cuenta ${id}`);
+      } catch (e) {
+        problemas.push(`no se pudo pedir el borrado de la cuenta ${id}: ${porque(e)}`);
+      }
+    }
+
+    // Bloque 3 · el estado, que es lo único que prueba que se borró.
+    try {
+      const ids = cuentas.map((id) => `'${id}'`).join(", ");
+      if (ids) {
+        const vivas = psql(`select count(*) from auth.users where id in (${ids});`).trim();
+        if (vivas !== "0") problemas.push(`quedaron ${vivas} cuentas de autenticación sin borrar`);
+      }
+      if (org) {
+        const quedan = psql(`select count(*) from public.organizacion where id = '${org}';`).trim();
+        if (quedan !== "0") problemas.push(`quedó la organización de prueba (${org}) sin borrar`);
+      }
+    } catch (e) {
+      problemas.push(`no se pudo comprobar si quedó resto: ${porque(e)}`);
+    }
+
+    if (problemas.length > 0) {
+      throw new Error(
+        "La limpieza de esta suite dejó resto, así que la suite NO puede darse por buena: "
+        + "lo que queda contamina la corrida siguiente.\n  · "
+        + problemas.join("\n  · "),
+      );
     }
   });
 

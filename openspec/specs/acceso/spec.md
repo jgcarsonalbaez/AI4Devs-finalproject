@@ -585,7 +585,7 @@ de sesión, con un pase que dice otro rol ni pasado el fin que el servicio le fi
 pase entre dos consultas de la misma transacción; y sí con un fin futuro (casos P4, P6 y N23 a N27 y
 N32). La hora que mira es la del inicio de cada consulta: una consulta que empezó antes del fin
 conserva su respuesta hasta terminar (riesgo aceptado, D-102; caso P7). El ticket H-4 del
-recorte v4 no pide repetir estos casos en el servicio gestionado: se agregan a su criterio con los
+recorte v5 no pide repetir estos casos en el servicio gestionado: se agregan a su criterio con los
 tickets v5 (D-99), y sin eso no se abre el pull request del tramo 8 (D-101). La regla se apoya en `es_mi_organizacion`, que hasta el tramo 3 respondía siempre
 «no» (D-100). Desde HU-01.1 (25/11/2026) responde «sí» solo para la organización de un usuario
 activo, con la sesión del pase abierta y sin pasar `sesion_dias` desde que entró con contraseña
@@ -889,7 +889,7 @@ convierte en lo que la persona ve **dos de las tres respuestas**: sin sesión, a
 y **dato ajeno, `notFound()`**, que es la misma página que un dato inexistente —D-67 cumplido por el
 marco y no por un texto parecido—. **La tercera, sin permiso, todavía no:** se lanza un error que
 corta antes de cualquier cambio, y el mensaje en español **no llega a la persona** — lo convierte en
-respuesta HU-02.3, que el recorte v4 dejó fuera (ver el límite de abajo). La respuesta del dato ajeno
+respuesta HU-02.3, que el recorte v5 dejó fuera (ver el límite de abajo). La respuesta del dato ajeno
 **se reutiliza** del módulo de separación (`NO_EXISTE`), para que sea una en todo el sistema y no
 dos parecidas. **Los roles se leen solo si la decisión los necesita** (`necesitaRoles`): una
 operación de «cualquiera» rol no paga esa consulta ni hereda su modo de falla
@@ -904,13 +904,13 @@ decía antes afirmaba más de lo que el código sostiene:*
 - **Decía que la operación no permitida «responde con mensaje en español y 403».** Lanzar
   `ErrorSinPermiso` no hace que el marco responda 403 **ni que el mensaje llegue a la persona**:
   `codigo` es el código que la decisión lleva, el error sale como un fallo no controlado del
-  servidor, y convertirlo en respuesta es HU-02.3, que el recorte v4 dejó fuera. Hallazgo 1 de la
+  servidor, y convertirlo en respuesta es HU-02.3, que el recorte v5 dejó fuera. Hallazgo 1 de la
   corrida 1 y 2 de la corrida 2, en las dos.
 
   **⛔ ESCENARIO «OPERACIÓN NO PERMITIDA»: NO CUMPLIDO TODAVÍA, y se declara así en vez de darse por
   cumplido.** El escenario pide dos cosas —«**ENTONCES ve el mensaje de falta de permiso** y no se
   crea nada»— y hoy **solo la segunda** está garantizada: se corta antes de cualquier cambio. La
-  primera la construye **HU-02.3** (HU-02.CA-11, fuera del recorte v4) y **no hay ticket de esta
+  primera la construye **HU-02.3** (HU-02.CA-11, fuera del recorte v5) y **no hay ticket de esta
   entrega que la haga verdad**. *La primera versión de esta respuesta citaba el escenario por su
   segunda mitad y lo declaraba cumplido: lo cazó la revisión interna del paso 7 el 29/11/2026, y era
   exactamente el defecto que esta misma ronda estaba castigando — afirmar más de lo que el código

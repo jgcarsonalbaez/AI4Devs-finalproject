@@ -1,7 +1,7 @@
 // HU-01.3 · La página a la que se llega al entrar. Provisional, y lo dice.
 // La pantalla del consultor —el botón único del aviso, con el cliente y la
 // hora— es de HU-06.4, y la pantalla de inicio según rol quedó fuera del
-// recorte v4 (HU-02.3 diferido, HU-02.CA-11).
+// recorte v5 (HU-02.3 diferido, HU-02.CA-11).
 //
 // Aquí no se muestra ningún dato de negocio: solo que la sesión está abierta.
 // El layout del grupo exige la sesión —la compuerta por construcción— y esta

@@ -4,7 +4,7 @@
 // «Mensaje único ante credenciales incorrectas», «Sesión vigente», «Cerrar la
 // sesión» y «Peticiones que vienen de otro sitio» (HU-01.CA-1, CA-2, CA-3,
 // CA-4, CA-5, CA-6, CA-7; D-60, D-69, D-76, D-104). El cierre de las demás
-// sesiones (HU-01.CA-11) queda fuera por el recorte v4.
+// sesiones (HU-01.CA-11) queda fuera por el recorte v5.
 // Cada pieza con un caso que pasa y uno que se rechaza.
 //
 // El servicio de autenticación y la base se reemplazan por un cliente falso:

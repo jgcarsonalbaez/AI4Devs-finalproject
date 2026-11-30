@@ -59,7 +59,7 @@ import type { Identidad } from "@/lib/datos/separacion";
  * Hoy ninguna operación construida se puede rechazar por rol —todas son de
  * cualquier rol con sesión—, así que este camino no se alcanza: la primera
  * operación con regla de rol es registrar el aviso, en HU-06.3 (tramo 8), y la
- * pantalla del rechazo es HU-02.3, que el recorte v4 dejó fuera (HU-02.CA-11).
+ * pantalla del rechazo es HU-02.3, que el recorte v5 dejó fuera (HU-02.CA-11).
  * Quien construya cualquiera de las dos tiene que convertir este error en la
  * respuesta, porque hoy no lo hace nadie.
  *

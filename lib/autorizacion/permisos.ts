@@ -117,7 +117,7 @@ export const SIN_SESION = Object.freeze({
  *
  * `codigo: 403` ES EL CÓDIGO QUE ESTA DECISIÓN LLEVA, NO LA RESPUESTA HTTP.
  * Convertirlo en el estado de la respuesta es trabajo de la pantalla del
- * rechazo, que es HU-02.3 y que el recorte v4 dejó fuera (HU-02.CA-11). Lo
+ * rechazo, que es HU-02.3 y que el recorte v5 dejó fuera (HU-02.CA-11). Lo
  * dicho hasta ahora —«la operación que su rol no permite responde con mensaje
  * en español y 403»— afirmaba más de lo que el código sostiene: ver el límite
  * declarado de `ErrorSinPermiso` en lib/autorizacion/exigir.ts. Corregido en la

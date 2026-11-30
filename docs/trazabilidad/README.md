@@ -12,11 +12,11 @@ como fueron escritas.
 
 | Paso | Carpeta | Última versión | Qué produce |
 |---|---|---|---|
-| 1 · Discovery | `01-Discovery/` | `01-Discovery/discovery-controlador-tiempo.md` | Las preguntas del método, el registro de decisiones (D-1 a D-117) y los puntos abiertos (PA-1 a PA-9) |
+| 1 · Discovery | `01-Discovery/` | `01-Discovery/discovery-controlador-tiempo.md` | Las preguntas del método, el registro de decisiones (D-1 a D-119) y los puntos abiertos (PA-1 a PA-9) |
 | 2 · Alcance | `02-Alcance/` | `02-Alcance/Propuesta MVP Controlador de Tiempo-20260910-v2.html` | La primera propuesta de MVP (septiembre de 2026) |
 | 3 · PRD | `03-PRD/` | `03-PRD/PRD-MVP-Controlador-de-Tiempo-20261130-v9.md` | El documento de producto: requisitos (RF, RNF), restricciones (R) y riesgos aceptados (RA) |
 | 4 · Backlog | `04-Backlog/` | `04-Backlog/Backlog-MVP-Controlador-de-Tiempo-20261118-v5.md` | Historias con criterios de aceptación |
-| 5 · Tickets | `05-Tickets/` | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261130-v5.md` y `05-Tickets/Recorte-Entrega-20261129-v5.md` | El plan completo (32 tickets en 12 tramos) y el recorte para la entrega (24 tickets en 11 tramos). La v5 añade H-4 y H-5 y cruza los criterios contra el recorte |
+| 5 · Tickets | `05-Tickets/` | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261130-v6.md` y `05-Tickets/Recorte-Entrega-20261130-v6.md` | El plan completo (33 tickets en 12 tramos) y el recorte para la entrega (25 tickets en 11 tramos). La v5 añadió H-4 y H-5 y cruzó los criterios contra el recorte; la **v6** parte H-5 en `H-5` y `H-6` (D-119) y mete D-118 en HU-06.3 |
 | 6 · Especificación | `06-Spec-viva/` | La especificación vive en `openspec/specs/`; aquí están sus siete rondas de revisión y la prueba de HU-01.6 | Las rondas que la refutaron antes de aprobarla (D-89) |
 | 7 · Repositorio | `07-Repositorio/` | El harness vive en `.claude/`, `scripts/` y `tests/`; aquí están sus revisiones | Las rondas que refutaron el harness y el README v2 |
 
@@ -61,13 +61,21 @@ si:
 
 ## Qué cambió frente al original
 
-De los **81** archivos, **49** son copia exacta de su origen, **28** están neutralizados, **1** es
-derivado y **3 se escribieron aquí**. La columna «Estado» de la tabla dice cuál es cuál, y la suma
-se comprueba contándola: 49 + 28 + 1 + 3 = 81.
+De los **83** archivos, **48** son copia exacta de su origen, **28** están neutralizados, **1** es
+derivado y **6 se escribieron aquí**. La columna «Estado» de la tabla dice cuál es cuál, y la suma
+se comprueba contándola: 48 + 28 + 1 + 6 = 83.
+
+> **Corrección del 30/11/2026, y es del propio índice.** El **recorte v5** estaba marcado «idéntica»
+> y **no existe en el espacio de trabajo privado**, que llega hasta la v4: comprobado ese día
+> listando las dos carpetas. «Idéntica» afirmaba una identidad con un origen inexistente, que es
+> exactamente lo que el estado «escrita en el repositorio» nació para no decir — y nació el mismo
+> día, para el PRD v9 y los tickets v5, sin que a este se le aplicara. Por eso las copias exactas
+> bajan de 49 a 48 y las escritas aquí suben de 3 a 4, antes de sumar las dos de la v6.
 
 - **«Escrita en el repositorio»** es un estado nuevo del 30/11/2026, y dice justo lo que parece: el
   archivo **no viene del espacio de trabajo privado**, se redactó en el repositorio. Son el PRD v9,
-  los tickets v5 y el cruce del recorte. Se marca así en vez de «idéntica» porque «idéntica» afirma
+  los tickets v5 y v6, los recortes v5 y v6, y el cruce del recorte. Se marca así en vez de
+  «idéntica» porque «idéntica» afirma
   que coincide con un origen, y aquí no hay tal origen: ponerlo sería afirmar una identidad
   inexistente. Si alguna vez se lleva al espacio de trabajo, la fila pasa a «idéntica».
 - *El recuento anterior decía «77 archivos, 48 copias exactas» cuando la tabla ya traía 78 filas y
@@ -96,7 +104,7 @@ seguimiento diario de trabajo. El avance del día se ve en los commits y en los 
 
 | Archivo en el repositorio | Origen en el espacio de trabajo | Huella | Estado |
 |---|---|---|---|
-| `01-Discovery/discovery-controlador-tiempo.md` | `01-Discovery/discovery-controlador-tiempo.md (fuente privada)` | `f3a61c1bb409` | derivada sin nombres |
+| `01-Discovery/discovery-controlador-tiempo.md` | `01-Discovery/discovery-controlador-tiempo.md (fuente privada)` | `6ef1d536d84f` | derivada sin nombres |
 | `02-Alcance/Propuesta MVP Controlador de Tiempo-20260910-v1.html` | `02-Alcance/Propuesta MVP Controlador de Tiempo-20260910-v1.html` | `498bb231d176` | idéntica |
 | `02-Alcance/Propuesta MVP Controlador de Tiempo-20260910-v2.html` | `02-Alcance/Propuesta MVP Controlador de Tiempo-20260910-v2.html` | `a44ff4d5acbc` | idéntica |
 | `03-PRD/PRD-MVP-Controlador-de-Tiempo-20261116-v1.md` | `03-PRD/PRD-MVP-Controlador-de-Tiempo-20261116-v1.md` | `587c5e0e4ceb` | idéntica |
@@ -130,7 +138,8 @@ seguimiento diario de trabajo. El avance del día se ve en los commits y en los 
 | `05-Tickets/Recorte-Entrega-20261118-v2.md` | `05-Tickets/Recorte-Entrega-20261118-v2.md` | `9bdfad9a5e99` | idéntica |
 | `05-Tickets/Recorte-Entrega-20261118-v3.md` | `05-Tickets/Recorte-Entrega-20261118-v3.md` | `1a21d65ea034` | idéntica |
 | `05-Tickets/Recorte-Entrega-20261119-v4.md` | `05-Tickets/Recorte-Entrega-20261119-v4.md` | `c6d68d085af4` | idéntica |
-| `05-Tickets/Recorte-Entrega-20261129-v5.md` | `05-Tickets/Recorte-Entrega-20261129-v5.md` | `46f1de744080` | idéntica |
+| `05-Tickets/Recorte-Entrega-20261129-v5.md` | `05-Tickets/Recorte-Entrega-20261129-v5.md` | `46f1de744080` | **escrita en el repositorio** |
+| `05-Tickets/Recorte-Entrega-20261130-v6.md` | `05-Tickets/Recorte-Entrega-20261130-v6.md` | `c6ef95e32aa3` | **escrita en el repositorio** |
 | `05-Tickets/Respuesta-Revision-Thibaut-Tickets-v1-20261118-ronda1.md` | `05-Tickets/Respuesta-Revision-Thibaut-Tickets-v1-20261118-ronda1.md` | `3632bc921fd2` | idéntica |
 | `05-Tickets/Respuesta-Revision-Thibaut-Tickets-v2-20261118-ronda2.md` | `05-Tickets/Respuesta-Revision-Thibaut-Tickets-v2-20261118-ronda2.md` | `06f28c558c04` | idéntica |
 | `05-Tickets/Respuesta-Revision-Thibaut-Tickets-v3-20261118-ronda3.md` | `05-Tickets/Respuesta-Revision-Thibaut-Tickets-v3-20261118-ronda3.md` | `ab9576f7ef06` | idéntica |
@@ -143,7 +152,8 @@ seguimiento diario de trabajo. El avance del día se ve en los commits y en los 
 | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v3.md` | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v3.md` | `08e6525abaf7` | idéntica |
 | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v4.md` | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v4.md` | `837c1d666419` | idéntica |
 | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261130-v5.md` | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261130-v5.md` | `dd38693b420f` | **escrita en el repositorio** |
-| `05-Tickets/verificar-cruce-recorte.py` | `05-Tickets/verificar-cruce-recorte.py` | `8af0cd0c2689` | **escrita en el repositorio** |
+| `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261130-v6.md` | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261130-v6.md` | `f1722689bab3` | **escrita en el repositorio** |
+| `05-Tickets/verificar-cruce-recorte.py` | `05-Tickets/verificar-cruce-recorte.py` | `6406a7dd7989` | **escrita en el repositorio** |
 | `05-Tickets/verificar-tickets.py` | `05-Tickets/verificar-tickets.py` | `518dd23458e4` | idéntica |
 | `06-Spec-viva/HU-01.6-comprobacion-documental-20261118-v1.md` | `06-Spec-viva/HU-01.6-comprobacion-documental-20261118-v1.md` | `72a8c654e207` | idéntica |
 | `06-Spec-viva/HU-01.6-prueba-local-20261118-v1.md` | `06-Spec-viva/HU-01.6-prueba-local-20261118-v1.md` | `300e2df41965` | idéntica |

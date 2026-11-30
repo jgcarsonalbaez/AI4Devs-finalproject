@@ -77,7 +77,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "scripts" / "base"))
-from base_local import psql  # noqa: E402
+from base_local import limpieza_incompleta, psql  # noqa: E402
 from api_local import api, contenido, crear_cuenta, entrar, quitar_cuenta  # noqa: E402
 
 # La misma lista cerrada de esquemas ajenos de estructura.sql. Está copiada, y
@@ -315,9 +315,12 @@ def main() -> int:
            f"{len(tablas)} tablas · sobran {sorted(set(tablas) - set(TABLAS_CONOCIDAS))} · "
            f"faltan {sorted(set(TABLAS_CONOCIDAS) - set(tablas))}")
 
+    # Las cuentas se crean DENTRO del try (hallazgo B5): son nueve, y si falla
+    # la novena el finally tiene que llevarse las ocho anteriores. Creadas
+    # fuera, un fallo a mitad las dejaba en el servicio de autenticación.
     e = Escenario()
-    e.crear_cuentas()
     try:
+        e.crear_cuentas()
         # --------------------------------------------------------------
         # 2. Toda tabla tiene DATO en las dos organizaciones
         # --------------------------------------------------------------
@@ -405,6 +408,28 @@ def main() -> int:
         # --------------------------------------------------------------
         # Escenario «pase de una sesión cerrada o vencida». La sesión se cierra
         # de verdad, por el servicio; el pase sigue sin expirar.
+        #
+        # Control de Y, por el hallazgo B3 de la revisión interna del tramo 7.
+        # Las ocho celdas de Y son CEROS, y un cero no dice por qué es cero:
+        # la misma cuenta, con la sesión abierta, también vería cero si no
+        # tuviera fila en `public.usuario`, si la siembra no hubiera corrido o
+        # si la consulta estuviera mal escrita. Este caso corre ANTES de
+        # cerrar la sesión, con la MISMA cuenta, el MISMO pase y la MISMA
+        # siembra: si no viera filas aquí, los ocho ceros de abajo no probarían
+        # nada. Es la regla que este fichero ya se impone —ningún cero sin su
+        # control— aplicada al único bloque que se había quedado sin él.
+        abierta = e.leer(e.cerrada["claims"],
+                         [cuantas(tabla, e.org["a"]) for tabla in tablas],
+                         con_sesion_cerrada=True)
+        sin_dato = [t for t, v in zip(tablas, abierta) if v != "0" and v.isdigit() and int(v) > 0]
+        p.caso("P4 control de Y: la cuenta aparte, con la sesión TODAVÍA abierta, "
+               "sí ve filas de su organización en las ocho tablas",
+               len(sin_dato) == len(tablas),
+               f"{len(sin_dato)} de {len(tablas)} tablas con filas visibles"
+               + ("" if len(sin_dato) == len(tablas)
+                  else f"; sin filas {[t for t in tablas if t not in sin_dato]} "
+                       f"→ {dict(zip(tablas, abierta))}"))
+
         p.caso("Y0 la sesión de la cuenta aparte se cerró de verdad en el servicio",
                e.cerrar_la_sesion(), "cerrada")
         leido = e.leer(e.cerrada["claims"],
@@ -432,6 +457,14 @@ def main() -> int:
     finally:
         e.quitar_cuentas()
 
+    # El cierre mira la limpieza (hallazgo B5). Ver el comentario gemelo en
+    # `prueba-matriz-permisos.py`: la constancia existía y nadie la consultaba.
+    sucias = limpieza_incompleta()
+    if sucias:
+        resultado = p.cierre()
+        print("prueba-separacion-datos: ROJO por la limpieza, no por los casos — "
+              f"quedó sin hacer: {', '.join(sucias)}.")
+        return 1 if resultado == 0 else resultado
     return p.cierre()
 
 

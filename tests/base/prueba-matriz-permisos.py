@@ -65,7 +65,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "scripts" / "base"))
-from base_local import psql  # noqa: E402
+from base_local import limpieza_incompleta, psql  # noqa: E402
 from api_local import contenido, crear_cuenta, entrar, quitar_cuenta  # noqa: E402
 
 # Literales del requisito «Matriz de permisos». No se derivan de nada: el caso
@@ -223,13 +223,16 @@ def main() -> int:
     p.caso("P3 toda tabla tiene una columna editable con la que intentar la orden",
            not sin_columna, f"sin columna: {sin_columna}" if sin_columna else "todas")
 
+    # Las cuentas se crean DENTRO del try (hallazgo B5): si la segunda falla,
+    # el finally tiene que llevarse la primera. Creadas fuera, un fallo a
+    # mitad dejaba cuentas en el servicio de autenticación y sin mensaje.
     gente, claims = {}, {}
-    for rol in ROLES_DE_PERSONA:
-        ident, correo, clave = crear_cuenta()
-        gente[rol] = ident
-        claims[rol] = contenido(entrar(correo, clave))
-
     try:
+        for rol in ROLES_DE_PERSONA:
+            ident, correo, clave = crear_cuenta()
+            gente[rol] = ident
+            claims[rol] = contenido(entrar(correo, clave))
+
         celdas = set()
         for tabla in sorted(tablas):
             for rol in ROLES_DE_PERSONA:
@@ -302,6 +305,17 @@ def main() -> int:
         for ident in gente.values():
             quitar_cuenta(ident)
 
+    # El cierre mira la limpieza (hallazgo B5). `quitar_cuenta()` anota lo que
+    # no pudo quitar en la misma constancia que `limpiar()`, pero si nadie la
+    # consulta la prueba sale en verde dejando cuentas en el servicio de
+    # autenticación: el verde diría que los casos están bien, y lo que no está
+    # bien es el estado en el que la prueba deja la base.
+    sucias = limpieza_incompleta()
+    if sucias:
+        resultado = p.cierre()
+        print("prueba-matriz-permisos: ROJO por la limpieza, no por los casos — "
+              f"quedó sin hacer: {', '.join(sucias)}.")
+        return 1 if resultado == 0 else resultado
     return p.cierre()
 
 

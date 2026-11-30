@@ -67,7 +67,10 @@
 // impide (es el mismo control que I7 de `sesion.test.ts`).
 //
 // Crea cuentas de prueba con correo de example.com y dos organizaciones de
-// prueba, que quita al terminar.
+// prueba, que quita al terminar **y comprueba que quitó**: si queda resto, la
+// suite falla. Antes esta frase decía solo «que quita al terminar», y era una
+// promesa sin control —el borrado podía no ocurrir y la suite terminaba verde—;
+// el detalle está en el `afterAll`.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -218,23 +221,85 @@ describe.skipIf(!ACTIVA)("separación por organización con la base real y dos o
       .filter((l) => l.trim() !== "") as Tabla[];
   });
 
+  // LA LIMPIEZA SE COMPRUEBA, Y NO SE LE CREE AL «no explotó» (hallazgo 6 de
+  // la ronda 1 de Thibaut sobre el tramo 7, 30/11/2026). Tenía dos agujeros,
+  // los dos verificados leyendo este mismo bloque antes de tocarlo:
+  //
+  //   1. El `DELETE` de cada cuenta ignoraba por completo la respuesta. Un 401,
+  //      un 500 o un 503 dejaban la cuenta VIVA y la suite terminaba en verde,
+  //      contradiciendo lo que afirma de sí misma. Es la familia de B5 en la
+  //      batería que no se había tocado.
+  //   2. Los dos bloques estaban encadenados: `psql()` usa `execFileSync`, que
+  //      lanza si el proceso sale con error, así que un fallo al borrar la
+  //      organización A hacía que el bucle de las cuentas NO SE EJECUTARA. El
+  //      resto de un fallo era más resto.
+  //
+  // Ahora son bloques INDEPENDIENTES, cada respuesta se comprueba, y al final
+  // se mira el ESTADO —no la respuesta— para decidir si quedó resto: se cuenta
+  // en la base y en `auth.users`, que es la prueba de que el borrado ocurrió y
+  // no solo de que la petición no falló. Cualquier resto es fallo de la suite.
   afterAll(async () => {
+    const problemas: string[] = [];
+    const porque = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+    // Bloque 1 · la base. Cada lado por separado: un fallo en A no se lleva a B.
     for (const lado of ["a", "b"] as const) {
       if (!org[lado]) continue;
-      // Los parámetros que el disparador de HU-07.1 le crea a toda organización
-      // van antes que ella: la llave foránea la retiene.
-      psql(
-        `delete from public.usuario_rol where organizacion_id = '${org[lado]}'; ` +
-          `delete from public.usuario where organizacion_id = '${org[lado]}'; ` +
-          `delete from public.parametro where organizacion_id = '${org[lado]}'; ` +
-          `delete from public.organizacion where id = '${org[lado]}';`,
-      );
+      try {
+        // Los parámetros que el disparador de HU-07.1 le crea a toda organización
+        // van antes que ella: la llave foránea la retiene.
+        psql(
+          `delete from public.usuario_rol where organizacion_id = '${org[lado]}'; ` +
+            `delete from public.usuario where organizacion_id = '${org[lado]}'; ` +
+            `delete from public.parametro where organizacion_id = '${org[lado]}'; ` +
+            `delete from public.organizacion where id = '${org[lado]}';`,
+        );
+      } catch (e) {
+        problemas.push(`no se pudo borrar la organización ${lado.toUpperCase()} (${org[lado]}): ${porque(e)}`);
+      }
     }
+
+    // Bloque 2 · las cuentas del servicio. Independiente del anterior a propósito.
     for (const id of cuentas) {
-      await fetch(`${env.API_URL}/auth/v1/admin/users/${id}`, {
-        method: "DELETE",
-        headers: { apikey: env.SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SERVICE_ROLE_KEY}` },
-      });
+      try {
+        const r = await fetch(`${env.API_URL}/auth/v1/admin/users/${id}`, {
+          method: "DELETE",
+          headers: { apikey: env.SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SERVICE_ROLE_KEY}` },
+        });
+        if (!r.ok) problemas.push(`el servicio respondió ${r.status} al borrar la cuenta ${id}`);
+      } catch (e) {
+        problemas.push(`no se pudo pedir el borrado de la cuenta ${id}: ${porque(e)}`);
+      }
+    }
+
+    // Bloque 3 · el estado, que es lo único que prueba que se borró. Se lee por
+    // `psql` y no por el servicio: así la comprobación no depende de la misma
+    // vía que pudo fallar, y `auth.users` es donde el servicio guarda la cuenta.
+    try {
+      const ids = cuentas.map((id) => `'${id}'`).join(", ");
+      if (ids) {
+        const vivas = psql(`select count(*) from auth.users where id in (${ids});`).trim();
+        if (vivas !== "0") problemas.push(`quedaron ${vivas} cuentas de autenticación sin borrar`);
+      }
+      for (const lado of ["a", "b"] as const) {
+        if (!org[lado]) continue;
+        const quedan = psql(
+          `select count(*) from public.organizacion where id = '${org[lado]}';`,
+        ).trim();
+        if (quedan !== "0") {
+          problemas.push(`quedó la organización ${lado.toUpperCase()} (${org[lado]}) sin borrar`);
+        }
+      }
+    } catch (e) {
+      problemas.push(`no se pudo comprobar si quedó resto: ${porque(e)}`);
+    }
+
+    if (problemas.length > 0) {
+      throw new Error(
+        "La limpieza de esta suite dejó resto, así que la suite NO puede darse por buena: "
+        + "lo que queda contamina la corrida siguiente.\n  · "
+        + problemas.join("\n  · "),
+      );
     }
   });
 

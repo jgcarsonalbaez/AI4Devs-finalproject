@@ -156,6 +156,13 @@ jobs:
       # estas dos tablas exigen `permission denied`, no cualquier error.
       - name: El modelo del no reportado y sus reglas por rol (HU-07.1)
         run: python3 tests/base/prueba-no-reportado.py
+      # La matriz completa: las nueve celdas de escritura de CADA tabla de
+      # negocio, con la lista de tablas leída del catálogo y no escrita a mano,
+      # así que una tabla nueva entra sola y la batería falla si le faltan sus
+      # celdas (HU-02.4, D-108). El caso P4 comprueba que las celdas miden algo:
+      # con el privilegio abierto, la misma orden pasa.
+      - name: La matriz de permisos de todas las tablas de negocio (HU-02.4)
+        run: python3 tests/base/prueba-matriz-permisos.py
       # La única prueba que pasa por el cliente oficial del servicio: cookies
       # reales, entrar, cerrar y reutilizar. Antes solo corría en local, así
       # que un cambio en ese cableado podía romperse con la CI en verde.

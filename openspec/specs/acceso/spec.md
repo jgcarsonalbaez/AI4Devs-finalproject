@@ -932,15 +932,36 @@ operaciones por cada uno de los tres roles) **enumeradas**, no elegidas a ojo, y
 `tests/base/prueba-usuario-rol.py` hace fallar la batería nombrando la celda que falte. Las tres
 celdas que había antes —N10, N11 y N12— se conservan porque las cita la respuesta de la ronda.
 
-**Lo que falta, declarado:** las otras cinco tablas de negocio (`organizacion`, `usuario`,
+~~**Lo que falta, declarado:** las otras cinco tablas de negocio (`organizacion`, `usuario`,
 `cliente`, `asignacion`, `aviso_inicio`) **no** tienen sus nueve celdas cada una; tienen una muestra
 que nació en los tramos 2 a 4, y no hay comprobación de completitud para ellas. Son 45 celdas, y
 completarlas no lo pidió ningún ticket de este tramo: queda a decisión de la Dirección si entra
-antes de cerrar la entrega o como ticket propio, y mientras tanto es un riesgo aceptado. Lo que sí
-está cubierto para las seis tablas es el privilegio: la validación 1 a 1 comprueba que
-`authenticated` solo tenga `SELECT` sobre las cinco tablas con reglas y que `anon` no tenga nada, y
-las nueve celdas de `usuario_rol` se rechazan con «permission denied», no por una regla — así se ve
-que «Cambia: nadie» se cumple por privilegio.
+antes de cerrar la entrega o como ticket propio, y mientras tanto es un riesgo aceptado.~~
+**RESUELTO en HU-02.4 (29/11/2026): ya no faltan.** Se conserva tachado, no se borra. Lo que sí
+estaba cubierto para las seis tablas desde entonces es el privilegio: la validación 1 a 1 comprueba
+que `authenticated` solo tenga `SELECT` sobre las cinco tablas con reglas y que `anon` no tenga
+nada, y las nueve celdas de `usuario_rol` se rechazan con «permission denied», no por una regla —
+así se ve que «Cambia: nadie» se cumple por privilegio.
+
+*Completada en HU-02.4 (29/11/2026) la parte de **tablas** de este requisito, después de corregir
+el hallazgo 4 como exige D-108:* `tests/base/prueba-matriz-permisos.py` intenta las **nueve celdas
+de escritura de cada tabla de negocio** —tres operaciones por cada uno de los tres roles de
+persona— y exige que el rechazo diga «permission denied», no cualquier error. Son **72 celdas sobre
+las ocho tablas**, las 45 que faltaban incluidas. **La lista de tablas la da el catálogo**, con la
+misma regla de exclusión que la comprobación de estructura y no una lista escrita en la prueba, que
+es lo que este requisito pide: una tabla de negocio nueva entra sola en la matriz, y el caso **P2**
+la nombra si aparece o desaparece sin declararse. Las sentencias llevan `where false` y no tocan
+ningún dato: el motor comprueba el privilegio antes de mirar filas, y eso es lo que permite que no
+dependan de la forma de cada tabla. El caso **P1** clava las dos listas literales del requisito —si
+alguien quita una operación, la batería se pone roja en vez de encoger los dos lados de la resta,
+que era el hallazgo 4— y el caso **P4** comprueba que las celdas midan algo: con el privilegio
+abierto dentro de una transacción que se deshace, la misma orden pasa.
+
+**Límite declarado de esa matriz:** los tres roles de persona comparten el mismo rol de la base,
+`authenticated` —el rol de la aplicación viaja en el pase, no en la conexión—, así que las nueve
+celdas de una tabla son la misma comprobación de privilegio repetida tres veces. Se hacen igual
+porque lo que vigilan es que nadie abra ese privilegio más adelante, a los tres a la vez o a uno
+solo, que es la única palanca que este requisito les reconoce.
 
 *Construida en HU-02.2 (29/11/2026) la parte de **operaciones** de este requisito:* el catálogo de
 `lib/autorizacion/permisos.ts` tiene una fila por ruta y por acción del servidor, y

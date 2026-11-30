@@ -197,6 +197,53 @@ def main() -> int:
         base_local._LIMPIEZAS_FALLIDAS.clear()
         base_local._LIMPIEZAS_FALLIDAS.extend(fallidas_original)
 
+    # -------------------------------------------------------------------
+    # `esquemas_ajenos()`: un positivo y tres negativos.
+    #
+    # Es la pieza del hallazgo B7: la lista de esquemas ajenos deja de estar
+    # copiada en las pruebas y se LEE de estructura.sql. Lo que hay que medir
+    # no es solo que lea bien, sino que ante un fichero que no entiende se
+    # DETENGA — una lista vacía o a medias no se nota: haría pasar por «de
+    # negocio» a esquemas del motor, o dejaría tablas de negocio fuera de la
+    # matriz, y en los dos casos en silencio.
+    # -------------------------------------------------------------------
+    estructura_original = base_local.ESTRUCTURA
+    try:
+        leida = base_local.esquemas_ajenos()
+        caso("P8 esquemas_ajenos() lee la lista cerrada de estructura.sql",
+             isinstance(leida, tuple) and len(leida) >= 10
+             and "auth" in leida and "supabase_migrations" in leida
+             and "public" not in leida,
+             f"{len(leida)} esquemas: {', '.join(leida)}")
+
+        with tempfile.TemporaryDirectory() as carpeta:
+            malos_ficheros = [
+                ("N15", "no existe", Path(carpeta) / "no-existe.sql", None,
+                 "no encuentro"),
+                ("N16", "ya no declara el bloque", Path(carpeta) / "sin-bloque.sql",
+                 "select 1;\n", "ya no declara el bloque"),
+                ("N17", "trae el bloque vacío", Path(carpeta) / "bloque-vacio.sql",
+                 "WITH\najenos(esquema, categoria) AS (VALUES\n)\nselect 1;\n",
+                 "no trae\nningún esquema".replace("\n", " ")),
+            ]
+            for ident, que, ruta, contenido_sql, esperado in malos_ficheros:
+                if contenido_sql is not None:
+                    ruta.write_text(contenido_sql, encoding="utf-8")
+                base_local.ESTRUCTURA = ruta
+                salida = io.StringIO()
+                real, sys.stderr = sys.stderr, salida
+                try:
+                    base_local.esquemas_ajenos()
+                    motivo, paro = "DEVOLVIÓ una lista en vez de detenerse", False
+                except SystemExit as e:
+                    motivo, paro = str(e), esperado in str(e).replace("\n", " ")
+                finally:
+                    sys.stderr = real
+                caso(f"{ident} esquemas_ajenos() se detiene con nuestro mensaje si el "
+                     f"fichero {que}", paro, motivo.replace("\n", " "))
+    finally:
+        base_local.ESTRUCTURA = estructura_original
+
     malos = resultados.count(False)
     print(f"prueba-scripts-base: {len(resultados) - malos} de {len(resultados)} casos dan lo esperado.")
     return 1 if malos else 0

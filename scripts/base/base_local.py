@@ -17,6 +17,53 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 CONFIG = RAIZ / "supabase" / "config.toml"
+ESTRUCTURA = RAIZ / "supabase" / "comprobaciones" / "estructura.sql"
+
+
+def _ruta_corta(ruta: Path) -> str:
+    """La ruta relativa al repo si lo es, y entera si no.
+
+    `Path.relative_to` LANZA cuando la ruta cae fuera, y con ella lanzaría el
+    propio mensaje de error que íbamos a dar: el usuario vería el reproche de
+    `pathlib` en vez del nuestro. Lo cazó el caso N15 al apuntar la lectura a
+    una carpeta temporal fuera del repo.
+    """
+    try:
+        return str(ruta.relative_to(RAIZ))
+    except ValueError:
+        return str(ruta)
+
+
+def esquemas_ajenos() -> tuple:
+    """La lista cerrada de esquemas ajenos, LEÍDA de `estructura.sql`.
+
+    Hallazgo B7 de la revisión interna del tramo 7: la lista vivía en tres
+    copias —esta comprobación y dos pruebas— y nada las comparaba. El
+    acotador que había (los casos que cruzan las tablas de negocio contra la
+    lista conocida) solo cubre una dirección: un esquema que estuviera en la
+    copia y no en `estructura.sql` excluiría sus tablas **en silencio**, que
+    es justo el modo en que una tabla de negocio se escaparía de la matriz.
+
+    Así que no hay tres copias ni una comparación entre ellas: hay una
+    fuente, el fichero SQL, y las pruebas la leen. Si el bloque no se puede
+    leer la función **se detiene**; no devuelve una lista vacía, que haría
+    pasar por «de negocio» a todos los esquemas del motor.
+    """
+    if not ESTRUCTURA.is_file():
+        sys.exit(f"ERROR: no encuentro {_ruta_corta(ESTRUCTURA)}; "
+                 "de ahí sale la lista de esquemas ajenos.")
+    texto = ESTRUCTURA.read_text(encoding="utf-8")
+    bloque = re.search(r"ajenos\(esquema,\s*categoria\)\s*AS\s*\(VALUES(.*?)\n\)", texto, re.S)
+    if not bloque:
+        sys.exit(f"ERROR: {_ruta_corta(ESTRUCTURA)} ya no declara el bloque "
+                 "`ajenos(esquema, categoria) AS (VALUES ...)`. Sin él no sé qué esquemas "
+                 "son ajenos, y adivinarlo dejaría tablas fuera de las pruebas sin avisar.")
+    nombres = tuple(re.findall(r"\(\s*'([^']+)'", bloque.group(1)))
+    if not nombres:
+        sys.exit(f"ERROR: el bloque `ajenos` de {_ruta_corta(ESTRUCTURA)} no trae "
+                 "ningún esquema. Una lista vacía haría pasar por «de negocio» a todos "
+                 "los esquemas del motor.")
+    return nombres
 
 
 def contenedor() -> str:

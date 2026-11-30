@@ -77,17 +77,13 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "scripts" / "base"))
-from base_local import limpieza_incompleta, psql  # noqa: E402
+from base_local import esquemas_ajenos, limpieza_incompleta, psql  # noqa: E402
 from api_local import api, contenido, crear_cuenta, entrar, quitar_cuenta  # noqa: E402
 
-# La misma lista cerrada de esquemas ajenos de estructura.sql. Está copiada, y
-# eso es una copia que puede desactualizarse: lo que lo acota es P1, que
-# compara el resultado contra las tablas conocidas.
-ESQUEMAS_AJENOS = (
-    "auth", "pg_catalog", "information_schema", "pg_toast", "storage",
-    "realtime", "_realtime", "supabase_functions", "extensions", "graphql",
-    "graphql_public", "net", "vault", "pgbouncer", "supabase_migrations",
-)
+# La lista cerrada de esquemas ajenos, LEÍDA de estructura.sql. Antes estaba
+# copiada aquí, y una copia que nadie compara excluye tablas en silencio: es
+# el hallazgo B7. Ahora hay una sola fuente y esta prueba la lee.
+ESQUEMAS_AJENOS = esquemas_ajenos()
 
 # Las tablas de negocio que hay al construir este ticket. No es la fuente del
 # recorrido —esa es el catálogo—: es el acotador de P1, para que una tabla que

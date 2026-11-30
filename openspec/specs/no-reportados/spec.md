@@ -233,8 +233,13 @@ tardía» de `aviso-inicio` y se toman de allí.** Es el mismo umbral de D-68 vi
 caras, y un solo lugar decide dónde está. Por lo mismo, la condición 1 usa las piezas de
 `lib/aviso/regla.ts` —el día en una zona, la vigencia, el día laborable, la fecha comprobada antes
 de compararla como texto—, que se exportaron en este ticket para no tener la aritmética de fechas
-en dos sitios. El módulo de HU-06.2 no cambió de comportamiento al hacerlo: sus 58 casos siguen en
-verde.
+en dos sitios. **El módulo de HU-06.2 sí cambió de comportamiento al hacerlo, y se declara**
+*(corregido el 30/11/2026 por el hallazgo 8 de la ronda 1 de Thibaut: aquí decía que no cambió, y
+daba como prueba sus 58 casos en verde)*: `partesEnZona` comprueba el instante antes de
+formatearlo, así que un `Date` inválido se detiene nombrando el instante en vez de informarse como
+«la zona no existe». Los 58 casos siguieron en verde porque ninguno cubría esa entrada, de modo que
+ese verde no probaba equivalencia. La regresión es el caso **N28** de `tests/unit/aviso.test.ts`,
+que lleva esa suite a **59** casos; desde este lado la cubre N21.
 
 **Límite declarado:** la excepción al instante único —la condición 3 se comprueba con lo que hay
 en la base al tomar el candado, no en el instante de la llamada— **no se puede cumplir ni
@@ -558,5 +563,5 @@ haber sido reportado».
 | El margen que vence pasada la medianoche no se reporta | D-79 | Los datos de esta entrega no tienen turnos nocturnos |
 | El intervalo no tiene tope: uno largo puede dejar sin detectar el no reportado de un día (requisito «Ejecución recurrente») | D-58 (RA-8) | El intervalo de esta entrega es 5 y no existe la operación para cambiarlo (HU-11) |
 | Que el correo se entregue o se lea no lo garantiza el producto | RA-3 | La comprobación a mano del despliegue (H-4) |
-| La **siembra** de las pruebas con datos usa `current_date` —la fecha del servidor, en UTC— en fechas de arranque, avisos y vigencias, mientras el producto cuenta el día por la zona de la organización o del cliente (hallazgo B10, 30/11/2026) | Riesgo aceptado en el tramo 7 | Medido una a una el 30/11/2026: ninguna siembra que **alcance** una comparación con zona está cerca del borde — las de `fin` son nulas, de −10 días o ya escritas en la zona del cliente, y donde las dos fechas podrían chocar el motor corta antes por la restricción de valor (comprobado en PostgreSQL 17.6). Lo que cierra la puerta hacia adelante es el `motivo` obligatorio en `rechaza()`: un caso que pasara por la razón equivocada sale en rojo y la nombra. La deuda es escribir toda siembra en la zona que el producto usa, y se salda cuando se toquen esos ficheros |
+| La **siembra** de las pruebas con datos usa `current_date` —la fecha del servidor, en UTC— en fechas de arranque, avisos y vigencias, mientras el producto cuenta el día por la zona de la organización o del cliente (hallazgo B10, 30/11/2026) | Riesgo aceptado en el tramo 7 | Medido una a una el 30/11/2026: ninguna siembra que **alcance** una comparación con zona está cerca del borde — las de `fin` son nulas, de −10 días o ya escritas en la zona del cliente, y donde las dos fechas podrían chocar el motor corta antes por la restricción de valor (comprobado en PostgreSQL 17.6). Lo que cierra la puerta hacia adelante, **y solo donde se puso**, es el `motivo` de `rechaza()`: un caso que pasara por la razón equivocada sale en rojo y la nombra. **Alcance real, contado el 30/11/2026:** `motivo` tiene valor por omisión `""`, así que no es obligatorio; de las 24 llamadas a `rechaza()` de `tests/base/prueba-no-reportado.py`, **6 lo pasan** —las de parámetros, que son las que B10 tocaba— y `rechaza_por_privilegio()` exige `permission denied` por construcción, que es su motivo; **las demás siguen aceptando cualquier rechazo**. Exigir `motivo` en la firma y separar los pocos casos que de verdad deban aceptar cualquier error es deuda abierta, y va en **H-5** con el resto de la deuda del tramo 5. La otra deuda es escribir toda siembra en la zona que el producto usa, y se salda cuando se toquen esos ficheros |
 | Aviso que llega junto con la ejecución (HU-07.CA-20): la prueba de concurrencia no se escribe en esta entrega | D-73 | La regla sí está: aviso y clasificación toman el mismo candado sobre la asignación, y la clasificación comprueba el aviso después de tomarlo. Lo que falta es la prueba que lo demuestre |

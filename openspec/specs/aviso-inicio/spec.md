@@ -149,15 +149,29 @@ dos casos del cambio de hora del Vocabulario. **El instante actual y el margen e
 parámetros:** ninguna función mira el reloj del sistema, así que los bordes se prueban y una
 petición decide con un solo instante de principio a fin; el margen vive en `parametro` (HU-07.1) y
 quién lo lee lo decide HU-07.2, en `lib/no-reportado/regla.ts`. Pruebas:
-`tests/unit/aviso.test.ts`, 58 casos.
+`tests/unit/aviso.test.ts`, 59 casos.
 
-*Ampliado en HU-07.2 (30/11/2026), sin cambiar el comportamiento:* cuatro piezas de este módulo se
+*Ampliado en HU-07.2 (30/11/2026):* cuatro piezas de este módulo se
 exportan —`diaEnZona`, `diaBienEscrito`, `vigenciaEn` y `esDiaLaborable`— porque la regla de
 clasificación de `no-reportados` tiene las mismas condiciones de fecha y escribirlas dos veces
 sería tener la regla en dos sitios, que es justo lo que este requisito promete que no pasa.
-`diaDeLaAsignacion` y `motivoDe` quedaron escritas sobre ellas; los 58 casos siguen en verde, que
-es la comprobación de que nada se movió. La regla del aviso sigue siendo la única que decide lo
-suyo: lo compartido son las primitivas de fecha, no las decisiones.
+`diaDeLaAsignacion` y `motivoDe` quedaron escritas sobre ellas. La regla del aviso sigue siendo la
+única que decide lo suyo: lo compartido son las primitivas de fecha, no las decisiones.
+
+**Y un cambio de comportamiento, deliberado y declarado (30/11/2026).** La ampliación **no** fue
+neutra, como decía la versión anterior de este párrafo. `partesEnZona` comprueba ahora el instante
+**antes** de formatearlo: un `Date` inválido se detiene con un error que **nombra el instante**,
+mientras antes llegaba a `Intl.DateTimeFormat`, caía en su `catch` y se informaba como «la zona no
+existe», culpando a una zona que sí existe. Se declara como cambio querido —un mensaje que acusa a
+la pieza equivocada manda a buscar el fallo donde no está— y su regresión vive en este módulo, en
+el caso **N28** de `tests/unit/aviso.test.ts`, visto fallar primero el 30/11/2026 con la guarda
+neutralizada: el mensaje que daba era exactamente «La zona horaria «America/Panama» no existe».
+
+*Corregido por el hallazgo 8 de la ronda 1 de Thibaut sobre el tramo 7.* La versión anterior decía
+«sin cambiar el comportamiento» y daba como prueba que «los 58 casos siguen en verde». Los 58
+siguieron en verde porque **ninguno** cubría esa entrada, así que ese verde no probaba
+equivalencia: un conjunto de casos solo prueba lo que toca. El único caso que la cubría, N21, había
+nacido en la suite de `no-reportados`, al otro lado de la frontera del módulo.
 
 De los dos casos del cambio de hora, **la hora que existe dos veces** se resolvía mal en las zonas
 adelantadas a UTC: se devolvía la segunda ocurrencia y no la primera, porque el desfase se tomaba

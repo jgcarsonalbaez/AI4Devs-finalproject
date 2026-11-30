@@ -82,6 +82,25 @@ describe("el día de la asignación es la fecha en la zona de su cliente", () =>
     const a = asignacion({ zonaHorariaDelCliente: "Marte/Olympus" });
     expect(() => diaDeLaAsignacion(a, MIERCOLES_1300)).toThrow(/zona horaria/i);
   });
+
+  // N28 guarda el CAMBIO DE COMPORTAMIENTO del 30/11/2026, declarado como
+  // deliberado: hasta la revisión interna del tramo 7, un instante inválido
+  // llegaba a `Intl.DateTimeFormat`, caía en el `catch` y se informaba como
+  // «la zona no existe» —culpando a una zona que sí existe—. Ahora se detiene
+  // antes y el error nombra el instante. Los 58 casos anteriores siguieron en
+  // verde porque NINGUNO cubría esta entrada: por eso el verde de los 58 no
+  // probaba equivalencia, que es el hallazgo 8 de la ronda 1 de Thibaut.
+  // El caso vive aquí, en el módulo de avisos, porque la garantía es de
+  // `partesEnZona` y la alcanza cualquier función de este módulo; N21 de
+  // `tests/unit/no-reportado.test.ts` la cubre desde el otro lado.
+  it("N28 un instante inválido NO se le achaca a la zona: el error nombra el instante", () => {
+    const a = asignacion({ zonaHorariaDelCliente: "America/Panama" }); // zona que SÍ existe
+    expect(() => diaDeLaAsignacion(a, new Date("no-es-una-fecha")))
+      .toThrow(/no es una fecha válida/i);
+    // Y lo que no debe pasar: que el mensaje acuse a la zona.
+    expect(() => diaDeLaAsignacion(a, new Date("no-es-una-fecha")))
+      .not.toThrow(/la zona horaria «America\/Panama» no existe/i);
+  });
 });
 
 describe("inicio y fin comprometidos de hoy", () => {

@@ -1022,10 +1022,31 @@ celdas. Con el privilegio cerrado —el estado de hoy— las dos sentencias dan 
 no se movieron.
 
 **Límite declarado de esa matriz:** los tres roles de persona comparten el mismo rol de la base,
-`authenticated` —el rol de la aplicación viaja en el pase, no en la conexión—, así que las nueve
-celdas de una tabla son la misma comprobación de privilegio repetida tres veces. Se hacen igual
-porque lo que vigilan es que nadie abra ese privilegio más adelante, a los tres a la vez o a uno
-solo, que es la única palanca que este requisito les reconoce.
+`authenticated`, así que las nueve celdas de una tabla son la misma comprobación de privilegio
+repetida tres veces. Se hacen igual porque lo que vigilan es que nadie abra ese privilegio más
+adelante, a los tres a la vez o a uno solo, que es la única palanca que este requisito les
+reconoce.
+
+**Y el límite es más ancho que eso: las 72 celdas no ejercitan los tres roles de la aplicación.**
+El rol de la aplicación **no** viaja en el pase: lo lee `public.tengo_rol(text)` de la tabla
+`public.usuario_rol` por `auth.uid()` —migración
+`supabase/migrations/20261127140000_usuario_rol.sql`, líneas 131 a 142, leída el 30/11/2026—, y el
+pase solo trae `role: "authenticated"`, que es el rol de la
+**base**. Las tres cuentas de `tests/base/prueba-matriz-permisos.py` no se insertan en
+`public.usuario` ni en `public.usuario_rol`, así que ninguna tiene rol de aplicación y los tres
+nombres que rotulan cada caso —`…direccion.insertar` y sus pares— nombran un rol que el caso no
+establece. Las 72 celdas miden lo que dicen medir, el privilegio del **rol de la base**, y eso es
+la palanca que el requisito les reconoce; lo que **no** hacen es ejercitar «con cada uno de los
+tres roles» como pide la letra del requisito.
+
+*Corregido el 30/11/2026 por el hallazgo 7 de la ronda 1 de Thibaut sobre el tramo 7.* La versión
+anterior de este límite lo justificaba con que «el rol de la aplicación viaja en el pase, no en la
+conexión», y eso es falso. El hallazgo **B6** de la revisión interna del tramo 7 ya lo había
+corregido en la cabecera de `tests/base/prueba-matriz-permisos.py` (`7acbb1e`), pero la corrección
+no llegó a esta especificación, que es la que gobierna: la afirmación falsa siguió viva aquí cinco
+commits más. Dar por cubierto un requisito con una razón equivocada era el defecto de fondo —la
+razón era la que sostenía que no hacía falta más—, y una corrección que solo alcanza al código deja
+en pie justo la pieza que un lector consulta primero.
 
 *Construida en HU-02.2 (29/11/2026) la parte de **operaciones** de este requisito:* el catálogo de
 `lib/autorizacion/permisos.ts` tiene una fila por ruta y por acción del servidor, y

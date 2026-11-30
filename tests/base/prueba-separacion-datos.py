@@ -121,7 +121,18 @@ RESTRICTIVAS = """
 SELECT schemaname || '.' || tablename, policyname
 FROM pg_policies
 WHERE schemaname NOT IN ({ajenos}) AND permissive = 'RESTRICTIVE'
-ORDER BY 1;
+ORDER BY 1, 2;
+"""
+
+# Las reglas que llevan la separación por organización, sean permisivas o
+# restrictivas. En siete tablas es solo la restrictiva; en `organizacion` el
+# mismo predicado está además en su ÚNICA permisiva, y por eso quitar la
+# restrictiva no bastaba para que la fila ajena apareciera (hallazgo B9).
+SEPARACION = """
+SELECT schemaname || '.' || tablename, policyname
+FROM pg_policies
+WHERE schemaname NOT IN ({ajenos}) AND qual LIKE '%es_mi_organizacion%'
+ORDER BY 1, 2;
 """
 
 LADOS = ("a", "b")
@@ -300,7 +311,16 @@ class Escenario:
 def main() -> int:
     p = Prueba("prueba-separacion-datos")
     tablas = [fila[0] for fila in del_catalogo(CATALOGO)]
-    restrictivas = dict(del_catalogo(RESTRICTIVAS))
+    # Todas las reglas restrictivas de cada tabla, no una. `dict()` colapsaba
+    # los duplicados y se quedaba con la última, con un orden que además no
+    # era total: cuál se quitaba quedaba al azar del motor, y quitar una de
+    # dos deja la otra puesta (hallazgo B9). Ahora el control las quita todas.
+    restrictivas = {}
+    for _tabla, _politica in del_catalogo(RESTRICTIVAS):
+        restrictivas.setdefault(_tabla, []).append(_politica)
+    separacion = {}
+    for _tabla, _politica in del_catalogo(SEPARACION):
+        separacion.setdefault(_tabla, []).append(_politica)
 
     # ------------------------------------------------------------------
     # 1. La lista del recorrido, antes de recorrerla
@@ -375,16 +395,33 @@ def main() -> int:
         # que se deshace, la misma consulta SÍ devuelve la fila ajena. Sin este
         # caso, los dieciséis ceros de arriba pasarían igual si la regla no
         # existiera y lo que ocultara las filas fuera otra cosa.
-        tabla_control = "public.cliente"
-        quitar = (f"drop policy {restrictivas[tabla_control]} on {tabla_control};\n"
-                  if tabla_control in restrictivas else "")
-        leido = e.leer(e.claims[("a", "dir")],
-                       [cuantas(tabla_control, e.org["b"])],
-                       antes=quitar)
-        p.caso(f"P3 control de los N: quitada la regla restrictiva de {tabla_control}, "
-               "la dirección de A SÍ ve la fila de B",
-               leido[0] == "1", f"{leido[0]} filas (con la regla puesta son 0) · "
-               f"regla quitada: {restrictivas.get(tabla_control, '(no se encontró)')}")
+        # Corregido por el hallazgo B9: antes controlaba UNA tabla de ocho, y
+        # las otras siete tenían sus ceros sin control. Ahora las ocho.
+        sin_regla = [t for t in tablas if not restrictivas.get(t)]
+        p.caso("P3a toda tabla de negocio tiene al menos una regla restrictiva que quitar "
+               "(sin ella, el control de su tabla no quitaría nada y pasaría por vacío)",
+               not sin_regla,
+               f"{len(tablas) - len(sin_regla)} de {len(tablas)} tablas"
+               + (f"; sin regla restrictiva {sin_regla}" if sin_regla else ""))
+
+        # Se quitan TODAS las reglas de separación de la tabla y se pone una
+        # permisiva abierta. Lo segundo hace falta porque en `organizacion` la
+        # separación vive también en su única permisiva: sin ponerla, la tabla
+        # quedaría sin ninguna permisiva, que es denegar por omisión — otra
+        # causa del cero, distinta del vacío, y entonces el control no
+        # distinguiría nada. Con la separación fuera, si la fila ajena aparece
+        # es que estaba ahí y lo que la ocultaba era la separación.
+        for tabla in tablas:
+            quitar = "".join(f"drop policy {politica} on {tabla};\n"
+                             for politica in separacion.get(tabla, []))
+            quitar += (f"create policy control_abierto on {tabla} "
+                       "for select to authenticated using (true);\n")
+            leido = e.leer(e.claims[("a", "dir")], [cuantas(tabla, e.org["b"])], antes=quitar)
+            p.caso(f"P3.{tabla} control de los N: quitadas sus reglas de separación, "
+                   "la dirección de A SÍ ve filas de B",
+                   leido[0].isdigit() and int(leido[0]) >= 1,
+                   f"{leido[0]} filas (con las reglas puestas son 0) · "
+                   f"quitadas: {', '.join(separacion.get(tabla, [])) or '(ninguna)'}")
 
         # --------------------------------------------------------------
         # 5. El usuario desactivado, con el pase que conserva

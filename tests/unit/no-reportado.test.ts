@@ -41,7 +41,15 @@
 //   - La primera rotura del umbral del margen puso en rojo trece casos en vez
 //     de dos, porque rompía la compilación: una rotura que se lleva la suite
 //     entera no demuestra qué caso guarda el borde. La definitiva mueve el
-//     instante un milisegundo, y entonces solo pueden caer N7 y N9.
+//     instante un milisegundo, y entonces de ESTA suite solo pueden caer N7
+//     y N9.
+//   - CORREGIDO POR LA REVISIÓN INTERNA DEL TRAMO 7 (30/11/2026): decir «solo
+//     pueden caer N7 y N9» era afirmar de más, porque el control roto vive en
+//     código COMPARTIDO (`clasificar`, de `lib/aviso/regla.ts`) y la medición
+//     corrió una sola suite. Medido con las dos: caen CUATRO —N7 y N9 aquí,
+//     P20 y P22 en `aviso.test.ts`—. Que el umbral esté en un solo lugar es
+//     justamente lo que hace que su rotura se vea en los dos sitios; medirla
+//     en uno y llamarlo «los controles del producto» es el hueco.
 //
 // UN ESCENARIO DE LA SPEC NO SE PRUEBA AQUÍ, a propósito: «organización nueva»
 // (margen 60 e intervalo 5 desde que se la inserta) lo cumple un disparador de
@@ -240,6 +248,47 @@ describe("el parámetro vigente es el de la fecha más reciente que no pasa de h
       .toMatchObject({ hay: true, valor: 60 });
     expect(() => parametroVigente(organizacion(), parametros, "intervalo_minutos", MIERCOLES_0905))
       .toThrow(/vigencia de intervalo_minutos/);
+  });
+
+  // Los dos casos de abajo nacen de la revisión interna del tramo 7 (30/11/2026),
+  // que demostró que la cabecera afirmaba determinismo y el código no lo daba.
+
+  it("N20 un valor que no es un entero de minutos se rechaza con mensaje nuestro", () => {
+    // La base no puede producirlo —la columna es entera con su CHECK—, así que
+    // es dato que no entendemos: se detiene, no se repara. Y el mensaje nombra
+    // el PARÁMETRO, que es de quien se sabe algo aquí; antes el fallo salía más
+    // tarde y con el mensaje del margen, atribuyendo la causa al sitio
+    // equivocado.
+    const parametros = [parametro({ valor: Number.NaN, vigenteDesde: "2026-10-01" })];
+    expect(() => parametroVigente(organizacion(), parametros, "margen_minutos", MIERCOLES_0905))
+      .toThrow(/margen_minutos/);
+  });
+
+  it("P23 control de N20: la respuesta no depende del orden en que llegó la lista", () => {
+    // Es la afirmación que la cabecera hace del desempate. Con el comparador
+    // devolviendo NaN, `sort` lo trataba como 0, es estable, y ganaba la
+    // primera de la lista: mismo estado, dos respuestas. Aquí se exige que las
+    // dos ordenaciones den lo MISMO, sea un valor o una excepción.
+    const roto = parametro({ valor: Number.NaN, vigenteDesde: "2026-10-01" });
+    const bueno = parametro({ valor: 30, vigenteDesde: "2026-10-01" });
+    const responde = (lista: Parametro[]) => {
+      try {
+        return JSON.stringify(parametroVigente(organizacion(), lista, "margen_minutos", MIERCOLES_0905));
+      } catch (error) {
+        return `lanzó: ${(error as Error).message}`;
+      }
+    };
+    expect(responde([roto, bueno])).toBe(responde([bueno, roto]));
+  });
+
+  it("N21 un instante que no es una fecha no se le achaca a la zona horaria", () => {
+    // También de la revisión interna del tramo 7. El `catch` de `partesEnZona`
+    // envolvía CUALQUIER fallo del formateador como «la zona no existe», así
+    // que un instante inválido culpaba a «America/Panama», que sí existe. Un
+    // mensaje que señala el campo equivocado manda a buscar al sitio
+    // equivocado, y eso cuesta más que no tener mensaje.
+    expect(() => hoyDeLaOrganizacion(organizacion(), new Date("no-es-fecha")))
+      .toThrow(/no es una fecha válida/);
   });
 });
 

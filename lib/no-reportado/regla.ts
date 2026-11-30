@@ -130,12 +130,24 @@ export function hoyDeLaOrganizacion(organizacion: Organizacion, ahora: Date): st
  *     la respuesta no dependa del orden en que llegó la lista. Una función que
  *     devuelve una cosa u otra según el orden de sus filas no es determinista
  *     (control F4).
+ *   - **Un valor que no es un entero de minutos se rechaza antes de ordenar.**
+ *     Es la otra mitad de lo anterior, y FALTABA: con un valor no numérico el
+ *     comparador devolvía `NaN`, el motor lo trata como `0`, `sort` es estable
+ *     y ganaba la primera de la lista — mismo estado, dos respuestas. La
+ *     cabecera afirmaba determinismo y el código no lo daba; lo cazó la
+ *     revisión interna del tramo 7 (30/11/2026) y lo fijan N20 y P23, los dos
+ *     vistos fallar contra el código sin corregir. Su radio es el de la fecha
+ *     imposible, y por el mismo motivo: dato que la base no puede producir.
  *
  * NO REVALIDA LOS RANGOS del valor —margen mayor que 0, intervalo de 5 o más y
  * múltiplo de 5—: los garantizan los CHECK de la base, y volver a escribirlos
- * aquí sería tener la misma regla en dos sitios que pueden discrepar. El margen
- * pasa además por la comprobación de `vencimientoDelMargen`, que rechaza lo que
- * no es un entero de minutos no negativo.
+ * aquí sería tener la misma regla en dos sitios que pueden discrepar. Lo que sí
+ * se comprueba es que el valor SEA un entero, que no es un rango sino la forma
+ * del dato, igual que la forma de la fecha. Quien comprueba después que el
+ * margen es un entero no negativo es `clasificar` (en `margenValido`), no
+ * `vencimientoDelMargen`: esa función vive en `lib/aviso/regla.ts` y este
+ * módulo NO la importa ni la llama *(decía lo contrario; corregido por la misma
+ * revisión)*.
  */
 export function parametroVigente(
   organizacion: Organizacion,
@@ -146,7 +158,16 @@ export function parametroVigente(
   const hoy = hoyDeLaOrganizacion(organizacion, ahora);
   const candidatos = parametros
     .filter((p) => p.organizacionId === organizacion.id && p.clave === clave)
-    .filter((p) => diaBienEscrito(p.vigenteDesde, `de la vigencia de ${clave}`) <= hoy)
+    .filter((p) => {
+      if (!Number.isInteger(p.valor)) {
+        throw new Error(
+          `El valor «${p.valor}» de ${clave} de la organización «${organizacion.id}» no es un `
+          + "número entero de minutos. La base no puede producirlo, así que no se repara: se "
+          + "detiene, porque seguir sería decidir con un dato que no entendemos.",
+        );
+      }
+      return diaBienEscrito(p.vigenteDesde, `de la vigencia de ${clave}`) <= hoy;
+    })
     .sort((x, y) => {
       if (x.vigenteDesde !== y.vigenteDesde) return x.vigenteDesde < y.vigenteDesde ? 1 : -1;
       return x.valor - y.valor;
@@ -179,7 +200,7 @@ export function parametroVigente(
  * devuelve null hasta el vencimiento incluido y los minutos desde el inicio
  * comprometido después, que es exactamente lo que piden D-68 y el requisito. Un
  * solo lugar decide dónde está ese umbral; si se moviera, se movería para los
- * dos. Lo fija el caso P7.
+ * dos. Lo fijan los casos N7 y N9.
  *
  * LA CONDICIÓN 3 ES LA EXCEPCIÓN AL INSTANTE ÚNICO, y aquí no se puede
  * garantizar: el requisito manda comprobar el aviso con lo que hay en la base
@@ -206,11 +227,29 @@ export function parametroVigente(
  * motivo, el suyo, y no la lista de todo lo que se cumpla por ahí.
  *
  * NO SIEMPRE DEVUELVE UNA CLASIFICACIÓN: lanza, con mensaje propio y nombrando
- * el campo, si el inicio o el fin de la asignación, o la fecha de uno de sus
- * avisos o de uno de sus no reportados, no tienen la forma AAAA-MM-DD. El radio
- * está declarado en `diaBienEscrito` y en `vigenciaEn`: con esta regla llamada
- * una vez por asignación, lo que se pierde es la clasificación de esa asignación
- * **si quien ejecuta la aísla**, y toda la llamada si no.
+ * el campo, en SEIS casos. Los tres primeros los declaraba ya; los otros tres
+ * FALTABAN, y los añadió la revisión interna del tramo 7 (30/11/2026) —una
+ * cabecera que dice «qué devuelve en todo su dominio» y se queda corta es peor
+ * que no tenerla, porque se lee como completa:
+ *
+ *   1. El inicio o el fin de la asignación no tienen la forma AAAA-MM-DD.
+ *   2. La fecha de uno de sus avisos no tiene esa forma.
+ *   3. La fecha de uno de sus no reportados tampoco.
+ *   4. `horaInicio` u `horaFin` no tienen la forma HH:MM o HH:MM:SS.
+ *   5. `zonaHorariaDelCliente` no es un nombre de zona que el entorno conozca,
+ *      o `ahora` no es una fecha válida — dos mensajes distintos desde la
+ *      corrección de `partesEnZona` (caso N21).
+ *   6. `margenEnMinutos` no es un entero no negativo. **Y este llega TARDE:**
+ *      lo comprueba `clasificar`, que es lo último que se evalúa, así que el
+ *      mismo margen inválido lanza o no según datos que no tienen que ver con
+ *      él —con un sábado devuelve `no-es-dia-laborable` y no lanza—. Queda
+ *      DECLARADO, no corregido: adelantarlo cambiaría qué motivo devuelven
+ *      casos que hoy están probados, y eso es cambio de comportamiento, no
+ *      corrección (regla de corrección mínima). Entra como candidato a H-5.
+ *
+ * El radio está declarado en `diaBienEscrito` y en `vigenciaEn`: con esta regla
+ * llamada una vez por asignación, lo que se pierde es la clasificación de esa
+ * asignación **si quien ejecuta la aísla**, y toda la llamada si no.
  */
 export function clasificarAsignacion(
   asignacion: Asignacion,

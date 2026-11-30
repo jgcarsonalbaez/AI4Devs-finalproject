@@ -33,11 +33,25 @@ encogería los dos lados de la resta y la matriz pasaría igual con un hueco:
 ese es el hallazgo 4, y P1 existe para que no se repita en este fichero.
 
 **Límite declarado.** Los tres roles de persona comparten el mismo rol de la
-base, `authenticated`: el rol de la aplicación viaja en el pase, no en la
-conexión. Las nueve celdas de una tabla son, por tanto, la misma comprobación
-de privilegio repetida tres veces. Se hacen igual, y valen igual, porque lo
-que vigilan es que mañana nadie abra ese privilegio —a los tres a la vez o a
-uno—, que es la única palanca que el requisito les reconoce.
+base, `authenticated`. Las nueve celdas de una tabla son, por tanto, la misma
+comprobación de privilegio repetida tres veces. Se hacen igual, y valen igual,
+porque lo que vigilan es que mañana nadie abra ese privilegio —a los tres a la
+vez o a uno—, que es la única palanca que el requisito les reconoce.
+
+**Y el límite es MÁS ancho de lo que decía (corregido por la revisión interna
+del tramo 7, 30/11/2026).** La versión anterior lo justificaba con que «el rol
+de la aplicación viaja en el pase, no en la conexión», y eso es FALSO: el rol
+de la aplicación lo lee `public.tengo_rol(text)` de la tabla
+`public.usuario_rol` por `auth.uid()` —migración `20261127140000_usuario_rol.sql`,
+leída el 30/11/2026—, y el pase solo trae `role: "authenticated"`, que es el rol
+de la BASE. Además, en este fichero las tres cuentas **no se insertan en
+`public.usuario` ni en `public.usuario_rol`**, así que ninguna tiene rol de
+aplicación: los tres nombres del identificador de cada caso
+(`…direccion.insertar`) rotulan un rol que el caso no establece. Las 72 celdas
+siguen midiendo lo que dicen medir —el privilegio del rol de la base—, pero
+NO ejercitan «con cada uno de los tres roles» como pide la letra del
+requisito. Darlo por cubierto con una razón equivocada era el verdadero
+defecto: la razón es la que sostenía que no hacía falta más.
 
 Uso:  python3 tests/base/prueba-matriz-permisos.py
 Sale con 0 si todos los casos dan lo esperado, y con 1 si alguno falla.

@@ -223,6 +223,17 @@ class Escenario:
         otra cosa», que es lo que la especificación afirma de esas nueve celdas
         y la batería no comprobaba: hallazgo 4 de la revisión interna del
         tramo 5.
+
+        Y CON `motivo`, «sin error y el dato siguió igual» NO cuenta como
+        rechazo. Ahí el motivo no se puede comprobar —no hay error que leer—,
+        así que darlo por bueno es exactamente el hallazgo 4 en la otra rama de
+        esta misma función: `usuario_rol` no tiene regla permisiva de UPDATE ni
+        de DELETE, de modo que esas órdenes no cambian ninguna fila y NO dan
+        error cualquiera sea el privilegio, y seis de las nueve celdas pasaban
+        en verde con el privilegio ABIERTO. Visto fallar antes de corregirlo
+        (revisión interna del tramo 7, 30/11/2026): la función devolvía True
+        con «sin error, pero el dato siguió igual (7)» y «permission denied»
+        sin mirar. Sin `motivo` el comportamiento no cambia.
         """
         piel = self.como(quien) if quien else ""
         r = psql(f"begin;\n{self.setup(**kw)}\n{piel}\n{sentencias}\n{comprobacion}\nrollback;\n")
@@ -235,6 +246,9 @@ class Escenario:
         if len(encontrado) != 1:
             return False, f"la comprobación no dio una sola línea: {encontrado}"
         if encontrado[0] == esperado:
+            if motivo:
+                return False, (f"sin error: no se puede comprobar que lo cortara «{motivo}» "
+                               f"(el dato siguió igual, {encontrado[0]})")
             return True, f"sin error, pero el dato siguió igual ({encontrado[0]})"
         return False, f"la base aceptó el cambio: esperado «{esperado}», encontrado «{encontrado[0]}»"
 

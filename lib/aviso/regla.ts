@@ -90,6 +90,16 @@ const MINUTO_MS = 60 * 1000;
 function partesEnZona(instante: Date, zona: string): {
   anio: number; mes: number; dia: number; hora: number; minuto: number; segundo: number;
 } {
+  // El instante se comprueba ANTES de formatear: si no, el `catch` de abajo
+  // envuelve su fallo como «la zona no existe» y culpa a una zona que sí
+  // existe. Corregido por la revisión interna del tramo 7 (30/11/2026), con el
+  // caso N21 de `tests/unit/no-reportado.test.ts` visto fallar primero.
+  if (Number.isNaN(instante.getTime())) {
+    throw new Error(
+      "El instante que se recibió no es una fecha válida, así que no se puede saber "
+      + `qué día es en «${zona}». No se repara: se detiene.`,
+    );
+  }
   let partes;
   try {
     partes = new Intl.DateTimeFormat("en-CA", {

@@ -53,7 +53,10 @@ dicen «admite nulo».
 `organizacion` que crea el margen y el intervalo de arranque, el disparador que conserva el no
 reportado y las dos reglas por rol de la especificación `acceso`, todo en la misma migración
 (`20261129011200_no_reportado`), con su validación 1 a 1 de 28 filas y
-`tests/base/prueba-no-reportado.py`, 62 casos. La fecha de `vigente_desde` se calcula **en el
+`tests/base/prueba-no-reportado.py`, **70 casos** *(decía 62: el número quedó viejo cuando la propia
+ronda 1 del tramo 6 sumó casos, y la revisión interna del tramo 7 lo cazó el 30/11/2026. Importa más
+que un número suelto, porque este documento manda sobre el readme cuando difieren)*. La fecha de
+`vigente_desde` se calcula **en el
 motor**, con sus tipos (`now() AT TIME ZONE <zona>` y `::date`), no en el lenguaje anfitrión: es el
 control F4 del charter, y el caso que lo fija compara dos organizaciones en zonas de los extremos
 del mundo, porque a cualquier hora exactamente una de las dos está en otra fecha que el servidor.

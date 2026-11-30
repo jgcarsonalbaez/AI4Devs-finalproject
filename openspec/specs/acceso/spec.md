@@ -974,7 +974,17 @@ celdas que había antes —N10, N11 y N12— se conservan porque las cita la res
 que nació en los tramos 2 a 4, y no hay comprobación de completitud para ellas. Son 45 celdas, y
 completarlas no lo pidió ningún ticket de este tramo: queda a decisión de la Dirección si entra
 antes de cerrar la entrega o como ticket propio, y mientras tanto es un riesgo aceptado.~~
-**RESUELTO en HU-02.4 (29/11/2026): ya no faltan.** Se conserva tachado, no se borra. Lo que sí
+**RESUELTO en HU-02.4 (29/11/2026): ya no faltan las celdas de ESCRITURA.** Se conserva tachado, no
+se borra. *Acotado el 30/11/2026 por el hallazgo **B11** de la revisión interna del tramo 7: decía
+«ya no faltan» a secas, y lo completado son las celdas de escritura —insertar, editar y quitar—, que
+es lo que la matriz recorre. La mitad **«ver»** de este requisito no la cierra esta batería y no
+tiene mecanismo de completitud propio: lo que la cubre hoy es `tests/base/prueba-separacion-datos.py`
+—por cada tabla de negocio del catálogo y por los dos lados, ve lo propio y no lo ajeno, con su
+control en las ocho tablas— más las pruebas por tabla de cada tramo, y ninguna de las dos enumera
+«ver × cada rol × cada tabla» como la matriz enumera la escritura. **Queda declarado como lo que
+falta**, en el mismo lugar y con la misma forma que tenía lo anterior: no lo pidió ningún ticket de
+este tramo, y es decisión de la Dirección si entra antes de cerrar la entrega o como ticket propio.*
+Lo que sí
 estaba cubierto para las seis tablas desde entonces es el privilegio: la validación 1 a 1 comprueba
 que `authenticated` solo tenga `SELECT` sobre las cinco tablas con reglas y que `anon` no tenga
 nada, y las nueve celdas de `usuario_rol` se rechazan con «permission denied», no por una regla —

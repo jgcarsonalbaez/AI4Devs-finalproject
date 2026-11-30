@@ -241,12 +241,36 @@ class Escenario:
         """Intenta un cambio como `quien` (None = el rol de las migraciones, dueño de la tabla)."""
         return psql(f"begin;\n{self.setup(**kw)}\n{self.piel(quien)}\n{sentencias}\nrollback;\n")
 
-    def rechaza(self, sentencias: str, quien=None, **kw):
-        """¿La base dio error? Devuelve (sí o no, el mensaje o lo que pasó)."""
+    def rechaza(self, sentencias: str, quien=None, motivo: str = "", **kw):
+        """¿La base dio error, y por el motivo que el caso quiere probar?
+
+        `motivo` es un trozo del mensaje del motor —el nombre de la
+        restricción, normalmente—. Sin él, un rechazo CUALQUIERA cuenta como
+        bueno, y entonces el caso puede pasar por la razón equivocada: es el
+        hallazgo 4 del tramo 5, que en este fichero seguía abierto.
+
+        **Lo que NO es la razón, medido.** Al corregir el hallazgo B10 escribí
+        que los casos de parámetros podían estar pasando por la UNIQUE en vez
+        de por su restricción, porque siembran `vigente_desde` con
+        `current_date` —la fecha del SERVIDOR— mientras el disparador la pone
+        con el «hoy» de la ORGANIZACIÓN, y el escenario tiene una zona UTC+14.
+        Es falso, y lo midió el propio motor: insertada una fila que viola a
+        la vez la restricción de valor y la UNIQUE, PostgreSQL 17.6 reporta la
+        restricción (comprobado el 30/11/2026 en la base local). La
+        restricción se evalúa al formar la fila; el índice, después. Así que
+        esos casos no estaban pasando por la razón equivocada.
+
+        El motivo se pone igual, y por la razón de siempre: una afirmación que
+        el caso hace —«lo rechaza ESTA restricción»— tiene que ser la que se
+        comprueba, no una que se deduzca del orden en que el motor evalúa.
+        """
         r = self.intentar(sentencias, quien, **kw)
-        if r.returncode != 0:
-            return True, primera(r.stderr)
-        return False, "la base aceptó la orden"
+        if r.returncode == 0:
+            return False, "la base aceptó la orden"
+        detalle = primera(r.stderr)
+        if motivo and motivo not in detalle:
+            return False, f"rechazado, pero NO por «{motivo}»: {detalle}"
+        return True, detalle
 
     def rechaza_por_privilegio(self, sentencias: str, quien: str, **kw):
         """Como rechaza(), pero EXIGE «permission denied»: que lo corte el privilegio.
@@ -355,19 +379,23 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
                leido == esperado, leido)
 
         ok, detalle = e.rechaza("insert into public.parametro (organizacion_id, clave, valor, vigente_desde) "
-                                f"values ('{e.org['a']}', 'margen_horas', 2, current_date);")
+                                f"values ('{e.org['a']}', 'margen_horas', 2, current_date);",
+                                motivo="parametro_clave_check")
         p.caso("N1 una clave distinta de las dos del sistema se rechaza", ok, detalle)
 
         ok, detalle = e.rechaza("insert into public.parametro (organizacion_id, clave, valor, vigente_desde) "
-                                f"values ('{e.org['a']}', 'margen_minutos', 0, current_date + 1);")
+                                f"values ('{e.org['a']}', 'margen_minutos', 0, current_date + 1);",
+                                motivo="parametro_margen_check")
         p.caso("N2 un margen de 0 minutos se rechaza (tiene que ser mayor que 0)", ok, detalle)
 
         ok, detalle = e.rechaza("insert into public.parametro (organizacion_id, clave, valor, vigente_desde) "
-                                f"values ('{e.org['a']}', 'intervalo_minutos', 7, current_date + 1);")
+                                f"values ('{e.org['a']}', 'intervalo_minutos', 7, current_date + 1);",
+                                motivo="parametro_intervalo_check")
         p.caso("N3 un intervalo de 7 minutos se rechaza (tiene que ser múltiplo de 5)", ok, detalle)
 
         ok, detalle = e.rechaza("insert into public.parametro (organizacion_id, clave, valor, vigente_desde) "
-                                f"values ('{e.org['a']}', 'intervalo_minutos', 0, current_date + 1);")
+                                f"values ('{e.org['a']}', 'intervalo_minutos', 0, current_date + 1);",
+                                motivo="parametro_intervalo_check")
         p.caso("N4 un intervalo de 0 minutos se rechaza (tiene que ser de 5 o más)", ok, detalle)
 
         # El control de N3 y N4: el CHECK no rechaza TODO intervalo.
@@ -394,7 +422,8 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         ok, detalle = e.rechaza("insert into public.parametro (organizacion_id, clave, valor, vigente_desde) "
                                 "select o.id, 'margen_minutos', 30, "
                                 "(now() at time zone o.zona_horaria)::date "
-                                f"from public.organizacion o where o.id = '{e.org['a']}';")
+                                f"from public.organizacion o where o.id = '{e.org['a']}';",
+                                motivo="parametro_organizacion_id_clave_vigente_desde_key")
         p.caso("N5 la misma organización, clave y fecha de vigencia dos veces se rechaza", ok, detalle)
 
         # El control de N5: lo que la UNIQUE corta es la fecha repetida, no el
@@ -405,7 +434,8 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
                r.returncode == 0, "aceptado" if r.returncode == 0 else primera(r.stderr))
 
         ok, detalle = e.rechaza("insert into public.parametro (organizacion_id, clave, valor, vigente_desde) "
-                                f"values ('{uuid.uuid4()}', 'margen_minutos', 60, current_date);")
+                                f"values ('{uuid.uuid4()}', 'margen_minutos', 60, current_date);",
+                                motivo="parametro_organizacion_fkey")
         p.caso("N6 un parámetro de una organización que no existe se rechaza", ok, detalle)
 
         # 'infinity' es un valor del tipo `date`, no un día del calendario: con

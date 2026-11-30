@@ -124,15 +124,24 @@ WHERE schemaname NOT IN ({ajenos}) AND permissive = 'RESTRICTIVE'
 ORDER BY 1, 2;
 """
 
-# Las reglas que llevan la separación por organización, sean permisivas o
-# restrictivas. En siete tablas es solo la restrictiva; en `organizacion` el
-# mismo predicado está además en su ÚNICA permisiva, y por eso quitar la
-# restrictiva no bastaba para que la fila ajena apareciera (hallazgo B9).
-SEPARACION = """
-SELECT schemaname || '.' || tablename, policyname
+# Las reglas que llevan la separación por organización, CON SU CLASE. En siete
+# tablas es solo la restrictiva; en `organizacion` el mismo predicado está
+# además en su ÚNICA permisiva, y por eso quitar la restrictiva no bastaba para
+# que la fila ajena apareciera (hallazgo B9).
+#
+# La clase viene en la consulta porque el control P3 las necesita SEPARADAS
+# (hallazgo 3 —ALTO— de la ronda 1 de Thibaut sobre el tramo 7, 30/11/2026).
+# Quitándolas TODAS a la vez se medía el efecto CONJUNTO, no cuál separaba, y
+# quedaba este verde falso concreto: si la restrictiva de `organizacion` pasara
+# a `USING (true)` —ineficaz— mientras su permisiva propia siguiera filtrando,
+# los casos normales seguirían viendo cero filas ajenas, el control quitaría la
+# permisiva que de verdad filtraba, vería la fila ajena y pasaría en verde con
+# la restrictiva sin separar nada.
+SEPARACION_POR_CLASE = """
+SELECT schemaname || '.' || tablename, permissive, policyname
 FROM pg_policies
 WHERE schemaname NOT IN ({ajenos}) AND qual LIKE '%es_mi_organizacion%'
-ORDER BY 1, 2;
+ORDER BY 1, 2, 3;
 """
 
 LADOS = ("a", "b")
@@ -318,9 +327,12 @@ def main() -> int:
     restrictivas = {}
     for _tabla, _politica in del_catalogo(RESTRICTIVAS):
         restrictivas.setdefault(_tabla, []).append(_politica)
-    separacion = {}
-    for _tabla, _politica in del_catalogo(SEPARACION):
-        separacion.setdefault(_tabla, []).append(_politica)
+    # Las de separación, partidas por clase: el control P3 quita primero unas
+    # y después las otras, y por eso no puede tenerlas en una sola lista.
+    sep_permisivas, sep_restrictivas = {}, {}
+    for _tabla, _clase, _politica in del_catalogo(SEPARACION_POR_CLASE):
+        destino = sep_restrictivas if _clase == "RESTRICTIVE" else sep_permisivas
+        destino.setdefault(_tabla, []).append(_politica)
 
     # ------------------------------------------------------------------
     # 1. La lista del recorrido, antes de recorrerla
@@ -404,24 +416,57 @@ def main() -> int:
                f"{len(tablas) - len(sin_regla)} de {len(tablas)} tablas"
                + (f"; sin regla restrictiva {sin_regla}" if sin_regla else ""))
 
-        # Se quitan TODAS las reglas de separación de la tabla y se pone una
-        # permisiva abierta. Lo segundo hace falta porque en `organizacion` la
-        # separación vive también en su única permisiva: sin ponerla, la tabla
-        # quedaría sin ninguna permisiva, que es denegar por omisión — otra
-        # causa del cero, distinta del vacío, y entonces el control no
-        # distinguiría nada. Con la separación fuera, si la fila ajena aparece
-        # es que estaba ahí y lo que la ocultaba era la separación.
+        # EL CONTROL VA EN DOS PASOS, y es lo que lo hace discriminar
+        # (hallazgo 3 —ALTO— de la ronda 1 de Thibaut sobre el tramo 7).
+        # Antes quitaba de golpe TODAS las reglas de separación y ponía una
+        # permisiva abierta: con eso la fila ajena aparecía, sí, pero por el
+        # efecto CONJUNTO de lo quitado — no quedaba probado que la restrictiva
+        # fuera la causa del aislamiento.
+        #
+        #   PASO 1 (P3b) · se abren las PERMISIVAS y se MANTIENE la restrictiva.
+        #     Se quitan las permisivas que separan y se añade una permisiva
+        #     abierta, así que la capa permisiva deja pasar todo —las
+        #     permisivas se combinan con O—. Si la fila ajena SIGUE OCULTA, lo
+        #     único que puede estar ocultándola es la restrictiva. Ese cero es
+        #     la medición que señala a la restrictiva, y es la que faltaba.
+        #   PASO 2 (P3c) · se quita ADEMÁS la restrictiva. La fila tiene que
+        #     APARECER. Esto cierra el razonamiento por los dos lados, porque
+        #     además prueba que la permisiva abierta del paso 1 funcionaba: si
+        #     no funcionara, aquí seguiría saliendo cero. Sin el paso 2, el cero
+        #     del paso 1 podría venir de una capa permisiva cerrada; sin el
+        #     paso 1, el uno del paso 2 podría venir de cualquiera de las dos.
+        #
+        # El verde falso que esto cierra: una restrictiva en `USING (true)` con
+        # su permisiva propia filtrando pasaba el control viejo y suspende el
+        # paso 1, porque al abrir las permisivas la fila ajena aparecería.
         for tabla in tablas:
-            quitar = "".join(f"drop policy {politica} on {tabla};\n"
-                             for politica in separacion.get(tabla, []))
-            quitar += (f"create policy control_abierto on {tabla} "
-                       "for select to authenticated using (true);\n")
-            leido = e.leer(e.claims[("a", "dir")], [cuantas(tabla, e.org["b"])], antes=quitar)
-            p.caso(f"P3.{tabla} control de los N: quitadas sus reglas de separación, "
-                   "la dirección de A SÍ ve filas de B",
+            abrir_permisivas = "".join(f"drop policy {politica} on {tabla};\n"
+                                       for politica in sep_permisivas.get(tabla, []))
+            abrir_permisivas += (f"create policy control_abierto on {tabla} "
+                                 "for select to authenticated using (true);\n")
+            quitar_restrictivas = "".join(f"drop policy {politica} on {tabla};\n"
+                                          for politica in sep_restrictivas.get(tabla, []))
+
+            # Paso 1: la restrictiva PUESTA. La fila ajena sigue oculta.
+            leido = e.leer(e.claims[("a", "dir")], [cuantas(tabla, e.org["b"])],
+                           antes=abrir_permisivas)
+            p.caso(f"P3b.{tabla} aislamiento de la restrictiva, paso 1: abiertas las permisivas "
+                   "y PUESTA la restrictiva, la dirección de A NO ve filas de B",
+                   leido[0] == "0",
+                   f"{leido[0]} filas (se esperan 0: las oculta la restrictiva) · "
+                   f"permisivas quitadas: {', '.join(sep_permisivas.get(tabla, [])) or '(ninguna)'}"
+                   f" · restrictiva puesta: "
+                   f"{', '.join(sep_restrictivas.get(tabla, [])) or '(ninguna)'}")
+
+            # Paso 2: fuera también la restrictiva. La fila ajena aparece.
+            leido = e.leer(e.claims[("a", "dir")], [cuantas(tabla, e.org["b"])],
+                           antes=abrir_permisivas + quitar_restrictivas)
+            p.caso(f"P3c.{tabla} aislamiento de la restrictiva, paso 2: quitada ADEMÁS la "
+                   "restrictiva, la dirección de A SÍ ve filas de B",
                    leido[0].isdigit() and int(leido[0]) >= 1,
-                   f"{leido[0]} filas (con las reglas puestas son 0) · "
-                   f"quitadas: {', '.join(separacion.get(tabla, [])) or '(ninguna)'}")
+                   f"{leido[0]} filas (con las reglas puestas son 0) · quitadas: "
+                   + (", ".join(sep_permisivas.get(tabla, [])
+                                + sep_restrictivas.get(tabla, [])) or "(ninguna)"))
 
         # --------------------------------------------------------------
         # 5. El usuario desactivado, con el pase que conserva

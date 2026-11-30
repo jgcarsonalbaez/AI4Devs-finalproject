@@ -641,9 +641,23 @@ organización. El positivo es parte del control y no un adorno: una tabla vacía
 de lectura o un filtro mal escrito dan cero igual que una regla que funciona, así que el caso **P2**
 falla nombrando la tabla que no tenga dato sembrado en las dos. El mirador es la dirección porque es
 el único rol que ve las ocho tablas de su organización: si el rol más amplio no cruza, ninguno cruza;
-lo que cada rol ve dentro de su organización lo prueban las reglas por rol. El caso **P3** comprueba
-que lo que corta sea la regla y no el vacío: quitada la restrictiva de una tabla dentro de una
-transacción que se deshace, la misma consulta sí devuelve la fila ajena. Los escenarios «usuario
+lo que cada rol ve dentro de su organización lo prueban las reglas por rol. El control de que lo que
+corta sea la regla y no el vacío va **en dos pasos, y por tabla** —**P3b** y **P3c**, dentro de una
+transacción que se deshace—: primero se **abren las permisivas manteniendo la restrictiva**, y la
+fila ajena tiene que seguir **oculta**, que es la medición que señala a la restrictiva; después se
+quita **además** la restrictiva, y la fila tiene que **aparecer**, lo que prueba a la vez que la
+capa permisiva estaba abierta en el paso anterior. **P3a** comprueba antes que toda tabla tenga una
+restrictiva que quitar, para que ningún paso pase por vacío.
+
+*Corregido el 30/11/2026 por el hallazgo 3 —ALTO— de la ronda 1 de Thibaut sobre el tramo 7.* Aquí
+se decía que P3 lo conseguía «quitada la restrictiva», y el código ya no hacía eso: quitaba **todas**
+las reglas con el predicado de organización —la restrictiva y, en `organizacion`, también la
+permisiva— y añadía una permisiva abierta, de modo que medía el efecto **conjunto** y no que la
+restrictiva fuera la causa. El verde falso que quedaba, y que ahora se caza: una restrictiva en
+`USING (true)` con su permisiva propia filtrando pasaba el control. **Medido el 30/11/2026** sobre la
+base local, montando ese escenario exacto: el control viejo —que hoy es el paso 2— quedó en **verde**
+y el paso 1 nuevo **falló**, mientras los casos normales seguían en verde; restaurada la regla, la
+batería volvió a 71 de 71. Los escenarios «usuario
 desactivado con pase vigente» y «pase de una sesión cerrada» se miran con datos en **todas** las
 tablas, y en los dos no se ve **ninguna** fila, tampoco las propias. **Lo que esa prueba no cubre,
 declarado:** la parte «ni cambia nada» de estos escenarios, porque en esta entrega el privilegio
@@ -713,7 +727,7 @@ esa suite **sigue en verde**, porque la regla de la base tapa el defecto; tambi�
 clave de servicio en lugar de la anónima, porque el rol lo fija el pase del `Authorization` y no la
 apikey. Es decir que **no prueba que el código filtre**: eso lo prueba `tests/unit/separacion.test.ts`
 con el cliente falso, que con esa misma rotura pone cuatro casos en rojo, y la regla de la base por
-sí sola la prueba `tests/base/prueba-separacion-datos.py` con su control P3. Lo que la suite de
+sí sola la prueba `tests/base/prueba-separacion-datos.py` con su control en dos pasos, P3b y P3c. Lo que la suite de
 integración aporta, y ninguna de las otras dos, es el resultado de punta a punta con el cableado
 real —entrar con el cliente oficial, las cookies, la identidad que sale de la sesión y el pase de
 verdad contra la base—: es la única que corre las dos capas juntas, así que es la que puede cazar un

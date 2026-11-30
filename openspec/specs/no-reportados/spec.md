@@ -137,6 +137,35 @@ instante de la ejecución se cumplen todas estas condiciones, evaluadas en el d�
 
 **Qué día se evalúa.** Solo el día en curso de la asignación.
 
+**Cuando NO se reporta, el sistema DEBE decir por qué, con uno de estos seis motivos y en este
+orden** (D-115, 30/11/2026):
+
+| # | Motivo | Cuándo | De qué condición sale |
+|---|---|---|---|
+| 1 | `todavia-no-empieza` | El día evaluado es anterior al inicio de la asignación | Condición 1, vigencia |
+| 2 | `ya-termino` | El día evaluado es posterior a su fin | Condición 1, vigencia |
+| 3 | `no-es-dia-laborable` | El día no es uno de sus días laborables | Condición 1, días |
+| 4 | `ya-reportado` | Ya hay un no reportado de esa asignación para ese día | Condición 4 |
+| 5 | `ya-aviso` | Hay aviso de esa asignación para ese día | Condición 3 |
+| 6 | `margen-no-vencido` | El instante de la ejecución no es posterior al vencimiento | Condición 2 |
+
+**El orden es parte de la regla, no del código.** Una asignación puede cumplir varias a la vez —un
+sábado fuera de vigencia cae en 2 y en 3—, y el motivo que se registra es el **primero** de la
+lista. Va de lo más estructural a lo más circunstancial: primero lo que dice que esa asignación no
+tenía nada que hacer ese día, después lo que dice que ya está resuelto, y al final lo que dice que
+todavía es pronto. Así el mismo estado produce siempre el mismo motivo, y quien lea el registro
+puede razonar hacia atrás sin conocer el código.
+
+**Fundamento.** Hasta el 30/11/2026 estos seis valores y su orden vivían solo en el tipo
+`MotivoDeNoReportar` del código, y la cabecera que los justificaba citaba **D-107**, que es una
+decisión del requisito «Motivo cuando no hay botón» de la capability `aviso-inicio` — otra
+capability y otro motivo. Es decir: comportamiento probado que ninguna especificación gobernaba, y
+el día que HU-07.3 o HU-08 decidieran otro orden no habría dónde mirar quién tiene razón. Lo
+destapó el hallazgo **C1** de la revisión interna del tramo 7, que verificó cero apariciones en
+`openspec/`. La alternativa considerada era la contraria —que el módulo no devolviera motivo, solo
+si entra o no—, y se descartó porque hay que quitar cuatro casos probados y dejar sin explicación
+el registro de la ejecución, que es justo lo que hace auditable el proceso.
+
 **Riesgo aceptado (D-79):** una asignación cuyo margen vence pasada su medianoche —inicio a las
 23:30 con margen de 60 minutos— no se reporta, porque cuando vence ya es otro día. No hay turnos
 nocturnos en esta entrega. La solución definitiva calculará con la fecha y hora completas del

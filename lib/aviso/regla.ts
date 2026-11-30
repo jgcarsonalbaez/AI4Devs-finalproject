@@ -305,6 +305,17 @@ export function finDeHoy(asignacion: Asignacion, ahora: Date): Date {
 }
 
 /** Un margen en minutos: entero no negativo, o no es un margen. */
+/**
+ * El margen, o se detiene. Dominio: **entero no negativo**, 0 incluido.
+ *
+ * Es MÁS ancho que el del modelo de datos, que exige `CHECK margen > 0`, y la
+ * diferencia es deliberada: esta función no revalida los rangos que la base ya
+ * garantiza, solo la FORMA del número, que es lo que el tipo `number` deja
+ * pasar. Los dos dominios están fijados por pruebas —P24 de
+ * `tests/unit/no-reportado.test.ts` el de aquí, y N2 de
+ * `tests/base/prueba-no-reportado.py` el de la base—, para que ninguno de los
+ * dos se mueva en silencio (hallazgo C6 de la revisión interna del tramo 7).
+ */
 function margenValido(margenEnMinutos: number): number {
   if (!Number.isInteger(margenEnMinutos) || margenEnMinutos < 0) {
     throw new Error(`El margen «${margenEnMinutos}» no es un número entero de minutos no negativo.`);

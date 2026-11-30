@@ -56,16 +56,16 @@ reescribir registros.
 
 | # | Severidad | Hallazgo | Disposición |
 |---|---|---|---|
-| C1 | ALTO | El tipo `MotivoDeNoReportar`, sus seis valores y su orden son regla de negocio que **ninguna especificación declara**; la cabecera se autoriza citando una decisión de otra capability (D-107, que es del requisito «Motivo cuando no hay botón» de `aviso-inicio`). Verificado: cero apariciones en `openspec/` | **Decisión de la Dirección** |
+| C1 | ALTO | El tipo `MotivoDeNoReportar`, sus seis valores y su orden son regla de negocio que **ninguna especificación declara**; la cabecera se autoriza citando una decisión de otra capability (D-107, que es del requisito «Motivo cuando no hay botón» de `aviso-inicio`). Verificado: cero apariciones en `openspec/` | **Decidido por la Dirección el 30/11/2026 · corregido** · **D-115**: los seis motivos y su orden entran en el requisito «Clasificación de no reportados», con su fundamento y la alternativa descartada |
 | C2 | ALTO | `parametroVigente` **sí** dependía del orden de la lista: con un valor no numérico el comparador devuelve `NaN`, tratado como `0`, y `sort` estable deja ganar a la primera fila. La cabecera afirmaba lo contrario | **Corregido** · `7acbb1e` |
 | C3 | ALTO | El dominio declarado de `clasificarAsignacion` enumeraba tres causas de excepción y son **seis**; y atribuía la comprobación del margen a `vencimientoDelMargen`, que este módulo no importa ni llama. Una de las causas daba un mensaje **falso**: un instante inválido culpaba a una zona que existe | **Corregido** · `7acbb1e` (la causa del margen queda **declarada**, no corregida: adelantarla cambiaría el motivo de casos ya probados; candidato a H-5) |
 | C4 | MEDIO | «Entonces solo pueden caer N7 y N9» es falso: el control roto vive en código compartido y caen **cuatro** (también P20 y P22 de `aviso.test.ts`). La medición corrió una sola suite y se reportó como «los controles del producto» | **Corregido** · `7acbb1e` |
 | C5 | MEDIO | «Lo fija el caso P7»: P7 es «cada clave se queda con lo suyo» y no toca el margen. Lo fijan N7 y N9 | **Corregido** · `7acbb1e` |
-| C6 | MEDIO | El dominio del margen en el código (acepta 0) es más ancho que el del modelo de datos (`CHECK margen > 0`), y **ninguna prueba afirma el invariante de los minutos** —ni `>= 1` ni `>= 0`—, que la respuesta de la ronda 1 del tramo 6 asignó explícitamente a HU-07.2 | Pendiente |
-| C7 | MEDIO | `CLAUDE.md` §4 del proyecto pide que el primer commit del ticket sean **los tests fallando** y el segundo el código. HU-07.2 fue un solo commit, y la cabecera lo admite: «las 41 pasaron a la primera». El sustituto —romper quince controles— no está autorizado en ninguna decisión | **Decisión de la Dirección** |
+| C6 | MEDIO | El dominio del margen en el código (acepta 0) es más ancho que el del modelo de datos (`CHECK margen > 0`), y **ninguna prueba afirma el invariante de los minutos** —ni `>= 1` ni `>= 0`—, que la respuesta de la ronda 1 del tramo 6 asignó explícitamente a HU-07.2 | **Corregido** · **P24** fija el dominio del código (acepta 0) y lo cruza con el de la base (`CHECK margen > 0`, caso N2); `margenValido` lo declara. Si alguien estrecha el código, P24 lo dice; si alguien ensancha la base, N2 |
+| C7 | MEDIO | `CLAUDE.md` §4 del proyecto pide que el primer commit del ticket sean **los tests fallando** y el segundo el código. HU-07.2 fue un solo commit, y la cabecera lo admite: «las 41 pasaron a la primera». El sustituto —romper quince controles— no está autorizado en ninguna decisión | **Decidido por la Dirección el 30/11/2026 · cubierto** · **D-116**, Dispensa formal: norma afectada, paliativo medido, lo que el paliativo NO da, solución definitiva y vigencia |
 | C8 | MEDIO | La especificación declaraba 62 casos de `prueba-no-reportado.py` y son 70, en el documento que manda sobre el readme | **Corregido** · `7acbb1e` |
-| C9 | MEDIO | «Las dos comparan fechas como texto, así que las dos comprueban la forma antes» no es cierto siempre: `some` corta en el primer verdadero y la segunda fila no se valida. Efecto inocuo, afirmación de más | Pendiente |
-| C10 | MEDIO | «Si el módulo añade una tabla, entra sola» promete cobertura automática: entra en el bucle, pero la siembra es a mano, así que la primera tabla nueva pone en rojo P1 y los dos casos de su pareja. El fallo es ruidoso —eso está bien—, la frase no | Pendiente |
+| C9 | MEDIO | «Las dos comparan fechas como texto, así que las dos comprueban la forma antes» no es cierto siempre: `some` corta en el primer verdadero y la segunda fila no se valida. Efecto inocuo, afirmación de más | **Corregido** · la cabecera dice ahora que se valida la fecha que SE MIRA, no todas, y por qué el efecto es inocuo |
+| C10 | MEDIO | «Si el módulo añade una tabla, entra sola» promete cobertura automática: entra en el bucle, pero la siembra es a mano, así que la primera tabla nueva pone en rojo P1 y los dos casos de su pareja. El fallo es ruidoso —eso está bien—, la frase no | **Corregido** · «entra sola **en el recorrido**», y dicho que la siembra es a mano y que la tabla nueva se siembra en el mismo cambio. Acotado en la suite y en la spec |
 
 **Lo que el revisor de código comprobó y NO resultó defecto**, que vale registrar porque son las
 afirmaciones que más costaba sostener: el refactor de `lib/aviso/regla.ts` **no mueve comportamiento**
@@ -82,7 +82,7 @@ trece filas restantes de la tabla de quince roturas se leyeron, no se ejecutaron
 
 ---
 
-## Las dos que esperan decisión de la Dirección
+## Las dos que esperaban decisión de la Dirección — decididas el 30/11/2026
 
 **C1 — los motivos no tienen autoridad en la especificación.** El arreglo es añadir al requisito
 «Clasificación de no reportados» los seis motivos y su orden, con su fundamento, y eso es cambiar la
@@ -97,3 +97,30 @@ controles rotos uno por uno—, solución definitiva y fechas), que es el mecani
 tiene para el atajo con el reloj puesto; o **declararlo cumplido por otra vía**, y entonces la norma
 se reescribe para decir qué vale como equivalente. Lo que el charter no admite es la omisión
 silenciosa.
+
+**Lo que decidió la Dirección.** C1 → **D-115**: los seis motivos y su orden entran en el requisito
+«Clasificación de no reportados», con el fundamento del orden escrito y la alternativa descartada.
+C7 → **D-116**, Dispensa formal, con la norma afectada, el paliativo medido, **lo que el paliativo
+no da** —romper después mide que el control discrimina, no que la prueba precediera al código—, la
+solución definitiva y su vigencia, que es solo HU-07.2.
+
+---
+
+## Estado al cerrar las correcciones (30/11/2026)
+
+Los **21 hallazgos** tienen disposición: **19 corregidos**, **1 riesgo aceptado** (la mitad de B10
+que es deuda de siembra, anotada en los riesgos aceptados de `no-reportados`) y **1 declarado y no
+corregido** (la causa 6 del dominio de `clasificarAsignacion`, candidata a H-5). Ninguno queda
+pendiente.
+
+**Tres cosas que las correcciones destaparon y que no estaban en los 21:**
+
+1. `public.organizacion` lleva el predicado de separación también en su **única** regla permisiva,
+   así que su cero no lo explicaba la restrictiva sola. Lo vio el control de B9 al extenderse de una
+   tabla a ocho — el hueco que un control de una sola tabla no puede ver.
+2. La corrección de B7 traía su propio defecto: `Path.relative_to` lanza cuando la ruta cae fuera
+   del repo, y lanzaba **dentro del mensaje de error** que íbamos a dar. Lo cazó un caso escrito en
+   la misma corrección.
+3. Al justificar B10 escribí que los casos de parámetros podían estar pasando por la UNIQUE en vez
+   de por su restricción. Es falso, y lo midió el motor: con las dos violadas, PostgreSQL 17.6
+   reporta la restricción. La afirmación se corrigió **antes** de quedar escrita como razón.

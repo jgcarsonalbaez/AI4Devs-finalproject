@@ -702,7 +702,10 @@ real y dos organizaciones lo prueba HU-03.3.
 *Cerrado en HU-03.3 (30/11/2026), y con una precisión que hay que leer:*
 `tests/integration/separacion.test.ts` corre las mismas funciones contra la base local, con una
 sesión de verdad y filas de dos organizaciones, recorriendo la constante `TABLAS` que el propio
-módulo exporta —así, si el módulo añade una tabla, entra sola—. Por cada tabla comprueba que llegan
+módulo exporta —así, si el módulo añade una tabla, entra sola **en el recorrido**; la siembra se
+escribe a mano, de modo que la primera tabla nueva entra sin dato y pone en rojo el caso de su
+pareja, que es ruidoso a propósito pero no es cobertura automática (acotado el 30/11/2026 por el
+hallazgo C10 de la revisión interna del tramo 7)—. Por cada tabla comprueba que llegan
 filas propias y que ninguna de las que llegan es de la otra organización, y que una fila ajena
 pedida por su identificador responde **exactamente** lo mismo que una que no existe, en código y en
 mensaje. **Medido al construirlo:** con el filtro de organización del módulo quitado por completo,

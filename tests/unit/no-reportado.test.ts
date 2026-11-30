@@ -340,6 +340,30 @@ describe("clasificación: quién entra al reporte al vencer el margen", () => {
     expect(() => clasificarAsignacion(asignacion(), [], [], -1, MIERCOLES_0905)).toThrow(/margen/i);
     expect(() => clasificarAsignacion(asignacion(), [], [], 1.5, MIERCOLES_0905)).toThrow(/margen/i);
   });
+
+  /**
+   * P24 — el invariante de los minutos, en los dos dominios, que son DISTINTOS.
+   *
+   * Hallazgo **C6** de la revisión interna del tramo 7: la respuesta de la
+   * ronda 1 del tramo 6 le asignó a HU-07.2 afirmar este invariante, y
+   * ninguna prueba lo afirmaba — ni `>= 1` ni `>= 0`. Los negativos y los no
+   * enteros sí estaban (N10, y N3/N21 en `aviso.test.ts`); lo que faltaba era
+   * el BORDE: el código acepta **0** y el modelo de datos **no**
+   * (`CHECK margen > 0`, que el caso N2 de `tests/base/prueba-no-reportado.py`
+   * comprueba con su motivo).
+   *
+   * La diferencia es deliberada y aquí queda fijada, no supuesta. El código no
+   * revalida los rangos porque la base los garantiza —está declarado en la
+   * cabecera de `parametroVigente`—, así que su dominio es «entero no
+   * negativo» y el de la base, «entero mayor que 0». Si alguien estrechara el
+   * código a `> 0` sin tocar nada más, este caso lo diría; y si alguien
+   * ensanchara la base a `>= 0`, lo diría N2.
+   */
+  it("P24 el dominio del margen: el código acepta 0 y la base no (CHECK margen > 0)", () => {
+    expect(() => clasificarAsignacion(asignacion(), [], [], 0, MIERCOLES_0905)).not.toThrow();
+    expect(clasificarAsignacion(asignacion(), [], [], 0, MIERCOLES_0905))
+      .toMatchObject({ reportar: true });
+  });
 });
 
 describe("clasificación: lo que deja fuera a una asignación", () => {

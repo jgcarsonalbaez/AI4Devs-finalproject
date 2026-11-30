@@ -268,10 +268,17 @@ export function clasificarAsignacion(
     return { reportar: false, fecha, motivo: "no-es-dia-laborable" };
   }
 
-  // Condición 4, y después la 3. Las dos comparan fechas como texto, así que
-  // las dos comprueban la forma antes: una fecha mal escrita no coincidiría y
-  // se crearía un no reportado de más, que la base rechazaría por su UNIQUE
-  // cuando ya es tarde para decir por qué.
+  // Condición 4, y después la 3. Las dos comparan fechas como texto, y por eso
+  // cada fecha que SE MIRA pasa antes por su comprobación de forma: una fecha
+  // mal escrita no coincidiría y se crearía un no reportado de más, que la
+  // base rechazaría por su UNIQUE cuando ya es tarde para decir por qué.
+  //
+  // Lo que NO se puede decir —y la cabecera decía, hallazgo C9—: que se
+  // comprueben TODAS. `some` corta en el primer verdadero, así que si la
+  // primera fila ya coincide, las siguientes no se miran y su forma no se
+  // valida. El efecto es inocuo: la decisión ya está tomada y es la misma. La
+  // afirmación de más no lo era, porque convertía «se valida lo que se usa» en
+  // «se valida todo», que es una garantía que este código no da.
   const reportado = yaReportados.some(
     (r) => r.asignacionId === asignacion.id
       && diaBienEscrito(r.fecha, "del no reportado") === fecha,

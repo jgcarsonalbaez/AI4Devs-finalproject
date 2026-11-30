@@ -17,8 +17,15 @@
 // **La lista de tablas la da el MÓDULO, no este fichero.** Se recorre la
 // constante `TABLAS` que exporta `lib/datos/separacion.ts`: el módulo solo
 // consulta las tablas que las personas pueden leer hoy, y si mañana añade una,
-// entra sola en este recorrido. Es el mismo principio que el catálogo en la
+// entra sola **en el recorrido**. Es el mismo principio que el catálogo en la
 // capa de la base.
+//
+// Pero «entra sola en el recorrido» no es «queda cubierta sola», y la cabecera
+// lo prometía (hallazgo C10). La siembra del escenario se escribe a mano, así
+// que la primera tabla nueva entra en el bucle SIN dato y pone en rojo el caso
+// de su pareja. El fallo es ruidoso, que es lo correcto —nadie se entera tarde—;
+// lo que no era correcto es la frase, que hacía pensar que no habría nada que
+// hacer. Hay que sembrar la tabla nueva en el mismo cambio que la añade.
 //
 // **LÍMITE DECLARADO, Y ESTÁ MEDIDO, NO SUPUESTO (30/11/2026).** Con el filtro
 // de organización de `consultar` QUITADO POR COMPLETO, esta suite sigue en

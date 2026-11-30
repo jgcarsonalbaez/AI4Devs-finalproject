@@ -16,6 +16,7 @@ Puedes añadir adicionalmente la conversación completa como link o archivo adju
 5. [Historias de usuario](#5-historias-de-usuario)
 6. [Tickets de trabajo](#6-tickets-de-trabajo)
 7. [Pull requests](#7-pull-requests)
+8. [Construcción, ticket por ticket](#8-construcción-ticket-por-ticket)
 
 ---
 
@@ -500,6 +501,71 @@ Depende de HU-06.1 y HU-02.1.
 *Decisión de alcance declarada:* las nueve celdas de «Cambia: nadie» de estas dos tablas se prueban aquí **exigiendo `permission denied`**, no cualquier error, así que no heredan el defecto del hallazgo 4; la ampliación de las 45 celdas de las cinco tablas de los tramos 2 a 4 sigue siendo de HU-02.4 y va después de corregirlo (D-108). Y `minutos_retraso` **no lleva CHECK**: la especificación no lo pide y quien calcula ese número es HU-07.2. Queda dicho, no olvidado.
 
 *Lo que se torció:* dos filas de la validación 1 a 1 decían FALLA la primera vez, por una diferencia de una palabra: el motor devuelve la definición de una llave foránea con el esquema delante (`REFERENCES public.organizacion(id)`) cuando se lee con `search_path = pg_catalog`, que es como la corre el verificador, y sin él cuando `public` está a la vista. Lo cazó la propia validación, que es para lo que existe.
+
+**HU-02.4 · La matriz de permisos completa (tramo 7, 29/11/2026)**
+
+```text
+Ticket HU-02.4: Matriz de pruebas rol por operación, con un caso permitido y uno rechazado por
+celda. Nace con los casos por rol hechos con una consulta directa a la base —un consultor frente
+a otro, un supervisor frente a los supervisados de otro— sobre las tablas que existan, y crece
+con cada operación y con cada tabla nueva: la fila la agrega el ticket que crea la operación.
+Test. CA 1, 2, 3, 4, 5, 6, 7, 8. Depende de HU-02.2 y H-3.
+```
+
+*Una condición previa, y por eso va en dos commits:* el hallazgo 4 de la revisión interna del tramo 5 decía que el ayudante `rechaza()` daba por bueno **cualquier** error, así que no distinguía «lo cortó el privilegio» de «lo cortó otra cosa». Mientras eso no estuviera arreglado, cada una de las celdas nuevas habría sido un **verde falso**: por eso D-108 lo puso como condición y se corrigió primero, en su propio commit. Ahora `rechaza()` recibe un motivo y la matriz exige `permission denied`. En el mismo arreglo se cazó un segundo defecto de la misma familia: el conjunto esperado del caso **N30** salía del **mismo** diccionario que genera los casos, así que quitar una operación encogía los dos lados de la resta; ahora sale de la lista literal de la especificación, escrita aparte. Vistas correr las dos comprobaciones: con la operación «quitar» fuera del diccionario, N30 se pone rojo y **nombra** las tres celdas que faltan, donde antes pasaba en verde imprimiendo «6 de 9».
+
+*Decisiones del agente:* la lista de tablas la da el **catálogo**, con la misma regla de exclusión que la comprobación de estructura, no una lista escrita en la prueba — es lo que pide el requisito, que una tabla de negocio nueva entre sola en la matriz. Se pudo hacer porque las sentencias no dependen de la forma de cada tabla: el motor comprueba el privilegio **antes** de mirar filas, así que un `where false` basta para intentar la operación sin tocar un solo dato. Con sentencias escritas a mano la lista habría vuelto a ser una copia que se desactualiza. La matriz pasó de las 9 celdas de dos tablas a las **72** de las ocho de negocio: tres operaciones por cada uno de los tres roles de persona.
+
+*Rojo primero, cuatro controles vistos fallar:* **P1** clava las dos listas literales del requisito; **P2** cruza el catálogo contra las ocho tablas conocidas y, quitada una, la nombra; **P4** comprueba que las 72 celdas midan algo —con el privilegio abierto dentro de una transacción que se deshace, la misma orden **pasa**, así que un verde no confunde «el privilegio la corta» con «la orden no hacía nada»—; y saltada una tabla del recorrido, **N2** se pone rojo y nombra sus nueve celdas.
+
+*Límite declarado:* los tres roles de persona comparten el rol de la base `authenticated`, así que las nueve celdas de una tabla son **la misma comprobación tres veces**. Valen porque vigilan que nadie abra ese privilegio más adelante, no porque distingan los tres roles. Y N30 detecta la celda que **falte**, no la que sobre: una operación en el diccionario que no esté en la lista de la especificación pasaría sin que nada se ponga rojo — no se corrigió aquí por la regla de corrección mínima y queda para H-5. En la especificación el párrafo «Lo que falta, declarado» queda **tachado, no borrado**.
+
+**Deuda del tramo 6 · El día se cuenta por su zona, no por el servidor (29/11/2026)**
+
+Entre los dos tickets entró una corrección que no es construcción del tramo 7, y por eso va en su propio commit. `tests/base/prueba-no-reportado.py` daba **68 de 70** desde la medianoche UTC. No era intermitencia ni defecto del producto: los dos casos tomaban la fecha del **servidor** (`current_date`, en UTC) donde el producto toma la del dato — **N5** choca contra un parámetro cuya `vigente_desde` la siembra el disparador con la zona de la **organización**, y **N26b** terminaba asignaciones con un «ayer» que el candado mide contra la zona del **cliente**. Ahora cada fecha se calcula por fila, leyendo la zona de su propia fila. *Lo que esto enseñó, y vale más que el caso:* estos dos casos **solo discriminan** entre la medianoche UTC y la de la organización, así que el rojo primero y los dos controles rotos a propósito se vieron **dentro** de esa ventana (04:07 a 04:13 UTC). Un verde fuera de la ventana no habría probado nada —pasa igual con el código viejo—: es el respaldo tomado después del cambio, en otra forma.
+
+**HU-03.3 · La separación probada con datos, y qué prueba cada capa (tramo 7, 30/11/2026)**
+
+```text
+Ticket HU-03.3: Pruebas de separación en las dos capas, con dos organizaciones: por la
+aplicación y con una consulta directa a la base. Cubren con datos todas las tablas que existan
+al construirlo; cada tabla posterior agrega su caso en el ticket que la crea.
+Test. CA 1, 2, 3, 4. Depende de HU-03.2 y H-3.
+```
+
+*Qué cierra:* los dos límites que HU-03.1 y HU-03.2 dejaron escritos — la comprobación de estructura probaba que la regla **existe**, no que no deje pasar datos; y el filtro del código se probaba con un cliente falso.
+
+*Decisiones del agente:* por cada tabla y **por los dos lados**, una pareja de casos: ve al menos una fila propia y ninguna de la otra organización. El positivo no es adorno, y está medido: sembrando `aviso_inicio` solo en A, el caso negativo de A **sigue en verde** —cero porque no hay filas de B, no porque la regla funcione— y lo único que lo caza es **P2**, que exige dato en las dos y nombra la tabla que falte. El mirador es la **dirección**, el único rol que ve las ocho tablas: si el rol más amplio no cruza, ninguno cruza.
+
+*Lo que se midió, y cambia lo que se puede afirmar:* con el filtro de organización de `consultar` quitado **por completo**, la suite de integración **sigue en verde** — la regla de la base tapa el defecto. También sigue verde con la clave de servicio en vez de la anónima, porque el rol lo fija el pase y no la apikey. Así que la integración **no** prueba que el código filtre —eso lo prueba la unitaria con cliente falso, que con esa misma rotura pone cuatro casos en rojo— ni la regla de la base por sí sola —eso es P3, que quita la regla restrictiva dentro de una transacción que se deshace y ve aparecer la fila ajena—. Lo que aporta, y ninguna de las otras dos, es el resultado de punta a punta con el cableado real. Queda escrito en los tres ficheros y en la especificación, porque sin ello el ticket se lee como si probara más de lo que prueba.
+
+*Ajuste del agente sobre la letra del ticket, reversible:* el ticket dice «cada tabla posterior agrega su caso en el ticket que la crea», que supone lista a mano; se hizo del **catálogo**, como HU-02.4, y lo que el ticket de una tabla nueva tiene que agregar es su **dato**: si no lo agrega, P2 lo canta.
+
+*Alcance declarado:* la parte «ni cambia nada» de los escenarios no entra, porque en esta entrega el privilegio corta toda escritura antes de mirar filas y el caso no distinguiría organizaciones; eso son las 72 celdas de HU-02.4.
+
+**HU-07.2 · El núcleo de la clasificación (tramo 7, 30/11/2026)**
+
+```text
+Ticket HU-07.2: Regla de clasificación, el núcleo: quién entra y quién no al vencer el margen,
+minutos de retraso, día laborable y vigencia de la asignación, y los parámetros que rigen ese día.
+Modelo/Dominio. CA 1, 2, 3, 4, 9, 13. Depende de HU-07.1 y HU-06.2.
+```
+
+*Qué cierra:* los dos requisitos que HU-07.1 dejó declarados como «el cálculo es de HU-07.2» — cuál es el parámetro vigente, y quién entra al reporte al vencer el margen con sus minutos de retraso.
+
+*Decisiones del agente:* `hoyDeLaOrganizacion` toma la fecha de la **zona de la organización**, no la del servidor (punto E-1, D-81): con la del servidor, una organización de América cambia de día por la tarde y las ejecuciones de la noche usarían el parámetro de mañana. `parametroVigente` elige la `vigente_desde` más reciente que no pasa de hoy, comprueba la **forma** de la fecha antes de compararla como texto y, ante dos filas con la misma fecha —que la base no puede producir, por su UNIQUE—, se queda con el valor menor: no para cubrir un caso esperado, sino para que la respuesta no dependa del orden en que llegó la lista (control **F4**). `clasificarAsignacion` evalúa las cuatro condiciones en el día de la asignación y devuelve, o los minutos de retraso, o **un solo motivo, el suyo**.
+
+*Dos decisiones de diseño, y las dos para no tener la regla dos veces:* la condición 2 y los minutos **no se escriben aquí** — son el mismo cálculo que «puntual o llegada tardía» del aviso, el mismo umbral de D-68 visto por sus dos caras, y se toman de `clasificar`; si ese umbral se moviera, se movería para los dos. Y la condición 1 usa cuatro piezas que este ticket **exporta** de `lib/aviso/regla.ts`, un módulo ya aprobado: el comportamiento no cambió, y lo que lo prueba es que **sus 58 casos siguen en verde sin tocar ninguno**.
+
+*El radio del fallo, decidido al revés de lo habitual* (control **F4**): que **falte** un parámetro **no lanza** — devuelve un resultado con su mensaje. El requisito exige que esa organización no se clasifique y que **las demás sí**, así que lanzar pondría el radio en toda la llamada en vez de en una organización. Una `vigente_desde` imposible **sí** lanza —dato que la base no puede producir— y su radio es la organización que la trae **si quien ejecuta la aísla**; desde la regla no se ve si lo hizo, y queda dicho.
+
+*Rojo primero, medido 1 a 1: quince roturas, quince cazadas.* Las 41 pruebas pasaron a la primera, que es lo que no prueba nada. Se rompieron quince controles del producto, uno por uno y por separado, declarando **antes** qué casos debían ponerse en rojo. Dos cosas que la medición enseñó: (1) el agente esperaba que quitar el **uso** del no reportado pusiera en rojo también el caso de la fecha mal escrita — no, esa rotura deja la **comprobación** en pie; la expectativa estaba mal, no el control, y el apunte queda, porque corregir la expectativa para que la tabla salga verde es como se esconde un hueco; (2) la primera rotura del umbral del margen puso en rojo **trece** casos en vez de dos, porque rompía la compilación: una rotura que se lleva la suite entera no demuestra qué caso guarda el borde. La definitiva mueve el instante un milisegundo.
+
+*Límite declarado que no se puede cerrar aquí:* la excepción al instante único —la condición 3 se comprueba con lo que hay en la base al tomar el candado— no se puede cumplir ni incumplir desde esta regla, que recibe los avisos como **lista ya leída**. Cumplirla es de HU-07.3, igual que el candado compartido y la transacción por asignación.
+
+*Lo que el paso 2 de G6 destapó:* `tests/base/prueba-no-reportado.py` atribuía el límite de 24 horas a HU-07.2. Es del requisito «Correo agrupado al supervisor» (HU-07.4); HU-07.2 no tiene nada de 24 horas. Error anterior, corregido citando el **requisito** y no el ticket inferido.
+
+*Lo que no pasó por la revisión adversarial:* nada del tramo 7, por D-74 — la ronda se gasta al cerrar el tramo, y se gasta sobre este pull request.
 
 ---
 

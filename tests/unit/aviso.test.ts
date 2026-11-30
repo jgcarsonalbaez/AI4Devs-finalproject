@@ -28,7 +28,9 @@ import {
   type AvisoDelDia,
   clasificar,
   cualToca,
+  diaBienEscrito,
   diaDeLaAsignacion,
+  esDiaLaborable,
   estaPendiente,
   finDeHoy,
   inicioComprometido,
@@ -100,6 +102,50 @@ describe("el día de la asignación es la fecha en la zona de su cliente", () =>
     // Y lo que no debe pasar: que el mensaje acuse a la zona.
     expect(() => diaDeLaAsignacion(a, new Date("no-es-una-fecha")))
       .not.toThrow(/la zona horaria «America\/Panama» no existe/i);
+  });
+});
+
+// `diaBienEscrito` comprobaba la FORMA y no el CALENDARIO: la expresión
+// regular acepta el día 31 en cualquier mes, así que «2026-02-31» pasaba. La
+// spec de este módulo ya promete que una fecha imposible detiene el cálculo, y
+// el control F4 del charter nombra «el 30 de febrero» como el valor que no debe
+// poder construirse: era una corrección, no un cambio de contrato.
+// Hallazgo 2 (ALTO) de la ronda 1 de Thibaut sobre el tramo 7, 30/11/2026.
+// La comprobación es ARITMÉTICA —tabla de días por mes y regla bisiesta—, sin
+// `Date`: un `Date` es un instante, mete zona, y además REPARA en silencio
+// (`Date.UTC(2026, 1, 31)` devuelve el 3 de marzo), que es justo el defecto.
+describe("una fecha imposible no pasa la comprobación de escritura", () => {
+  it("P28 los días que sí existen pasan, incluido el 29 de febrero bisiesto", () => {
+    expect(diaBienEscrito("2026-11-30", "de prueba")).toBe("2026-11-30");
+    expect(diaBienEscrito("2026-01-31", "de prueba")).toBe("2026-01-31");
+    expect(diaBienEscrito("2024-02-29", "de prueba")).toBe("2024-02-29"); // bisiesto
+    expect(diaBienEscrito("2000-02-29", "de prueba")).toBe("2000-02-29"); // regla de 400
+  });
+
+  it("N29 el 31 de febrero se rechaza, nombrando qué fecha es", () => {
+    expect(() => diaBienEscrito("2026-02-31", "de la vigencia"))
+      .toThrow(/2026-02-31/);
+    expect(() => diaBienEscrito("2026-02-31", "de la vigencia"))
+      .toThrow(/de la vigencia/);
+  });
+
+  it("N30 el 31 de un mes de 30, y el 29 de febrero de un año que no es bisiesto", () => {
+    expect(() => diaBienEscrito("2026-04-31", "de prueba")).toThrow(/2026-04-31/);
+    expect(() => diaBienEscrito("2026-06-31", "de prueba")).toThrow(/2026-06-31/);
+    expect(() => diaBienEscrito("2026-09-31", "de prueba")).toThrow(/2026-09-31/);
+    expect(() => diaBienEscrito("2026-11-31", "de prueba")).toThrow(/2026-11-31/);
+    expect(() => diaBienEscrito("2026-02-29", "de prueba")).toThrow(/2026-02-29/);
+    expect(() => diaBienEscrito("2100-02-29", "de prueba")).toThrow(/2100-02-29/); // siglo no bisiesto
+  });
+
+  // El caso que hace falta aparte: `esDiaLaborable` llegaba a `diaDeLaSemana`
+  // SIN pasar por `diaBienEscrito`, y `diaDeLaSemana` usa `Date.UTC`, que
+  // repara. Con «2026-02-31» no daba error: respondía por el 3 de MARZO. Una
+  // respuesta equivocada es peor que un fallo, y una garantía que una función
+  // hermana se salta no es una garantía.
+  it("N31 el día laborable de una fecha imposible se detiene, no responde por otro día", () => {
+    const a = asignacion({ diasLaborables: [1, 2, 3, 4, 5] });
+    expect(() => esDiaLaborable(a, "2026-02-31")).toThrow(/2026-02-31/);
   });
 });
 

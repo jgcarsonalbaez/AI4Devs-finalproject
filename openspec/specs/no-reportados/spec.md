@@ -119,7 +119,13 @@ mañana. **Lo que falta un parámetro NO lanza, a propósito:** devuelve un resu
 porque el escenario de arriba exige que las demás organizaciones sí se clasifiquen, y lanzar
 pondría el radio del fallo en toda la llamada en vez de en una organización (control F4). Una
 `vigente_desde` imposible sí lanza —es un dato que la base no puede producir, la columna es
-`date`—, y su radio es la organización que la trae **si quien ejecuta la aísla**, como le exige el
+`date`—, **y desde el 30/11/2026 lanza de verdad**: hasta entonces `diaBienEscrito` comprobaba solo
+la **forma**, así que `2026-02-31` pasaba y el 1 de marzo, frente a `2026-02-28`, la comparación de
+texto hacía **ganar a la fecha que no existe**; esta frase era falsa y la cazó el hallazgo 2 (ALTO)
+de la ronda 1 de Thibaut sobre el tramo 7. Hoy el calendario se comprueba con aritmética —días por
+mes y regla bisiesta, sin `Date`, que repara en silencio— y el caso **N22** de
+`tests/unit/no-reportado.test.ts` es ese escenario exacto, visto fallar primero. Su radio es la
+organización que la trae **si quien ejecuta la aísla**, como le exige el
 escenario «una organización falla» de «Ejecución recurrente»; desde esta función no se ve si lo
 hizo, y por eso queda dicho. El escenario «organización nueva» no lo cumple este código sino el
 disparador de HU-07.1, y se prueba en `tests/base/prueba-no-reportado.py`.

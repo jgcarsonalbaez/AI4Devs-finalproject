@@ -159,8 +159,23 @@ export function diaDeLaAsignacion(asignacion: Asignacion, ahora: Date): string {
   return diaEnZona(ahora, asignacion.zonaHorariaDelCliente);
 }
 
+/** Días de cada mes en un año no bisiesto, de enero a diciembre. */
+const DIAS_POR_MES = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
 /**
- * La misma fecha, después de comprobar que tiene la forma AAAA-MM-DD. La usan
+ * Si un año es bisiesto. Aritmética pura sobre el año proléptico gregoriano:
+ * divisible por 4, salvo los múltiplos de 100 que no lo son de 400. No usa
+ * `Date` a propósito — ver la cabecera de `diaBienEscrito`.
+ *
+ * Dominio: cualquier entero. Devuelve `true` o `false` para todos; no lanza.
+ */
+function esBisiesto(anio: number): boolean {
+  return anio % 4 === 0 && (anio % 100 !== 0 || anio % 400 === 0);
+}
+
+/**
+ * La misma fecha, después de comprobar que tiene la forma AAAA-MM-DD y que
+ * **existe en el calendario**. La usan
  * LAS TRES comparaciones del módulo que son entre cadenas y no entre instantes:
  * las dos de vigencia (`vigenciaEn`) y la del día del aviso (`avisoDeHoy`). Las
  * tres fallan en silencio y en la dirección peligrosa con una fecha mal
@@ -182,17 +197,52 @@ export function diaDeLaAsignacion(asignacion: Asignacion, ahora: Date): string {
  * que no entendemos. Por lo mismo un `fin` **`undefined`** (una consulta que no
  * pidió la columna) lanza en vez de leerse como «sin fecha de fin»: el tipo dice
  * `string | null`, y `undefined` es un error de quien consulta, no un valor.
+ *
+ * EL CALENDARIO SE COMPRUEBA, Y NO BASTA LA FORMA (30/11/2026, hallazgo 2 de
+ * la ronda 1 de Thibaut sobre el tramo 7). `FECHA_VALIDA` admite el día 31 en
+ * cualquier mes, así que «2026-02-31» pasaba y el contrato de esta función
+ * —que la spec de `aviso-inicio` ya daba por cumplido, y que el control F4 del
+ * charter nombra con «el 30 de febrero»— era falso. La comprobación es
+ * **aritmética**: tabla de días por mes y regla bisiesta. No se usa `Date` por
+ * dos razones, y la segunda es la grave: un `Date` es un instante, así que mete
+ * una zona que el dato no tenía; y **repara en silencio**, porque
+ * `Date.UTC(2026, 1, 31)` devuelve el 3 de marzo. Reparar es decidir con un
+ * dato que no entendemos.
+ *
+ * DOMINIO COMPLETO, por si sirve de contrato: con cualquier `string` esta
+ * función o devuelve esa misma cadena —forma correcta y día que existe— o
+ * lanza, con el mensaje nombrando la fecha y el campo. No hay tercera salida y
+ * no devuelve nada reparado. Como `FECHA_VALIDA` ya acota el mes a 01-12 y el
+ * día a 01-31, la tabla se indexa siempre dentro de rango y el día es siempre
+ * ≥ 1: lo único que queda por comprobar es el techo del mes.
  */
 export function diaBienEscrito(fecha: string, cual: string): string {
-  if (!FECHA_VALIDA.test(fecha)) {
+  const partes = FECHA_VALIDA.exec(fecha);
+  if (!partes) {
     throw new Error(`La fecha «${fecha}» ${cual} no tiene la forma AAAA-MM-DD.`);
+  }
+  const anio = Number(partes[1]);
+  const mes = Number(partes[2]);
+  const dia = Number(partes[3]);
+  const diasDelMes = mes === 2 && esBisiesto(anio) ? 29 : DIAS_POR_MES[mes - 1];
+  if (dia > diasDelMes) {
+    throw new Error(
+      `La fecha «${fecha}» ${cual} no existe en el calendario: el mes ${partes[2]} de ${anio} `
+      + `tiene ${diasDelMes} días. No se repara: se detiene.`,
+    );
   }
   return fecha;
 }
 
 /** Día de la semana de una fecha, de 1 (lunes) a 7 (domingo). No depende de ninguna zona. */
 function diaDeLaSemana(fecha: string): number {
-  const m = FECHA_VALIDA.exec(fecha);
+  // Pasa por `diaBienEscrito` y no por `FECHA_VALIDA` a secas: `Date.UTC`
+  // REPARA el día imposible —«2026-02-31» se vuelve el 3 de marzo— y esta
+  // función devolvía entonces el día de la semana de OTRA fecha, sin avisar.
+  // Una respuesta equivocada es peor que un fallo, y una garantía que una
+  // función hermana se salta no es una garantía (caso N31; hallazgo 2 de la
+  // ronda 1 de Thibaut sobre el tramo 7, 30/11/2026).
+  const m = FECHA_VALIDA.exec(diaBienEscrito(fecha, "del día de la semana"));
   if (!m) throw new Error(`La fecha «${fecha}» no tiene la forma AAAA-MM-DD.`);
   const domingoCero = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).getUTCDay();
   return domingoCero === 0 ? 7 : domingoCero;
@@ -240,7 +290,9 @@ export function esDiaLaborable(asignacion: Asignacion, dia: string): boolean {
  * primera. Así cada asignación tiene cada día un solo inicio y un solo fin.
  */
 function instanteDe(fecha: string, hora: string, zona: string): Date {
-  const f = FECHA_VALIDA.exec(fecha);
+  // Igual que `diaDeLaSemana`: por `diaBienEscrito`, porque el `Date.UTC` de
+  // abajo repararía el día imposible y daría el instante de otro día.
+  const f = FECHA_VALIDA.exec(diaBienEscrito(fecha, "del instante pedido"));
   if (!f) throw new Error(`La fecha «${fecha}» no tiene la forma AAAA-MM-DD.`);
   const h = HORA_VALIDA.exec(hora);
   if (!h) throw new Error(`La hora «${hora}» no tiene la forma HH:MM o HH:MM:SS.`);

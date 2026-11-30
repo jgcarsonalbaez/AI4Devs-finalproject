@@ -210,6 +210,27 @@ describe("el parámetro vigente es el de la fecha más reciente que no pasa de h
     expect(parametroVigente(organizacion(), otras, "margen_minutos", MIERCOLES_0905)).toEqual(esperado);
   });
 
+  // N22 es el escenario EXACTO del hallazgo 2 (ALTO) de la ronda 1 de Thibaut
+  // sobre el tramo 7, 30/11/2026, y es el que prueba que el contrato de
+  // `parametroVigente` ya se cumple: «una `vigente_desde` imposible sí lanza».
+  // Antes no lanzaba. El 1 de marzo, con «2026-02-28» y «2026-02-31» las dos
+  // son anteriores a hoy, y como la comparación es de texto el orden hace
+  // GANAR a la fecha que no existe: la regla devolvía el valor de una fila
+  // imposible, en silencio. La corrección es la comprobación de calendario de
+  // `diaBienEscrito`, aritmética y sin `Date`.
+  it("N22 una vigente_desde que no existe en el calendario detiene el cálculo, y no gana", () => {
+    const parametros = [
+      parametro({ valor: 60, vigenteDesde: "2026-02-28" }),
+      parametro({ valor: 30, vigenteDesde: "2026-02-31" }), // no existe
+    ];
+    const primeroDeMarzo = new Date("2026-03-01T14:00:00Z");
+    expect(() => parametroVigente(organizacion(), parametros, "margen_minutos", primeroDeMarzo))
+      .toThrow(/2026-02-31/);
+    // Y el positivo de la misma pieza: con el 28, que sí existe, responde.
+    expect(parametroVigente(organizacion(), [parametros[0]], "margen_minutos", primeroDeMarzo))
+      .toMatchObject({ hay: true, valor: 60, vigenteDesde: "2026-02-28" });
+  });
+
   it("N2 sin ningún parámetro de esa clave, lo dice y nombra organización y clave", () => {
     const vigente = parametroVigente(organizacion(), [], "margen_minutos", MIERCOLES_0905);
     expect(vigente.hay).toBe(false);

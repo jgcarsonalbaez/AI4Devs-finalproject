@@ -14,7 +14,14 @@
 // primer segundo después, el cambio de hora— se puedan probar.
 //
 // El margen también entra como parámetro: vive en `parametro`, que crea
-// HU-07.1 (tramo 6). Quién lo lee y con qué fecha rige es de HU-07.2.
+// HU-07.1 (tramo 6). Quién lo lee y con qué fecha rige lo decide HU-07.2, y se
+// prueba en `tests/unit/no-reportado.test.ts`.
+//
+// ESTOS 58 CASOS SON ADEMÁS LA RED DE UN REFACTOR: en HU-07.2 el módulo pasó a
+// exportar cuatro primitivas de fecha —`diaEnZona`, `diaBienEscrito`,
+// `vigenciaEn` y `esDiaLaborable`— y `diaDeLaAsignacion` y `motivoDe` quedaron
+// escritas sobre ellas. Ninguno de estos casos cambió, a propósito: que sigan
+// en verde es lo que prueba que el comportamiento no se movió.
 import { describe, expect, it } from "vitest";
 import {
   type Asignacion,

@@ -148,7 +148,16 @@ por la que pasa cualquier «hoy» de una asignación, e `inicioComprometido` y `
 dos casos del cambio de hora del Vocabulario. **El instante actual y el margen entran como
 parámetros:** ninguna función mira el reloj del sistema, así que los bordes se prueban y una
 petición decide con un solo instante de principio a fin; el margen vive en `parametro` (HU-07.1) y
-quién lo lee es de HU-07.2. Pruebas: `tests/unit/aviso.test.ts`, 58 casos.
+quién lo lee lo decide HU-07.2, en `lib/no-reportado/regla.ts`. Pruebas:
+`tests/unit/aviso.test.ts`, 58 casos.
+
+*Ampliado en HU-07.2 (30/11/2026), sin cambiar el comportamiento:* cuatro piezas de este módulo se
+exportan —`diaEnZona`, `diaBienEscrito`, `vigenciaEn` y `esDiaLaborable`— porque la regla de
+clasificación de `no-reportados` tiene las mismas condiciones de fecha y escribirlas dos veces
+sería tener la regla en dos sitios, que es justo lo que este requisito promete que no pasa.
+`diaDeLaAsignacion` y `motivoDe` quedaron escritas sobre ellas; los 58 casos siguen en verde, que
+es la comprobación de que nada se movió. La regla del aviso sigue siendo la única que decide lo
+suyo: lo compartido son las primitivas de fecha, no las decisiones.
 
 De los dos casos del cambio de hora, **la hora que existe dos veces** se resolvía mal en las zonas
 adelantadas a UTC: se devolvía la segunda ocurrencia y no la primera, porque el desfase se tomaba

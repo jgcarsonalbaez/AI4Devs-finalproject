@@ -46,7 +46,9 @@ Lo que NO prueba, y por qué:
     vigente** como cálculo —el valor cuya `vigente_desde` es la más reciente que
     no pasa de hoy— también. Aquí se prueba el modelo que esa regla necesita: el
     disparador que crea los dos parámetros de arranque, las restricciones de las
-    dos tablas y quién ve qué.
+    dos tablas y quién ve qué. HU-07.2 se construyó el 30/11/2026 en
+    `lib/no-reportado/regla.ts`, con sus casos en
+    `tests/unit/no-reportado.test.ts`: lo de aquí sigue siendo lo de aquí.
   - **`minutos_retraso` no lleva CHECK:** la especificación no lo pide y quien
     lo calcula es HU-07.2. Queda declarado, no olvidado.
   - La **ejecución recurrente** y su credencial son HU-07.3. De la credencial
@@ -469,7 +471,8 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         p.caso("N10 un no reportado sin minutos_retraso se rechaza", ok, detalle)
 
         # Los infinitos del tipo, en las tres columnas de fecha e instante. Con
-        # un `detectado_en` infinito el límite de 24 horas de HU-07.2 no se puede
+        # un `detectado_en` infinito el límite de 24 horas del requisito «Correo
+        # agrupado al supervisor» (HU-07.4) no se puede
         # calcular y la fila no cae en ninguna clasificación temporal; con un
         # `notificado_en` infinito la marca diría que el correo se aceptó en un
         # instante que no existe. Control F4 (el tipo no construye el valor

@@ -18,7 +18,17 @@
 //     sistema, para que los bordes se puedan probar y para que una misma
 //     petición decida con un solo instante de principio a fin.
 //   - El margen en minutos: vive en la tabla `parametro`, que crea HU-07.1.
-//     Quién lo lee y con qué fecha rige es de HU-07.2.
+//     Quién lo lee y con qué fecha rige lo decide HU-07.2, en
+//     `lib/no-reportado/regla.ts`.
+//
+// CUATRO PIEZAS SE EXPORTAN PARA HU-07.2, y no es conveniencia: su regla de
+// clasificación tiene las mismas condiciones de fecha que esta —el día en una
+// zona, la vigencia, el día laborable, la fecha comprobada antes de compararla
+// como texto— y escribirlas dos veces sería tener la regla en dos sitios, que
+// es justo lo que la cabecera de arriba promete que no pasa. Son `diaEnZona`,
+// `diaBienEscrito`, `vigenciaEn` y `esDiaLaborable`. Si aparece un tercer
+// consumidor, estas primitivas se ganan su propio módulo de fechas; con dos,
+// moverlas costaría más que lo que aclara.
 //
 // LÍMITES DECLARADOS
 //   - El día y la hora se calculan con el motor de zonas horarias del entorno
@@ -115,23 +125,41 @@ function desfase(instante: Date, zona: string): number {
 }
 
 /**
- * El día de la asignación: la fecha, AAAA-MM-DD, en la zona horaria de su
- * cliente. Toda regla que diga «hoy» sobre una asignación usa esta función y
- * ninguna otra (Vocabulario).
+ * La fecha, AAAA-MM-DD, de un instante en una zona horaria. Es la primitiva de
+ * toda regla que diga «hoy», y hay dos zonas distintas que la piden: la del
+ * cliente, para el día de una asignación (abajo), y la de la organización, para
+ * su fecha de hoy (HU-07.2, punto E-1 de D-81). Ninguna de las dos escribe su
+ * propia aritmética.
+ *
+ * Se devuelve con relleno de ceros a propósito: la fecha se compara como texto
+ * en varios sitios, y «2026-9-30» rompería esa comparación en silencio.
  */
-export function diaDeLaAsignacion(asignacion: Asignacion, ahora: Date): string {
-  const p = partesEnZona(ahora, asignacion.zonaHorariaDelCliente);
+export function diaEnZona(instante: Date, zona: string): string {
+  const p = partesEnZona(instante, zona);
   const dos = (n: number) => String(n).padStart(2, "0");
   return `${String(p.anio).padStart(4, "0")}-${dos(p.mes)}-${dos(p.dia)}`;
 }
 
 /**
+ * El día de la asignación: la fecha, AAAA-MM-DD, en la zona horaria de su
+ * cliente. Toda regla que diga «hoy» sobre una asignación usa esta función y
+ * ninguna otra (Vocabulario).
+ */
+export function diaDeLaAsignacion(asignacion: Asignacion, ahora: Date): string {
+  return diaEnZona(ahora, asignacion.zonaHorariaDelCliente);
+}
+
+/**
  * La misma fecha, después de comprobar que tiene la forma AAAA-MM-DD. La usan
  * LAS TRES comparaciones del módulo que son entre cadenas y no entre instantes:
- * las dos de vigencia (`motivoDe`) y la del día del aviso (`avisoDeHoy`). Las
+ * las dos de vigencia (`vigenciaEn`) y la del día del aviso (`avisoDeHoy`). Las
  * tres fallan en silencio y en la dirección peligrosa con una fecha mal
  * escrita, cada una hacia su lado: las de vigencia dejan activa una asignación
  * terminada, y la del aviso vuelve a ofrecer el botón el mismo día.
+ *
+ * Se exporta desde HU-07.2, que compara como texto dos fechas más —la
+ * `vigente_desde` de un parámetro y la `fecha` de un no reportado— y cae en el
+ * mismo agujero por el mismo motivo. La comprobación vive aquí una sola vez.
  *
  * `cual` nombra el campo en el mensaje —«del inicio», «del fin», «del aviso»—
  * para que quien lo lea sepa qué arreglar, y el caso N26 lo exige: sin él los
@@ -145,7 +173,7 @@ export function diaDeLaAsignacion(asignacion: Asignacion, ahora: Date): string {
  * pidió la columna) lanza en vez de leerse como «sin fecha de fin»: el tipo dice
  * `string | null`, y `undefined` es un error de quien consulta, no un valor.
  */
-function diaBienEscrito(fecha: string, cual: string): string {
+export function diaBienEscrito(fecha: string, cual: string): string {
   if (!FECHA_VALIDA.test(fecha)) {
     throw new Error(`La fecha «${fecha}» ${cual} no tiene la forma AAAA-MM-DD.`);
   }
@@ -158,6 +186,40 @@ function diaDeLaSemana(fecha: string): number {
   if (!m) throw new Error(`La fecha «${fecha}» no tiene la forma AAAA-MM-DD.`);
   const domingoCero = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).getUTCDay();
   return domingoCero === 0 ? 7 : domingoCero;
+}
+
+/** Dónde cae un día respecto a la vigencia de una asignación. */
+export type Vigencia = "vigente" | "todavia-no-empieza" | "ya-termino";
+
+/**
+ * Si un día está dentro de la vigencia de una asignación, y de qué lado queda
+ * si no. Un `fin` nulo es «sin fecha de fin».
+ *
+ * LAS TRES FECHAS SE VALIDAN AQUÍ, y no es adorno: la comparación es de texto,
+ * así que una fecha sin relleno de ceros falla al revés y en silencio
+ * («2026-11-25» NO es mayor que «2026-9-30» porque '1' < '9'), y una asignación
+ * terminada pasaría por activa OFRECIENDO el botón. El día evaluado se
+ * comprueba también, aunque hoy sus dos únicos orígenes son `diaEnZona`, que ya
+ * rellena los ceros: la función es exportada y no puede confiar en quien la
+ * llame. Casos N23, N24 y P23.
+ *
+ * Se comparte con HU-07.2, que tiene la misma condición 1 de su regla —el día
+ * dentro de la vigencia— con otros motivos alrededor. El que decide está aquí,
+ * una sola vez; cada regla nombra el resultado a su manera.
+ */
+export function vigenciaEn(asignacion: Asignacion, dia: string): Vigencia {
+  const hoy = diaBienEscrito(dia, "del día evaluado");
+  if (hoy < diaBienEscrito(asignacion.inicio, "del inicio")) return "todavia-no-empieza";
+  if (asignacion.fin !== null && hoy > diaBienEscrito(asignacion.fin, "del fin")) return "ya-termino";
+  return "vigente";
+}
+
+/**
+ * Si un día es uno de los días laborables de una asignación. Compartida con
+ * HU-07.2 por el mismo motivo que `vigenciaEn`.
+ */
+export function esDiaLaborable(asignacion: Asignacion, dia: string): boolean {
+  return asignacion.diasLaborables.includes(diaDeLaSemana(dia));
 }
 
 /**
@@ -318,27 +380,17 @@ function motivoDe(asignacion: Asignacion, avisos: AvisoDelDia[], ahora: Date): M
 
   // CONDICIÓN PREVIA, no motivo de la lista: fuera de su vigencia la asignación
   // no tiene horario hoy, así que decir «el horario de hoy ya terminó» sería
-  // cierto y diría menos. Estas dos salen antes que el orden decidido.
-  //
-  // LAS FECHAS SE VALIDAN AQUÍ, y no es adorno: la comparación es de texto, así
-  // que una fecha sin relleno de ceros falla al revés y en silencio
-  // («2026-11-25» NO es mayor que «2026-9-30» porque '1' < '9'), y una
-  // asignación terminada pasaría por activa OFRECIENDO el botón. Y deciden
-  // antes que las comprobaciones que sí validan. Casos N23, N24 y P23.
-  //
-  // SON DOS DE TRES, no dos de dos: la tercera comparación de texto del módulo
-  // es la del día del aviso, en `avisoDeHoy`, y aquí decía que estas dos «eran
-  // las únicas». No lo eran, y la cuarta revisión interna la encontró justo en
-  // la frase que declaraba la corrección completa. Las tres validan ya.
-  if (hoy < diaBienEscrito(asignacion.inicio, "del inicio")) return "todavia-no-empieza";
-  if (asignacion.fin !== null && hoy > diaBienEscrito(asignacion.fin, "del fin")) {
-    return "ya-termino";
-  }
+  // cierto y diría menos. Esta sale antes que el orden decidido, y los dos
+  // motivos que da son los dos de `Vigencia` por construcción del tipo.
+  // Casos N23, N24 y P23; la validación de las fechas y por qué importa están
+  // en `vigenciaEn`.
+  const vigencia = vigenciaEn(asignacion, hoy);
+  if (vigencia !== "vigente") return vigencia;
 
   // ASIGNACIÓN ACTIVA: aquí sí manda `ORDEN_DE_MOTIVOS`, en su mismo orden.
   if (avisoDeHoy(asignacion, avisos, ahora)) return "ya-aviso";
   if (ahora.getTime() > finDeHoy(asignacion, ahora).getTime()) return "horario-terminado";
-  if (!asignacion.diasLaborables.includes(diaDeLaSemana(hoy))) return "no-es-dia-laborable";
+  if (!esDiaLaborable(asignacion, hoy)) return "no-es-dia-laborable";
   return null;
 }
 

@@ -60,6 +60,7 @@ del mundo, porque a cualquier hora exactamente una de las dos está en otra fech
 **Lo que este ticket NO construye, y está declarado:** cuál es el parámetro *vigente* —el de la
 `vigente_desde` más reciente que no pasa de hoy— es el cálculo de HU-07.2; y `minutos_retraso` no
 lleva CHECK porque la especificación no lo pide y quien calcula ese número es ese mismo ticket.
+*Las dos cosas se construyeron en HU-07.2 el 30/11/2026, en `lib/no-reportado/regla.ts`.*
 
 ## Requisitos
 
@@ -106,6 +107,19 @@ es el riesgo ya aceptado en D-48 y D-58.
 - **DADO** una organización a la que, por un error de datos, le falta el margen o el intervalo vigente
 - **CUANDO** corre una ejecución
 - **ENTONCES** esa organización no se clasifica, las demás sí, y la respuesta y el registro de la ejecución dicen, con un mensaje propio, qué organización se saltó y qué parámetro le falta
+
+*Construido en HU-07.2 (30/11/2026):* `parametroVigente` y `hoyDeLaOrganizacion` en
+`lib/no-reportado/regla.ts`, con sus casos en `tests/unit/no-reportado.test.ts`. La fecha de hoy
+sale de la zona de la organización y no del servidor, y el caso que lo fija corre a las 19:30 de
+Panamá, cuando en UTC ya es el día siguiente: con la fecha del servidor regiría el parámetro de
+mañana. **Lo que falta un parámetro NO lanza, a propósito:** devuelve un resultado con su mensaje,
+porque el escenario de arriba exige que las demás organizaciones sí se clasifiquen, y lanzar
+pondría el radio del fallo en toda la llamada en vez de en una organización (control F4). Una
+`vigente_desde` imposible sí lanza —es un dato que la base no puede producir, la columna es
+`date`—, y su radio es la organización que la trae **si quien ejecuta la aísla**, como le exige el
+escenario «una organización falla» de «Ejecución recurrente»; desde esta función no se ve si lo
+hizo, y por eso queda dicho. El escenario «organización nueva» no lo cumple este código sino el
+disparador de HU-07.1, y se prueba en `tests/base/prueba-no-reportado.py`.
 
 ### Requirement: Clasificación de no reportados
 
@@ -175,6 +189,32 @@ Ejemplo de todos los escenarios: inicio a las 08:00, margen de 60 minutos, inter
 - **DADO** una asignación que empieza mañana, o que terminó ayer
 - **CUANDO** corre una ejecución hoy
 - **ENTONCES** no se crea no reportado
+
+*Construido en HU-07.2 (30/11/2026):* `clasificarAsignacion` en `lib/no-reportado/regla.ts`, con
+sus casos en `tests/unit/no-reportado.test.ts`. Los seis escenarios de arriba están, y además el
+primer segundo después del vencimiento, los minutos sin fracción, los dos bordes de la vigencia
+—el primer día y el último sí se reportan— y la fila cuya fecha es el día del cliente cuando en el
+servidor ya es otro día.
+
+**La condición 2 y los minutos no se escriben aquí: son el mismo cálculo que «puntual o llegada
+tardía» de `aviso-inicio` y se toman de allí.** Es el mismo umbral de D-68 visto por sus dos
+caras, y un solo lugar decide dónde está. Por lo mismo, la condición 1 usa las piezas de
+`lib/aviso/regla.ts` —el día en una zona, la vigencia, el día laborable, la fecha comprobada antes
+de compararla como texto—, que se exportaron en este ticket para no tener la aritmética de fechas
+en dos sitios. El módulo de HU-06.2 no cambió de comportamiento al hacerlo: sus 58 casos siguen en
+verde.
+
+**Límite declarado:** la excepción al instante único —la condición 3 se comprueba con lo que hay
+en la base al tomar el candado, no en el instante de la llamada— **no se puede cumplir ni
+incumplir desde aquí**: esta regla recibe los avisos como lista ya leída y no sabe cuándo se
+leyeron. Quien ejecuta (HU-07.3) tiene que leerlos dentro de la transacción de esa asignación. Lo
+mismo con «cada asignación en su propia transacción» y con el candado compartido: esta regla
+clasifica una asignación y nada más. Lo que esos límites cubren es parte de HU-07.3 y de la
+concurrencia de HU-07.6, no de este ticket.
+
+**Rojo primero, medido 1 a 1:** las 41 pruebas pasaron a la primera, así que se rompieron quince
+controles del producto, uno por uno, declarando antes qué casos debían ponerse en rojo. Los quince
+se cazaron. La tabla y las dos cosas que la medición enseñó están en la cabecera de la suite.
 
 ### Requirement: Un no reportado por asignación y día
 

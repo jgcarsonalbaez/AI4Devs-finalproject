@@ -22,10 +22,13 @@ una tabla que aparece o desaparece se decida a propósito y no en silencio.
 
 **Por qué las sentencias no dependen de la forma de cada tabla.** El motor
 comprueba el privilegio ANTES de mirar filas o restricciones, así que
-`... where false` basta para intentar la operación sin tocar un solo dato y
-sin tener que saber las columnas de cada tabla. Esa es la razón de que la
-lista pueda venir del catálogo: si las sentencias se escribieran a mano, la
-lista volvería a ser una copia que se desactualiza.
+`... where false` para editar y quitar, e `insert ... default values` para
+insertar, bastan para intentar la operación sin tener que saber las columnas
+de cada tabla. Esa es la razón de que la lista pueda venir del catálogo: si
+las sentencias se escribieran a mano, la lista volvería a ser una copia que se
+desactualiza. **Cada sentencia pide un solo privilegio**, y esa condición es
+la corrección del hallazgo B2 —la razón está en `orden()`—: una sentencia que
+pide dos privilegios no puede decir cuál de los dos la cortó.
 
 **Las tres operaciones y los tres roles son literales, y el caso P1 los
 clava.** Si saliera de aquí el conjunto esperado, quitar una operación
@@ -70,6 +73,11 @@ from api_local import contenido, crear_cuenta, entrar, quitar_cuenta  # noqa: E4
 # pone la batería en rojo y nombra el cambio.
 OPERACIONES = ("insertar", "editar", "quitar")
 ROLES_DE_PERSONA = ("consultor", "supervisor", "direccion")
+
+# El privilegio de la base que corresponde a cada operación del requisito. Lo
+# usa el control P4 para abrirlo. P1 comprueba que cubre las tres operaciones
+# y ninguna más, para que este diccionario no se quede atrás si cambian.
+PRIVILEGIO = {"insertar": "insert", "editar": "update", "quitar": "delete"}
 
 # Las ocho tablas de negocio al 29/11/2026. No manda la matriz —la lista la da
 # el catálogo—, manda el caso P2: si el catálogo trae una que no está aquí, o
@@ -146,23 +154,39 @@ def tablas_de_negocio() -> dict:
 
 
 def orden(tabla: str, columna: str, operacion: str) -> str:
-    """La sentencia que intenta la operación sin tocar ningún dato."""
+    """La sentencia que intenta la operación, y SOLO la operación.
+
+    La de insertar usa `default values` y no `select * from t where false`
+    (hallazgo B2 de la revisión interna del tramo 7): la segunda necesita
+    INSERT **y** SELECT, y el motor dice `permission denied for table t` sin
+    nombrar cuál faltó, así que con INSERT concedido y SELECT revocado la
+    celda pasaba en verde. Medido el 30/11/2026 sobre `public.cliente` dentro
+    de una transacción deshecha: con la sentencia vieja e INSERT abierto, la
+    celda seguía en verde; con esta, el rechazo deja de ser de privilegio y la
+    celda se pone roja. Con el privilegio cerrado —el estado de hoy— las dos
+    dan lo mismo, así que la corrección no mueve ninguna de las 72 celdas.
+    """
     if operacion == "insertar":
-        return f"insert into {tabla} select * from {tabla} where false;"
+        return f"insert into {tabla} default values;"
     if operacion == "editar":
         return f"update {tabla} set {columna} = {columna} where false;"
     return f"delete from {tabla} where false;"
 
 
-def rechaza_por_privilegio(sentencia: str, claims: dict):
+def rechaza_por_privilegio(sentencia: str, claims: dict, preparacion: str = ""):
     """¿La cortó el privilegio? Exige «permission denied», no cualquier error.
 
     Un rechazo cualquiera no sirve: a las órdenes de editar y quitar las
     cortaría también un disparador, así que aceptar cualquier error dejaría
     pasar la celda con el privilegio abierto (hallazgo 4 del tramo 5).
+
+    `preparacion` son sentencias que corren DENTRO de la transacción y ANTES
+    de cambiar de rol —por eso van ahí y no en el que llama—: es lo que usa el
+    control P4 para abrir el privilegio sin que sobreviva al caso.
     """
     sql = ("begin;\n"
-           "set local role authenticated;\n"
+           + preparacion
+           + "set local role authenticated;\n"
            f"set local request.jwt.claims = '{json.dumps(claims)}';\n"
            f"{sentencia}\n"
            "rollback;\n")
@@ -180,9 +204,11 @@ def main() -> int:
 
     p.caso("P1 las operaciones y los roles son los literales del requisito",
            OPERACIONES == ("insertar", "editar", "quitar")
-           and ROLES_DE_PERSONA == ("consultor", "supervisor", "direccion"),
+           and ROLES_DE_PERSONA == ("consultor", "supervisor", "direccion")
+           and tuple(PRIVILEGIO) == OPERACIONES,
            f"{len(OPERACIONES)} operaciones × {len(ROLES_DE_PERSONA)} roles = "
-           f"{len(OPERACIONES) * len(ROLES_DE_PERSONA)} celdas por tabla")
+           f"{len(OPERACIONES) * len(ROLES_DE_PERSONA)} celdas por tabla; "
+           f"cada operación con su privilegio ({', '.join(PRIVILEGIO.values())})")
 
     tablas = tablas_de_negocio()
     sobran = sorted(set(tablas) - set(TABLAS_CONOCIDAS))
@@ -220,20 +246,51 @@ def main() -> int:
         # no se intentó encogería los dos lados de la resta (hallazgo 4).
         # Control de N1: que esas 72 celdas midan algo. Con el privilegio
         # abierto —dentro de una transacción que se deshace, así que el permiso
-        # no sobrevive al caso— la misma orden PASA. Sin este control, un verde
-        # de N1 no distinguiría «el privilegio la corta» de «la orden no hacía
-        # nada»: es la familia del hallazgo 4, un caso que pasa por el motivo
-        # equivocado.
-        tabla_control = sorted(tablas)[0]
-        r = psql("begin;\n"
-                 f"grant insert on {tabla_control} to authenticated;\n"
-                 "set local role authenticated;\n"
-                 f"{orden(tabla_control, tablas[tabla_control], 'insertar')}\n"
-                 "rollback;\n")
-        p.caso(f"P4 control de N1: con el privilegio abierto, la orden de insertar en "
-               f"{tabla_control} sí pasa",
-               r.returncode == 0,
-               "la base la aceptó" if r.returncode == 0 else primera(r.stderr))
+        # no sobrevive al caso— la celda DEJA DE DECIR que la cortó el
+        # privilegio. Sin este control, un verde de N1 no distinguiría «el
+        # privilegio la corta» de «la orden no hacía nada»: es la familia del
+        # hallazgo 4, un caso que pasa por el motivo equivocado.
+        #
+        # Corregido por el hallazgo B4 de la revisión interna del tramo 7, en
+        # las tres cosas que le faltaban. (a) Afirmaba que la orden «pasa», y
+        # eso solo era cierto porque la sentencia vieja no insertaba ninguna
+        # fila: con la de B2 la corta la REGLA, que es un rechazo legítimo y
+        # no de privilegio. Lo que el control necesita no es que pase, sino
+        # que la celda se ponga roja. (b) Corría sin el pase que N1 sí pone,
+        # así que no medía en las mismas condiciones. (c) Controlaba 1 de las
+        # 24 sentencias; ahora las 24 —ocho tablas por tres operaciones—. Los
+        # tres roles comparten el rol de la base, así que repetirlo por rol
+        # sería la misma medición tres veces: es el límite declarado arriba.
+        rol_control = ROLES_DE_PERSONA[0]
+        sin_control = []
+        for tabla in sorted(tablas):
+            for operacion in OPERACIONES:
+                abierto, _ = rechaza_por_privilegio(
+                    orden(tabla, tablas[tabla], operacion), claims[rol_control],
+                    preparacion=f"grant {PRIVILEGIO[operacion]} on {tabla} to authenticated;\n")
+                if abierto:
+                    sin_control.append(f"{tabla}.{operacion}")
+        p.caso("P4 control de N1: con el privilegio abierto, ninguna de las 24 celdas "
+               "sigue diciendo que la cortó el privilegio",
+               not sin_control,
+               f"{24 - len(sin_control)} de 24 celdas distinguen"
+               + (f"; NO distinguen {sin_control}" if sin_control else ""))
+
+        # Control del control: que P4 no haya dejado abierto nada. Abre el
+        # privilegio 24 veces dentro de transacciones que se deshacen, y que
+        # se deshicieran es justo lo que nadie volvía a medir (hallazgo B4).
+        abiertos = psql(
+            "select n.nspname || '.' || c.relname || '.' || p.priv from pg_class c "
+            "join pg_namespace n on n.oid = c.relnamespace "
+            "cross join (values ('insert'), ('update'), ('delete')) p(priv) "
+            "where c.relkind in ('r', 'p') and n.nspname not in ("
+            + ", ".join(f"'{e}'" for e in ESQUEMAS_AJENOS)
+            + ") and has_table_privilege('authenticated', c.oid, p.priv);")
+        quedaron = [l for l in abiertos.stdout.strip().splitlines() if l]
+        p.caso("P5 P4 no dejó ningún privilegio de escritura abierto al salir",
+               abiertos.returncode == 0 and not quedaron,
+               "ninguna tabla de negocio tiene insert, update ni delete para authenticated"
+               if not quedaron else f"quedaron abiertos: {quedaron}")
 
         esperadas = {(t, r, o) for t in tablas for r in ROLES_DE_PERSONA for o in OPERACIONES}
         faltan = sorted(esperadas - celdas)

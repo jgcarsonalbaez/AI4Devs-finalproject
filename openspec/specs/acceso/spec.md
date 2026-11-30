@@ -987,12 +987,26 @@ persona— y exige que el rechazo diga «permission denied», no cualquier error
 las ocho tablas**, las 45 que faltaban incluidas. **La lista de tablas la da el catálogo**, con la
 misma regla de exclusión que la comprobación de estructura y no una lista escrita en la prueba, que
 es lo que este requisito pide: una tabla de negocio nueva entra sola en la matriz, y el caso **P2**
-la nombra si aparece o desaparece sin declararse. Las sentencias llevan `where false` y no tocan
-ningún dato: el motor comprueba el privilegio antes de mirar filas, y eso es lo que permite que no
-dependan de la forma de cada tabla. El caso **P1** clava las dos listas literales del requisito —si
-alguien quita una operación, la batería se pone roja en vez de encoger los dos lados de la resta,
-que era el hallazgo 4— y el caso **P4** comprueba que las celdas midan algo: con el privilegio
-abierto dentro de una transacción que se deshace, la misma orden pasa.
+la nombra si aparece o desaparece sin declararse. **Cada sentencia pide un solo privilegio** —
+`default values` para insertar, `where false` para editar y quitar—: el motor comprueba el
+privilegio antes de mirar filas, y eso es lo que permite que no dependan de la forma de cada tabla,
+pero un `permission denied` no dice **cuál** de dos privilegios faltó, así que una sentencia que
+pidiera dos dejaría pasar la celda con el de escritura abierto. El caso **P1** clava las dos listas
+literales del requisito —si alguien quita una operación, la batería se pone roja en vez de encoger
+los dos lados de la resta, que era el hallazgo 4—, el caso **P4** comprueba que las **24
+sentencias** midan algo —con el privilegio abierto dentro de una transacción que se deshace, la
+celda deja de decir que la cortó el privilegio— y el caso **P5** vuelve a medir que P4 no dejó
+ninguno abierto.
+
+*Corregido el 30/11/2026 por los hallazgos **B2** y **B4** de la revisión interna del tramo 7.* La
+sentencia de insertar era `insert into t select * from t where false`, que necesita INSERT **y**
+SELECT: medido sobre `public.cliente` con INSERT concedido y SELECT revocado, la celda seguía en
+verde. Y P4 afirmaba que con el privilegio abierto la orden «pasa», cosa que solo era cierta porque
+aquella sentencia no insertaba ninguna fila; con la corregida la corta la **regla**, que es un
+rechazo legítimo. Lo que el control necesita no es que la orden pase, sino que la celda se ponga
+roja, y eso es lo que afirma ahora, sobre las 24 sentencias y con el mismo pase que ponen las
+celdas. Con el privilegio cerrado —el estado de hoy— las dos sentencias dan lo mismo: las 72 celdas
+no se movieron.
 
 **Límite declarado de esa matriz:** los tres roles de persona comparten el mismo rol de la base,
 `authenticated` —el rol de la aplicación viaja en el pase, no en la conexión—, así que las nueve

@@ -1,0 +1,99 @@
+# Revisión interna del tramo 7 — paso 7 del control G6
+
+**Fecha:** 30/11/2026 · **Alcance:** `3c95f2d..83da4a4` (el tramo 7 completo, antes de la ronda de
+Thibaut) · **Quién:** dos agentes **sin el contexto de la sesión** que construyó el tramo, con las
+mismas instrucciones que usa Thibaut (`scripts/revisor-adversarial/instrucciones-adversarial.md`),
+uno por capa: código y especificaciones, base de datos e integración continua.
+
+**Por qué existe este paso.** Lo pide el control **G6** del charter: *«Un agente sin el contexto de
+la sesión revisa solo los cambios, con las mismas instrucciones que usa Thibaut. Lo que encuentre se
+corrige con los pasos 4 a 6 antes de enviar. No sustituye a Thibaut.»* Nació en el tramo 4, cuando
+diez correcciones generaron once hallazgos nuevos.
+
+**Resultado: 21 hallazgos** — 1 crítico, 7 altos, 13 medios. Es el número más alto de cualquier
+revisión interna del proyecto, y eso es un dato sobre cómo se construyó el tramo, no solo sobre el
+tramo: seis commits en cinco horas de madrugada, con la verificación corriendo detrás de la
+construcción.
+
+**Ninguno de los 21 lo encontró la construcción.** Dos los había declarado como límite, pero
+declarados al revés: decían menos de lo que el defecto era.
+
+---
+
+## Cómo se lee la disposición
+
+Cada hallazgo recibe una de tres respuestas, como la respuesta de la gerencia en una auditoría:
+**corregido**, **riesgo aceptado** (real, pero corregirlo es desproporcionado; se escribe por qué) o
+**descartado** (no es real; se escribe por qué). Y una cuarta que no es respuesta sino espera:
+**decisión de la Dirección**, cuando el arreglo cambia una regla de negocio o una norma del método.
+
+---
+
+## Capa de base de datos e integración continua
+
+| # | Severidad | Hallazgo | Disposición |
+|---|---|---|---|
+| B1 | **CRÍTICO** | `rechaza()` exigía `motivo` solo si hubo error. Sin error y con el dato igual devolvía «rechazado» sin mirar el motivo: seis de las nueve celdas de `usuario_rol` pasaban en verde **con el privilegio abierto**. El hallazgo 4 del tramo 5 reabierto en la otra rama de la misma función que lo corrigió | **Corregido** · `7acbb1e` |
+| B2 | ALTO | La celda «insertar» de la matriz usa `insert into t select * from t where false`, que necesita INSERT **y** SELECT; el mensaje del motor no dice qué privilegio faltó, y `primera()` descarta el `HINT`, que es lo único que lo nombra. Con INSERT concedido y SELECT revocado la celda pasaría en verde | Pendiente |
+| B3 | ALTO | Las ocho celdas del bloque Y (sesión cerrada) son ceros **sin su positivo**: nada prueba que esa cuenta, con la sesión abierta, vería alguna fila. El propio fichero prohíbe el cero sin control. Demostrado multicausal: un pase sin fila en `usuario` da los mismos ocho ceros | Pendiente |
+| B4 | ALTO | P4 abre un privilegio dentro de una transacción que se deshace y **nada vuelve a medir que se cerró**; corre sin el pase que sí pone N1; y controla 1 de las 72 celdas, no las 72 | Pendiente |
+| B5 | ALTO | Las dos pruebas nuevas no consultan `limpieza_incompleta()`, así que pueden salir en verde dejando cuentas en el servicio de autenticación; y crean las cuentas **fuera** del `try`, de modo que un fallo en la segunda deja la primera sin limpiar y sin mensaje | Pendiente |
+| B6 | MEDIO | «El rol de la aplicación viaja en el pase» es **falso** —lo lee `tengo_rol` de `usuario_rol` por `auth.uid()`—, y las tres cuentas no reciben rol de aplicación: las 72 celdas no ejercitan «con cada uno de los tres roles» | **Corregido** · `7acbb1e` |
+| B7 | MEDIO | La lista de esquemas ajenos vive en **tres copias** y nada las compara. El acotador declarado (P1/P2) solo cubre una dirección: un esquema que esté en la copia y no en `estructura.sql` excluye sus tablas **en silencio** | Pendiente |
+| B8 | MEDIO | La CI pasó a correr el directorio `tests/integration` completo, pero nada comprueba que toda suite de ahí tenga su guardia de obligatoriedad: una tercera suite sin ella se saltaría en silencio con el trabajo en verde | Pendiente |
+| B9 | MEDIO | P3 elige la regla restrictiva a quitar con un `ORDER BY` que no es total y colapsa duplicados en un diccionario; y controla 1 de las 8 tablas | Pendiente |
+| B10 | MEDIO | El `setup()` de los escenarios sigue sembrando fechas con `current_date` en los mismos ficheros cuya corrección del día dice lo contrario. Sin efecto hoy —ninguna restricción compara contra el «hoy» de la organización—, pero es la misma deuda en los sitios que el commit no tocó | Pendiente |
+| B11 | MEDIO | La mitad «ver» del requisito «Matriz de permisos» no tiene mecanismo de completitud, y el tachado cierra con «ya no faltan» sin acotarlo a las celdas de escritura | Pendiente |
+
+**Dos sospechas que el revisor no pudo demostrar y quedan anotadas:** que `insert … select *` fallaría
+en el análisis ante una columna generada —hoy ninguna tabla de `public` tiene una—, y una frase del
+readme dentro de la ficha histórica del tramo 4, que puede ser deliberada por la regla de no
+reescribir registros.
+
+---
+
+## Capa de código y especificaciones
+
+| # | Severidad | Hallazgo | Disposición |
+|---|---|---|---|
+| C1 | ALTO | El tipo `MotivoDeNoReportar`, sus seis valores y su orden son regla de negocio que **ninguna especificación declara**; la cabecera se autoriza citando una decisión de otra capability (D-107, que es del requisito «Motivo cuando no hay botón» de `aviso-inicio`). Verificado: cero apariciones en `openspec/` | **Decisión de la Dirección** |
+| C2 | ALTO | `parametroVigente` **sí** dependía del orden de la lista: con un valor no numérico el comparador devuelve `NaN`, tratado como `0`, y `sort` estable deja ganar a la primera fila. La cabecera afirmaba lo contrario | **Corregido** · `7acbb1e` |
+| C3 | ALTO | El dominio declarado de `clasificarAsignacion` enumeraba tres causas de excepción y son **seis**; y atribuía la comprobación del margen a `vencimientoDelMargen`, que este módulo no importa ni llama. Una de las causas daba un mensaje **falso**: un instante inválido culpaba a una zona que existe | **Corregido** · `7acbb1e` (la causa del margen queda **declarada**, no corregida: adelantarla cambiaría el motivo de casos ya probados; candidato a H-5) |
+| C4 | MEDIO | «Entonces solo pueden caer N7 y N9» es falso: el control roto vive en código compartido y caen **cuatro** (también P20 y P22 de `aviso.test.ts`). La medición corrió una sola suite y se reportó como «los controles del producto» | **Corregido** · `7acbb1e` |
+| C5 | MEDIO | «Lo fija el caso P7»: P7 es «cada clave se queda con lo suyo» y no toca el margen. Lo fijan N7 y N9 | **Corregido** · `7acbb1e` |
+| C6 | MEDIO | El dominio del margen en el código (acepta 0) es más ancho que el del modelo de datos (`CHECK margen > 0`), y **ninguna prueba afirma el invariante de los minutos** —ni `>= 1` ni `>= 0`—, que la respuesta de la ronda 1 del tramo 6 asignó explícitamente a HU-07.2 | Pendiente |
+| C7 | MEDIO | `CLAUDE.md` §4 del proyecto pide que el primer commit del ticket sean **los tests fallando** y el segundo el código. HU-07.2 fue un solo commit, y la cabecera lo admite: «las 41 pasaron a la primera». El sustituto —romper quince controles— no está autorizado en ninguna decisión | **Decisión de la Dirección** |
+| C8 | MEDIO | La especificación declaraba 62 casos de `prueba-no-reportado.py` y son 70, en el documento que manda sobre el readme | **Corregido** · `7acbb1e` |
+| C9 | MEDIO | «Las dos comparan fechas como texto, así que las dos comprueban la forma antes» no es cierto siempre: `some` corta en el primer verdadero y la segunda fila no se valida. Efecto inocuo, afirmación de más | Pendiente |
+| C10 | MEDIO | «Si el módulo añade una tabla, entra sola» promete cobertura automática: entra en el bucle, pero la siembra es a mano, así que la primera tabla nueva pone en rojo P1 y los dos casos de su pareja. El fallo es ruidoso —eso está bien—, la frase no | Pendiente |
+
+**Lo que el revisor de código comprobó y NO resultó defecto**, que vale registrar porque son las
+afirmaciones que más costaba sostener: el refactor de `lib/aviso/regla.ts` **no mueve comportamiento**
+(reconstruido línea a línea, no solo por los 58 casos en verde); la aritmética de zonas hace lo que
+D-81 y D-48/D-58 mandan, y el riesgo D-79 se comporta como está declarado; las seis comparaciones de
+texto pasan por su comprobación de forma; el radio de «falta el parámetro» está bien resuelto; y la
+cabecera de `tests/integration/separacion.test.ts` declara y mide que **no prueba lo que su nombre
+sugiere**, que es lo contrario de un hallazgo.
+
+**Lo que ninguno de los dos pudo verificar:** las mediciones de HU-03.3 que necesitan la base
+levantada quedaron sin verificación independiente en la capa de código, y el revisor de base no
+ejecutó la mitad «quitar» del crítico B1 porque el gate BORRAR del proyecto detuvo el comando. Las
+trece filas restantes de la tabla de quince roturas se leyeron, no se ejecutaron una por una.
+
+---
+
+## Las dos que esperan decisión de la Dirección
+
+**C1 — los motivos no tienen autoridad en la especificación.** El arreglo es añadir al requisito
+«Clasificación de no reportados» los seis motivos y su orden, con su fundamento, y eso es cambiar la
+especificación: lo aprueba la Dirección. La alternativa es al revés —que el módulo no devuelva
+motivo, solo si entra o no—, y entonces hay que quitar cuatro casos y decidir qué registra la
+ejecución. **Lo que no se puede dejar:** comportamiento probado que ningún documento gobierna, porque
+el día que HU-07.3 o HU-08 decidan otro orden no habrá dónde mirar quién tiene razón.
+
+**C7 — la norma de los dos commits no se cumplió.** No se puede corregir hacia atrás: la historia es
+la historia. Las salidas son dos: **Dispensa** formal (norma afectada, paliativo —los quince
+controles rotos uno por uno—, solución definitiva y fechas), que es el mecanismo que el charter ya
+tiene para el atajo con el reloj puesto; o **declararlo cumplido por otra vía**, y entonces la norma
+se reescribe para decir qué vale como equivalente. Lo que el charter no admite es la omisión
+silenciosa.

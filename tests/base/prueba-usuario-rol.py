@@ -207,17 +207,30 @@ class Escenario:
         piel = self.como(quien) if quien else ""
         return psql(f"begin;\n{self.setup(**kw)}\n{piel}\n{sentencias}\nrollback;\n")
 
-    def rechaza(self, sentencias: str, quien: str, comprobacion: str, esperado: str, **kw):
+    def rechaza(self, sentencias: str, quien: str, comprobacion: str, esperado: str,
+                motivo: str = None, **kw):
         """¿La base rechazó el cambio? Devuelve (sí o no, qué pasó).
 
         Rechazado quiere decir una de dos: la base dio error, o no dio error y
         el dato siguió igual. Un cambio que la regla corta sin error no deja
         huella, y comprobarlo es la única forma de distinguirlo de uno que pasó.
+
+        `motivo` exige ADEMÁS que el error diga eso, sin distinguir mayúsculas.
+        Sin él cualquier error cuenta como rechazo, que es lo que corresponde
+        cuando lo que corta es un disparador o una regla, con su mensaje propio
+        (N13 a N18, N23 a N27). Con él —«permission denied» en la matriz de
+        `usuario_rol`— se distingue «lo rechazó el privilegio» de «lo rechazó
+        otra cosa», que es lo que la especificación afirma de esas nueve celdas
+        y la batería no comprobaba: hallazgo 4 de la revisión interna del
+        tramo 5.
         """
         piel = self.como(quien) if quien else ""
         r = psql(f"begin;\n{self.setup(**kw)}\n{piel}\n{sentencias}\n{comprobacion}\nrollback;\n")
         if r.returncode != 0:
-            return True, primera(r.stderr)
+            error = primera(r.stderr)
+            if motivo and motivo.lower() not in error.lower():
+                return False, f"rechazado, pero no por «{motivo}»: {error}"
+            return True, error
         encontrado = r.stdout.strip().splitlines()
         if len(encontrado) != 1:
             return False, f"la comprobación no dio una sola línea: {encontrado}"
@@ -472,18 +485,31 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
                        cuantos_roles, "8"),
         }
         QUIENES = {"cons1": "el consultor", "sup1": "el supervisor", "dir1": "la dirección"}
+        # La lista literal de la especificación («Matriz de permisos», estado en
+        # HU-02.1): las tres operaciones por cada uno de los tres roles, y el
+        # rechazo por «permission denied», no por una regla. Se escribe aquí a
+        # propósito, SEPARADA de los diccionarios que generan los casos: cuando
+        # el conjunto esperado salía de ellos, quitar una operación encogía los
+        # dos lados de la resta y N30 pasaba igual —medido por mutación el
+        # 28/11: verde imprimiendo «6 de 9 celdas», el veredicto contradiciendo
+        # el dato que él mismo imprime—. Hallazgo 4 de la revisión interna del
+        # tramo 5, condición previa de las 45 celdas de D-108.
+        MATRIZ_SEGUN_LA_SPEC = {(q, o) for q in ("cons1", "sup1", "dir1")
+                                for o in ("insertar", "editar", "quitar")}
         celdas = set()
         for quien, etiqueta in QUIENES.items():
             for operacion, (sentencia, comprobacion, esperado) in OPERACIONES.items():
-                ok, detalle = e.rechaza(sentencia, quien, comprobacion, esperado)
+                ok, detalle = e.rechaza(sentencia, quien, comprobacion, esperado,
+                                        motivo="permission denied")
                 p.caso(f"N29.{quien}.{operacion} usuario_rol: {etiqueta} no puede {operacion} con su sesión",
                        ok, detalle)
                 if ok:
                     celdas.add((quien, operacion))
-        faltan = sorted({(q, o) for q in QUIENES for o in OPERACIONES} - celdas)
+        faltan = sorted(MATRIZ_SEGUN_LA_SPEC - celdas)
         p.caso("N30 la matriz de usuario_rol está completa: las tres operaciones por cada rol",
                not faltan,
-               f"{len(celdas)} de 9 celdas" + (f"; falta {faltan}" if faltan else ""))
+               f"{len(celdas)} de {len(MATRIZ_SEGUN_LA_SPEC)} celdas"
+               + (f"; falta {faltan}" if faltan else ""))
 
         # ---------------------------------------------------------------
         # 4. Los disparadores de los roles de la asignación.

@@ -241,6 +241,56 @@ def main() -> int:
                     sys.stderr = real
                 caso(f"{ident} esquemas_ajenos() se detiene con nuestro mensaje si el "
                      f"fichero {que}", paro, motivo.replace("\n", " "))
+
+            # ---------------------------------------------------------------
+            # Hallazgo 4 de la ronda 1 de Thibaut sobre el tramo 7
+            # (30/11/2026). El lector no entendía el bloque: con
+            # `re.findall` cogía cualquier texto con forma de fila, también
+            # DENTRO DE UN COMENTARIO. PostgreSQL ignora esa fila y el lector
+            # la incluía, así que las dos fuentes decían cosas distintas: la
+            # comprobación SQL trataría esas tablas como de negocio y las dos
+            # baterías Python las excluirían en silencio. P2 tampoco lo vería,
+            # porque esas tablas nunca entrarían en su catálogo.
+            # ---------------------------------------------------------------
+            cabecera = "WITH\najenos(esquema, categoria) AS (VALUES\n"
+            comentada = Path(carpeta) / "fila-comentada.sql"
+            comentada.write_text(
+                cabecera
+                + "  ('auth', 'servicio de autenticación'),\n"
+                + "  -- ('mi_esquema', 'categoria')\n"
+                + "  ('supabase_migrations', 'propio motor')\n)\nselect 1;\n",
+                encoding="utf-8")
+            base_local.ESTRUCTURA = comentada
+            try:
+                leida_c = base_local.esquemas_ajenos()
+                detalle_c = f"leyó {len(leida_c)}: {', '.join(leida_c)}"
+                ok_c = "mi_esquema" not in leida_c and "auth" in leida_c \
+                    and "supabase_migrations" in leida_c
+            except SystemExit as e:
+                leida_c, ok_c, detalle_c = (), False, f"se detuvo: {e}"
+            caso("N18 esquemas_ajenos() NO lee una fila comentada, y sí las de alrededor "
+                 "(el motor ignora la comentada: las dos fuentes tienen que coincidir)",
+                 ok_c, detalle_c)
+
+            # Y la otra mitad del hallazgo: que una lectura que no entiende una
+            # línea **se detenga** en vez de degradarse en parte y en silencio.
+            rara = Path(carpeta) / "linea-rara.sql"
+            rara.write_text(
+                cabecera
+                + "  ('auth', 'servicio de autenticación'),\n"
+                + "  esto no es una fila que yo entienda,\n"
+                + "  ('supabase_migrations', 'propio motor')\n)\nselect 1;\n",
+                encoding="utf-8")
+            base_local.ESTRUCTURA = rara
+            try:
+                base_local.esquemas_ajenos()
+                motivo_r, paro_r = "DEVOLVIÓ una lista en vez de detenerse", False
+            except SystemExit as e:
+                motivo_r = str(e).replace("\n", " ")
+                paro_r = "no entiendo" in motivo_r
+            caso("N19 esquemas_ajenos() se detiene con nuestro mensaje ante una línea del "
+                 "bloque que no entiende, en vez de leer el resto a medias",
+                 paro_r, motivo_r)
     finally:
         base_local.ESTRUCTURA = estructura_original
 

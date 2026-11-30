@@ -34,6 +34,13 @@ def _ruta_corta(ruta: Path) -> str:
         return str(ruta)
 
 
+# Una fila del bloque `ajenos`, entera y sola en su línea: el esquema, su
+# categoría, la coma opcional de la última, y un comentario al final si lo
+# lleva —el motor también lo acepta ahí, y si no lo admitiéramos las dos
+# fuentes dejarían de coincidir por una nota—. Nada más pasa.
+_FILA_AJENA = re.compile(r"^\s*\(\s*'([^']*)'\s*,\s*'([^']*)'\s*\)\s*,?\s*(?:--.*)?$")
+
+
 def esquemas_ajenos() -> tuple:
     """La lista cerrada de esquemas ajenos, LEÍDA de `estructura.sql`.
 
@@ -58,7 +65,34 @@ def esquemas_ajenos() -> tuple:
         sys.exit(f"ERROR: {_ruta_corta(ESTRUCTURA)} ya no declara el bloque "
                  "`ajenos(esquema, categoria) AS (VALUES ...)`. Sin él no sé qué esquemas "
                  "son ajenos, y adivinarlo dejaría tablas fuera de las pruebas sin avisar.")
-    nombres = tuple(re.findall(r"\(\s*'([^']+)'", bloque.group(1)))
+    # EL BLOQUE SE LEE LÍNEA A LÍNEA Y CON UN PATRÓN CERRADO, no con un
+    # `findall` sobre el texto (hallazgo 4 de la ronda 1 de Thibaut sobre el
+    # tramo 7, 30/11/2026). El `findall` no entendía el `VALUES`: cogía
+    # cualquier texto con forma de fila, también dentro de un comentario, así
+    # que `-- ('mi_esquema', 'categoria')` entraba en la lista mientras
+    # PostgreSQL lo ignoraba. Las dos fuentes decían entonces cosas distintas:
+    # la comprobación SQL trataría esas tablas como de negocio y las dos
+    # baterías Python las excluirían EN SILENCIO.
+    #
+    # Dos reglas, y la segunda es la que importa: un comentario de línea
+    # entera se salta —igual que lo salta el motor, para que las dos fuentes
+    # coincidan— y **cualquier otra línea que el patrón no reconozca detiene
+    # la lectura**. No se lee a medias: una lista parcial no se nota, y
+    # adivinar qué quiso decir una línea es decidir con un dato que no
+    # entendemos.
+    nombres = []
+    for linea in bloque.group(1).splitlines():
+        if not linea.strip() or linea.lstrip().startswith("--"):
+            continue
+        fila = _FILA_AJENA.match(linea)
+        if not fila:
+            sys.exit(f"ERROR: en el bloque `ajenos` de {_ruta_corta(ESTRUCTURA)} hay una "
+                     f"línea que no entiendo:\n  {linea.strip()}\n"
+                     "Cada fila va como ('esquema', 'categoria'), una por línea. Me detengo "
+                     "en vez de leer el resto: una lista a medias no se nota, y dejaría "
+                     "tablas fuera de las pruebas sin avisar.")
+        nombres.append(fila.group(1))
+    nombres = tuple(nombres)
     if not nombres:
         sys.exit(f"ERROR: el bloque `ajenos` de {_ruta_corta(ESTRUCTURA)} no trae "
                  "ningún esquema. Una lista vacía haría pasar por «de negocio» a todos "

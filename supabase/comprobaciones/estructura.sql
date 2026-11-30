@@ -22,7 +22,10 @@
 --
 -- LÍMITES DECLARADOS
 --   - Prueba que la regla existe y que está escrita como se pide; que no deje
---     pasar datos lo prueban los casos con dos organizaciones (HU-03.3).
+--     pasar datos lo prueban los casos con dos organizaciones (HU-03.3), en
+--     tests/base/prueba-separacion-datos.py, que recorre este mismo catálogo
+--     con la misma regla de exclusión y exige por cada tabla una fila propia
+--     vista y ninguna ajena.
 --   - «Puede omitir las reglas» cubre BYPASSRLS y superusuario, en el rol o en
 --     cualquier rol que pueda asumir con SET ROLE (directo o en cadena), y el privilegio
 --     TRUNCATE, que vacía una tabla sin pasar por ellas. TRIGGER y

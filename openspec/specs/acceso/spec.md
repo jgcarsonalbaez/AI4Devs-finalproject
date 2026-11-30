@@ -632,6 +632,26 @@ como se pide (restrictiva, para toda orden y todo rol, con la función de organi
 escribir), no que se comporte bien. Que no deje pasar datos lo prueban los escenarios con dos
 organizaciones.
 
+*Cerrado en HU-03.3 (30/11/2026):* esos escenarios son
+`tests/base/prueba-separacion-datos.py`, con dato en las dos organizaciones y **la lista de tablas
+leída del catálogo**, con la misma regla de exclusión que la comprobación de estructura: una tabla
+de negocio nueva entra sola en el recorrido. Por cada tabla y **por los dos lados** —la dirección de
+A mirando B y la de B mirando A— van dos casos: ve al menos una fila propia y ninguna de la otra
+organización. El positivo es parte del control y no un adorno: una tabla vacía, un pase sin permiso
+de lectura o un filtro mal escrito dan cero igual que una regla que funciona, así que el caso **P2**
+falla nombrando la tabla que no tenga dato sembrado en las dos. El mirador es la dirección porque es
+el único rol que ve las ocho tablas de su organización: si el rol más amplio no cruza, ninguno cruza;
+lo que cada rol ve dentro de su organización lo prueban las reglas por rol. El caso **P3** comprueba
+que lo que corta sea la regla y no el vacío: quitada la restrictiva de una tabla dentro de una
+transacción que se deshace, la misma consulta sí devuelve la fila ajena. Los escenarios «usuario
+desactivado con pase vigente» y «pase de una sesión cerrada» se miran con datos en **todas** las
+tablas, y en los dos no se ve **ninguna** fila, tampoco las propias. **Lo que esa prueba no cubre,
+declarado:** la parte «ni cambia nada» de estos escenarios, porque en esta entrega el privilegio
+corta toda escritura antes de mirar filas —un intento sobre una fila ajena y uno sobre una propia
+fallan igual, con `permission denied`—, así que el caso no distinguiría organizaciones; eso lo
+prueban las 72 celdas de la matriz de HU-02.4, y cuando una tabla admita escritura su ticket agrega
+el caso de cruce al cambiar.
+
 #### Scenario: consulta directa a la base
 - **DADO** dos organizaciones con datos
 - **CUANDO** un usuario de la organización A consulta directamente cualquier tabla de negocio
@@ -677,7 +697,24 @@ Origen: HU-03.CA-1, HU-03.CA-3, HU-03.CA-4, D-59.
 por `fetch` directo a la API de la base, ni un `from` sacado del cliente o llamado con `.call`
 (límite declarado en el módulo). Las operaciones que se llaman como función, como el registro del
 aviso, entran a este módulo con su ticket (HU-06.3). **Límite declarado:** se prueba con un cliente falso; con la base
-real y dos organizaciones lo prueba HU-03.3. La identidad de quien pregunta la entrega «Sesión
+real y dos organizaciones lo prueba HU-03.3.
+
+*Cerrado en HU-03.3 (30/11/2026), y con una precisión que hay que leer:*
+`tests/integration/separacion.test.ts` corre las mismas funciones contra la base local, con una
+sesión de verdad y filas de dos organizaciones, recorriendo la constante `TABLAS` que el propio
+módulo exporta —así, si el módulo añade una tabla, entra sola—. Por cada tabla comprueba que llegan
+filas propias y que ninguna de las que llegan es de la otra organización, y que una fila ajena
+pedida por su identificador responde **exactamente** lo mismo que una que no existe, en código y en
+mensaje. **Medido al construirlo:** con el filtro de organización del módulo quitado por completo,
+esa suite **sigue en verde**, porque la regla de la base tapa el defecto; también sigue verde con la
+clave de servicio en lugar de la anónima, porque el rol lo fija el pase del `Authorization` y no la
+apikey. Es decir que **no prueba que el código filtre**: eso lo prueba `tests/unit/separacion.test.ts`
+con el cliente falso, que con esa misma rotura pone cuatro casos en rojo, y la regla de la base por
+sí sola la prueba `tests/base/prueba-separacion-datos.py` con su control P3. Lo que la suite de
+integración aporta, y ninguna de las otras dos, es el resultado de punta a punta con el cableado
+real —entrar con el cliente oficial, las cookies, la identidad que sale de la sesión y el pase de
+verdad contra la base—: es la única que corre las dos capas juntas, así que es la que puede cazar un
+defecto que aparezca en la unión y no en ninguna de las partes. La identidad de quien pregunta la entrega «Sesión
 vigente» (HU-01.2), que la obtiene con `leerMiUsuario`: la única lectura del módulo que no sale
 filtrada por organización, porque es la que la produce; la regla restrictiva de la base sigue
 cortando.

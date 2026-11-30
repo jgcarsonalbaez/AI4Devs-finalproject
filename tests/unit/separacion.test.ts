@@ -5,7 +5,14 @@
 //
 // La base se reemplaza por un cliente falso que anota los filtros que recibe:
 // aquí se prueba la regla del código. Con la base real y dos organizaciones lo
-// prueba HU-03.3 (tramo 7).
+// prueba HU-03.3 (tramo 7), en `tests/integration/separacion.test.ts`.
+//
+// Y esta suite no es redundante con aquélla, al contrario: medido el
+// 30/11/2026, con el filtro de organización de `consultar` quitado por
+// completo, la de integración SIGUE EN VERDE —la regla de la base tapa el
+// defecto— y la que pone cuatro casos en rojo es esta. El cliente falso es lo
+// único que aísla la capa del código, así que es aquí donde se prueba que el
+// código filtra.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";

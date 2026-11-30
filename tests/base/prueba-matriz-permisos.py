@@ -22,9 +22,9 @@ una tabla que aparece o desaparece se decida a propósito y no en silencio.
 
 **Por qué las sentencias no dependen de la forma de cada tabla.** El motor
 comprueba el privilegio ANTES de mirar filas o restricciones, así que
-`... where false` para editar y quitar, e `insert ... default values` para
-insertar, bastan para intentar la operación sin tener que saber las columnas
-de cada tabla. Esa es la razón de que la lista pueda venir del catálogo: si
+`insert ... default values`, `update ... set c = null where false` y
+`delete ... where false` bastan para intentar la operación sin tener que saber
+las columnas de cada tabla. Esa es la razón de que la lista pueda venir del catálogo: si
 las sentencias se escribieran a mano, la lista volvería a ser una copia que se
 desactualiza. **Cada sentencia pide un solo privilegio**, y esa condición es
 la corrección del hallazgo B2 —la razón está en `orden()`—: una sentencia que
@@ -152,20 +152,31 @@ def tablas_de_negocio() -> dict:
 def orden(tabla: str, columna: str, operacion: str) -> str:
     """La sentencia que intenta la operación, y SOLO la operación.
 
-    La de insertar usa `default values` y no `select * from t where false`
-    (hallazgo B2 de la revisión interna del tramo 7): la segunda necesita
-    INSERT **y** SELECT, y el motor dice `permission denied for table t` sin
-    nombrar cuál faltó, así que con INSERT concedido y SELECT revocado la
-    celda pasaba en verde. Medido el 30/11/2026 sobre `public.cliente` dentro
-    de una transacción deshecha: con la sentencia vieja e INSERT abierto, la
-    celda seguía en verde; con esta, el rechazo deja de ser de privilegio y la
-    celda se pone roja. Con el privilegio cerrado —el estado de hoy— las dos
-    dan lo mismo, así que la corrección no mueve ninguna de las 72 celdas.
+    Cada sentencia pide **un solo** privilegio, y eso hay que construirlo: el
+    motor dice `permission denied for table t` sin nombrar cuál faltó, así que
+    una sentencia que pida dos deja pasar la celda con el de escritura
+    abierto. Las dos formas que había lo incumplían:
+
+    - insertar con `select * from t where false` necesita INSERT **y** SELECT
+      (hallazgo B2 de la revisión interna). Ahora `default values`.
+    - editar con `set {columna} = {columna}` LEE la columna, así que necesita
+      UPDATE **y** SELECT (hallazgo 1 de la ronda 1 de Thibaut, que cazó que
+      B2 solo había arreglado la mitad). Ahora `set {columna} = null`: la
+      constante no se lee de ninguna parte. No la rechaza un NOT NULL porque
+      `where false` no forma ninguna fila.
+    - quitar con `delete from t where false` ya pedía solo DELETE.
+
+    Medido el 30/11/2026 sobre `public.cliente`, cada una dentro de una
+    transacción deshecha, con su privilegio de escritura abierto y SELECT
+    revocado: con las formas viejas el rechazo seguía siendo `permission
+    denied` y la celda pasaba en verde; con estas, la orden se acepta o la
+    corta otra cosa, y la celda se pone roja. Con el privilegio cerrado —el
+    estado de hoy— todas dan lo mismo: las 72 celdas no se movieron.
     """
     if operacion == "insertar":
         return f"insert into {tabla} default values;"
     if operacion == "editar":
-        return f"update {tabla} set {columna} = {columna} where false;"
+        return f"update {tabla} set {columna} = null where false;"
     return f"delete from {tabla} where false;"
 
 

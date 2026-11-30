@@ -209,8 +209,13 @@ export function parametroVigente(
  * quien ejecuta (HU-07.3): le toca leer los avisos dentro de la transacción de
  * esa asignación. Queda declarado porque desde aquí no se ve si lo hizo.
  *
- * EL ORDEN DE LOS MOTIVOS ESTÁ DECIDIDO, y se decide en dos tramos, como en
- * HU-06.2 (D-107):
+ * EL ORDEN DE LOS MOTIVOS LO MANDA LA ESPECIFICACIÓN, no esta cabecera: está
+ * en el requisito «Clasificación de no reportados» de `no-reportados`, con su
+ * tabla de seis motivos, por decisión **D-115** (30/11/2026). Hasta esa fecha
+ * esta cabecera lo justificaba citando **D-107**, que es del requisito «Motivo
+ * cuando no hay botón» de `aviso-inicio` — otra capability y otra decisión: el
+ * parecido de forma no es autoridad, y el hallazgo C1 de la revisión interna
+ * del tramo 7 lo señaló. Lo que sigue explica cómo se aplica aquí:
  *
  *   - **Condición previa:** si el día no es un día de esta asignación —fuera de
  *     su vigencia, o no laborable— no hay nada más que mirar. Una asignación que

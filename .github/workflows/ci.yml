@@ -159,8 +159,9 @@ jobs:
       # La matriz completa: las nueve celdas de escritura de CADA tabla de
       # negocio, con la lista de tablas leída del catálogo y no escrita a mano,
       # así que una tabla nueva entra sola y la batería falla si le faltan sus
-      # celdas (HU-02.4, D-108). El caso P4 comprueba que las celdas miden algo:
-      # con el privilegio abierto, la misma orden pasa.
+      # celdas (HU-02.4, D-108). El caso P4 comprueba que las 24 sentencias
+      # miden algo: con el privilegio abierto, la celda DEJA DE DECIR que la
+      # cortó el privilegio; y P5 vuelve a medir que no quedó ninguno abierto.
       - name: La matriz de permisos de todas las tablas de negocio (HU-02.4)
         run: python3 tests/base/prueba-matriz-permisos.py
       # Que la regla por organización no deje VER filas ajenas, que es lo que

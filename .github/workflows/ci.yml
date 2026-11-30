@@ -183,3 +183,24 @@ jobs:
           # esta, los casos I7 y I0 hacen fallar ese verde falso.
           CT_INTEGRACION_EXIGIDA: "1"
         run: pnpm vitest run tests/integration
+
+      # La guardia de cada suite se comprueba EJECUTÁNDOLA, no leyéndola
+      # (hallazgo 5 de la ronda 1 de Thibaut sobre el tramo 7, 30/11/2026).
+      # `tests/unit/guardia-integracion.test.ts` comprueba la FORMA —que la
+      # guardia esté escrita, fuera de comentarios y en el nivel superior— y
+      # eso no puede probar que sea alcanzable. Esto sí: con la obligatoriedad
+      # puesta y SIN base declarada, toda suite tiene que FALLAR. Si pasara,
+      # su guardia no se ejecuta, y entonces una suite podría saltarse en
+      # silencio donde la base sí está.
+      - name: La guardia de las suites de integración es ejecutable, no un comentario
+        env:
+          CT_INTEGRACION_EXIGIDA: "1"
+        run: |
+          if pnpm vitest run tests/integration; then
+            echo "ERROR: con CT_INTEGRACION_EXIGIDA=1 y sin CT_BASE_LOCAL, las suites de"
+            echo "tests/integration tenían que FALLAR y pasaron. Eso significa que alguna"
+            echo "no ejecuta su guardia describe.runIf(EXIGIDA), así que puede saltarse en"
+            echo "silencio donde la base sí está levantada y dejar el trabajo en verde."
+            exit 1
+          fi
+          echo "OK: la guardia se ejecutó y falló, que es lo que se exige aquí."

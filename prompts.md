@@ -230,7 +230,7 @@ con mensaje propio, nunca el del motor, y cierra con una validación 1 a 1 de so
 
 ### 8. Construcción, ticket por ticket
 
-Desde aquí el prompt de cada pieza es su ticket: el agente recibe el ticket, las reglas de `CLAUDE.md` y la especificación de la capacidad. Se anota lo que el agente decidió por su cuenta y lo que ajustó la Dirección. El texto de cada ticket se cita tal como está en `docs/trazabilidad/05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v4.md`.
+Desde aquí el prompt de cada pieza es su ticket: el agente recibe el ticket, las reglas de `CLAUDE.md` y la especificación de la capacidad. Se anota lo que el agente decidió por su cuenta y lo que ajustó la Dirección. El texto de cada ticket se cita tal como está en `docs/trazabilidad/05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261130-v5.md`.
 
 **HU-01.6 · Qué admite el servicio de autenticación (18/11/2026)**
 
@@ -428,7 +428,7 @@ Modelo/Dominio. CA 1, 4, 5, 6, 7, 8, 9, 12. Depende de HU-06.1.
 
 *Lo que se torció:* **tres supuestos de zona horaria que escribí de memoria estaban mal**, y los corregí contra el motor de zonas del entorno antes de dar las pruebas por buenas: en Santiago la hora que se repite es las 23:30 del sábado 04/04, no las 00:30 del domingo 05; el inicio de una asignación de Kiritimati no cae antes como instante que el de una de Panamá con la misma hora local; y un caso de prioridad de motivos tenía dentro una asignación pendiente, que lo convertía en otro caso. Una cuarta expectativa, la del instante de la hora repetida, la corrigió el código al correr: las 23:30 del 04/04 en Santiago son 02:30 UTC del día 05, no del 04.
 
-*Para los tickets v5:* la ficha de este ticket dice «los cinco motivos» y la especificación fija **seis**; la spec es la que rige y la ficha se corrige en la versión 5.
+*Para los tickets v5:* la ficha de este ticket dice «los cinco motivos» y la especificación fija **seis**; la spec es la que rige y la ficha se corrige en la versión 5. *(Hecho el 30/11/2026: la ficha de HU-06.2 de los tickets v5 dice seis.)*
 
 **HU-01.3 · La entrada, el desvío y la cabecera contra marcos (tramo 5, 27/11/2026)**
 

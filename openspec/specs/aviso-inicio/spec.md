@@ -349,10 +349,11 @@ Casos: **N16b** (las tres mitades, dentro de una asignación), **N17** y **N17b*
 asignaciones), **P24** (la última fila de la tabla de arriba, con sus parámetros) y **P25** (el
 desempate para los dos motivos de vigencia).
 
-**Para los tickets v5:** la ficha de HU-06.2 en los tickets v4 dice «los cinco motivos» y esta
-especificación fija **seis** (el sexto es «no tiene ninguna asignación», que viene del recorte, con
-HU-02.3 diferido). La spec es la que rige (CLAUDE.md, sección 3); la ficha se corrige en la
-versión 5.
+**Corregido en los tickets v5 (30/11/2026).** La ficha de HU-06.2 en los tickets v4 decía «los
+cinco motivos» y esta especificación fija **seis** (el sexto es «no tiene ninguna asignación», que
+viene del recorte, con HU-02.3 diferido). La spec es la que rige (CLAUDE.md, sección 3), y la ficha
+ya dice seis en `../../docs/trazabilidad/05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261130-v5.md`.
+Los seis y su orden están además en la especificación de `no-reportados` desde D-115.
 
 #### Scenario: ya avisó
 - **DADO** un consultor con una asignación **vigente hoy** y su aviso de hoy

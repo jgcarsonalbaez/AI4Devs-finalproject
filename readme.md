@@ -16,7 +16,7 @@
 > - **Lo que se construye para la entrega:** un recorte del MVP con 24 tickets en 11 tramos (`docs/trazabilidad/05-Tickets/Recorte-Entrega-20261129-v5.md`, decisiones D-73 a D-75, y D-108 y D-114 en la versión 5). Una persona entra con su cuenta, el consultor avisa su inicio con un toque y, al vencer el margen, cada supervisor recibe un correo con los suyos que no avisaron. Todo queda separado por organización y por rol, y desplegado. Meta interna: sábado 05/12/2026 (D-75). Entrega: miércoles 09/12/2026 (R-1).
 > - **Cómo se trabaja:** cada tramo se construye en su propia rama y vuelve por un pull request dentro del fork, con su revisión adversarial guardada (D-90).
 > - **De dónde sale cada cosa:** `docs/trazabilidad/README.md` reúne el registro de decisiones (D-1 a D-117), el PRD, el backlog, los tickets y todas las revisiones. **Si este README y la especificación difieren, manda la especificación.**
-> - **Anonimización.** El proyecto es una herramienta interna real de dos empresas de consultoría. Los clientes aparecen como `Cliente A` … `Cliente I`, con alias estables, y las empresas como Proveedor A y Proveedor B. No se nombran personas, contratos ni códigos de proyecto reales (R-5, RNF-8). La única excepción es el autor del proyecto, en dos lugares: la ficha 0.1, porque la plantilla del curso lo pide (D-92), y los metadatos de cada commit (D-98). El historial conserva además el usuario de la máquina en las rutas de la primera versión de un pull request, como riesgo aceptado (D-97). Esta excepción es posterior al PRD v8 y manda sobre su RNF-8 hasta el PRD v9 (D-99).
+> - **Anonimización.** El proyecto es una herramienta interna real de dos empresas de consultoría. Los clientes aparecen como `Cliente A` … `Cliente I`, con alias estables, y las empresas como Proveedor A y Proveedor B. No se nombran personas, contratos ni códigos de proyecto reales (R-5, RNF-8). La única excepción es el autor del proyecto, en dos lugares: la ficha 0.1, porque la plantilla del curso lo pide (D-92), y los metadatos de cada commit (D-98). El historial conserva además el usuario de la máquina en las rutas de la primera versión de un pull request, como riesgo aceptado (D-97). Desde el PRD v9 (30/11/2026) esto **está en RNF-8**: ya no es una decisión que manda sobre el requisito.
 
 ---
 
@@ -36,7 +36,7 @@ Herramienta interna para empresas de *staff augmentation* que asignan consultore
 
 ### **0.4. URL del proyecto:**
 
-Pendiente. La aplicación se despliega en el último tramo, con el ticket H-4, que además comprueba tres cosas: que un correo de ejemplo llega a un buzón, que avisar toma menos de 5 segundos con sesión vigente, y que las pruebas del servicio de autenticación se repiten contra el servicio gestionado. La especificación le encarga además comprobar el límite de intentos de entrada y **qué dirección ve el servicio** (riesgos aceptados de `openspec/specs/acceso/spec.md`, D-72). El recorte v5 todavía no lo lista: se agrega a H-4 en los tickets v5, que se escriben antes del tramo 8 (D-99).
+Pendiente. La aplicación se despliega en el último tramo, con el ticket H-4, que comprueba **ocho cosas, desglosadas una por una en la sección 2 de los tickets v5**: que un correo de ejemplo llega a un buzón · que avisar toma menos de 5 segundos desde que el consultor abre la aplicación · que las pruebas P1, P2 y P5 de HU-01.6 se repiten contra el servicio gestionado · que la cookie de sesión llega con la marca de conexión cifrada, sin la cual H-4 no se cierra · que **los once casos de `sesion_abierta()` se repiten contra el servicio gestionado** (D-101) · el límite de intentos de entrada y **qué dirección ve el servicio** (riesgos aceptados de `openspec/specs/acceso/spec.md`, D-72) · que las cuentas de los datos de arranque no viajan tal cual · y qué orígenes acepta la aplicación desplegada (CORS).
 
 ### 0.5. URL o archivo comprimido del repositorio
 
@@ -88,7 +88,7 @@ https://github.com/jgcarsonalbaez/AI4Devs-finalproject — fork del repositorio 
 | HU-07.8 | Escenarios de punta a punta del correo | La entrega del correo se comprueba a mano en el despliegue (H-4) |
 | HU-10.1, HU-10.2 | Consulta por fecha en pantalla | El supervisor se entera por el correo |
 
-**Del MVP completo quedan para después** el registro de actividad, el período y su aprobación, la exportación a Excel, la anotación del motivo, el resumen final y las pantallas de consulta. Lo que salió del MVP y lo que lo cubre mientras tanto está en 26 filas, cada una con su decisión, en la sección 4 del PRD (`docs/trazabilidad/03-PRD/PRD-MVP-Controlador-de-Tiempo-20261119-v8.md`).
+**Del MVP completo quedan para después** el registro de actividad, el período y su aprobación, la exportación a Excel, la anotación del motivo, el resumen final y las pantallas de consulta. Lo que salió del MVP y lo que lo cubre mientras tanto está en 27 filas, cada una con su decisión, en la sección 4 del PRD (`docs/trazabilidad/03-PRD/PRD-MVP-Controlador-de-Tiempo-20261130-v9.md`).
 
 **Los dos parámetros del reporte**, uno de cada uno por organización (RF-14): el **margen** (minutos desde la hora de inicio comprometida; 60 de inicio) y el **intervalo** (minutos entre ejecuciones; 5 de inicio, mínimo 5 y múltiplo de 5). Un cambio rige desde el día siguiente (HU-07.CA-13). En esta entrega no hay operación para cambiarlos (HU-11).
 
@@ -100,7 +100,7 @@ https://github.com/jgcarsonalbaez/AI4Devs-finalproject — fork del repositorio 
 - tras una caída, o si se pierde la confirmación del servicio de correo, puede salir un correo repetido (RA-6, D-82);
 - el límite de intentos de entrada es por dirección IP y no por cuenta (RA-10);
 - un margen que vence pasada la medianoche no se reporta (RA-12);
-- tras una caída que cruza la medianoche, lo del día anterior no se reporta, y nada lo avisa mientras tanto (D-94, D-96). Es posterior al PRD v8 y manda sobre su RNF-4 hasta el PRD v9.
+- tras una caída que cruza la medianoche, lo del día anterior no se reporta, y nada lo avisa mientras tanto (D-94, D-96). Desde el PRD v9 está escrito en **RNF-4**, y **M-2** dice lo que esa métrica no puede mostrar: el día perdido no aparece como un tiempo largo, desaparece de la medición.
 
 ### **1.3. Diseño y experiencia de usuario:**
 
@@ -599,7 +599,7 @@ HU-03.CA-5, CA-6 y CA-7 dependen de historias que no entran en esta entrega (HU-
 
 ## 6. Tickets de Trabajo
 
-**Convenciones** (`docs/trazabilidad/05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v4.md`, sección 1). El identificador `HU-nn.n` deriva de su historia; los de habilitación llevan `H-n`. Un número no se reutiliza ni se renumera. Cada tipo tiene su Definition of Done. Talla: lo que una persona construye en media jornada como máximo; S ≈ 2 horas, M ≈ 4 horas.
+**Convenciones** (`docs/trazabilidad/05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261130-v5.md`, sección 1). El identificador `HU-nn.n` deriva de su historia; los de habilitación llevan `H-n`. Un número no se reutiliza ni se renumera. Cada tipo tiene su Definition of Done. Talla: lo que una persona construye en media jornada como máximo; S ≈ 2 horas, M ≈ 4 horas.
 
 **Ticket 1 · Base de datos — HU-03.1**
 

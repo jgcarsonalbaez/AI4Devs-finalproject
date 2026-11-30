@@ -89,7 +89,11 @@ ENLACE_MD = re.compile(r"\]\(\s*(<[^>\n]*>|[^)\s]+)(?:\s+(?:\"[^\"]*\"|'[^']*'))
 ENLACE_REF = re.compile(r"^\s{0,3}\[[^\]\n]+\]:\s*(<[^>\n]*>|\S+)")
 INDICE = "docs/trazabilidad/README.md"
 FILA_INDICE = re.compile(r"^\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|\s*`([0-9a-f]{12})`\s*\|\s*([^|]+)\|")
-ESTADOS = ("idéntica", "neutralizada", "derivada sin nombres")   # exactos, sin la negrita
+ESTADOS = ("idéntica", "neutralizada", "derivada sin nombres",
+           "escrita en el repositorio")   # exactos, sin la negrita
+# «escrita en el repositorio» (30/11/2026): el archivo no viene del espacio de trabajo
+# privado, se redactó aquí. Su origen es él mismo, como en «idéntica», pero se distingue
+# porque «idéntica» afirma que coincide con un origen y en estos no hay tal origen.
 # Uso de un enlace por referencia: «[texto][id]» o «[id][]».
 USO_REF = re.compile(r"\[([^\]\n]+)\]\[([^\]\n]*)\]")
 # Fila de una decisión en el registro derivado: «| **D-5** |» o «| ~~**D-5**~~ |».

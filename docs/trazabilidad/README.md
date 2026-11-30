@@ -14,13 +14,13 @@ como fueron escritas.
 |---|---|---|---|
 | 1 · Discovery | `01-Discovery/` | `01-Discovery/discovery-controlador-tiempo.md` | Las preguntas del método, el registro de decisiones (D-1 a D-117) y los puntos abiertos (PA-1 a PA-9) |
 | 2 · Alcance | `02-Alcance/` | `02-Alcance/Propuesta MVP Controlador de Tiempo-20260910-v2.html` | La primera propuesta de MVP (septiembre de 2026) |
-| 3 · PRD | `03-PRD/` | `03-PRD/PRD-MVP-Controlador-de-Tiempo-20261119-v8.md` | El documento de producto: requisitos (RF, RNF), restricciones (R) y riesgos aceptados (RA) |
+| 3 · PRD | `03-PRD/` | `03-PRD/PRD-MVP-Controlador-de-Tiempo-20261130-v9.md` | El documento de producto: requisitos (RF, RNF), restricciones (R) y riesgos aceptados (RA) |
 | 4 · Backlog | `04-Backlog/` | `04-Backlog/Backlog-MVP-Controlador-de-Tiempo-20261118-v5.md` | Historias con criterios de aceptación |
-| 5 · Tickets | `05-Tickets/` | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v4.md` y `05-Tickets/Recorte-Entrega-20261129-v5.md` | El plan completo (30 tickets, sigue en v4) y el recorte para la entrega (24 tickets en 11 tramos) |
+| 5 · Tickets | `05-Tickets/` | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261130-v5.md` y `05-Tickets/Recorte-Entrega-20261129-v5.md` | El plan completo (32 tickets en 12 tramos) y el recorte para la entrega (24 tickets en 11 tramos). La v5 añade H-4 y H-5 y cruza los criterios contra el recorte |
 | 6 · Especificación | `06-Spec-viva/` | La especificación vive en `openspec/specs/`; aquí están sus siete rondas de revisión y la prueba de HU-01.6 | Las rondas que la refutaron antes de aprobarla (D-89) |
 | 7 · Repositorio | `07-Repositorio/` | El harness vive en `.claude/`, `scripts/` y `tests/`; aquí están sus revisiones | Las rondas que refutaron el harness y el README v2 |
 
-**Qué manda cuando no coinciden.** El backlog v5 y los tickets v4 son anteriores a la especificación aprobada (D-89) y dicen que se revisan después de ella. Esa revisión son los tickets v5, que se escriben con el PRD v9 antes del tramo 8 (miércoles 02/12/2026, D-99). Mientras tanto, **mandan la especificación y el PRD v8, y sobre ellos las decisiones posteriores al PRD v8** (D-90 en adelante): D-92 y D-98 sobre RNF-8 (el nombre del autor) y D-94 y D-96 sobre RNF-4 (lo del día anterior tras una caída). Dos diferencias conocidas: el enlace de contraseña dura 24 horas y no 72 (D-70), y el punto PA-B10 quedó resuelto con la prueba de HU-01.6 (D-69 a D-72, D-76 y D-77).
+**Qué manda cuando no coinciden.** **Mandan la especificación (`openspec/specs/`), el PRD v9 y los tickets v5**, los tres escritos o puestos al día después de la especificación aprobada (D-89). **Lo que esta nota decía antes queda cumplido el 30/11/2026:** los tickets v5 y el PRD v9 existen, que es lo que D-99 pedía antes del tramo 8, así que **las decisiones ya no mandan sobre un requisito viejo: ahora lo dice el requisito.** D-92 y D-98 están en RNF-8 (el nombre del autor, en dos lugares), D-94 y D-96 en RNF-4 y en M-2 (lo del día anterior tras una caída, sin cobertura mientras tanto) y D-110 y D-113 en R-8 (cálculos exactos y funciones deterministas). **El backlog sigue en v5 y es anterior a la especificación:** si difiere de ella, manda la especificación. Dos diferencias conocidas: el enlace de contraseña dura 24 horas y no 72 (D-70), y el punto PA-B10 quedó resuelto con la prueba de HU-01.6 (D-69 a D-72, D-76 y D-77). **Y el recorte v5 (29/11) es anterior a los tickets v5:** dice que el plan completo «sigue en su versión 4» y que la v5 «está pendiente», que ya no es cierto; como es un entregable cerrado no se pisa, y la sección 10 de los tickets v5 lista lo que su versión siguiente debe recoger.
 
 **Por qué están todas las versiones y no solo la última.** Cada revisión se hizo sobre una
 versión concreta y la cita por su número. Sin esa versión, la revisión no se puede comprobar.
@@ -61,8 +61,17 @@ si:
 
 ## Qué cambió frente al original
 
-De los 77 archivos, 48 son copia exacta de su origen, 28 están neutralizados y 1 es derivado. La
-columna «Estado» de la tabla dice cuál es cuál.
+De los **81** archivos, **49** son copia exacta de su origen, **28** están neutralizados, **1** es
+derivado y **3 se escribieron aquí**. La columna «Estado» de la tabla dice cuál es cuál, y la suma
+se comprueba contándola: 49 + 28 + 1 + 3 = 81.
+
+- **«Escrita en el repositorio»** es un estado nuevo del 30/11/2026, y dice justo lo que parece: el
+  archivo **no viene del espacio de trabajo privado**, se redactó en el repositorio. Son el PRD v9,
+  los tickets v5 y el cruce del recorte. Se marca así en vez de «idéntica» porque «idéntica» afirma
+  que coincide con un origen, y aquí no hay tal origen: ponerlo sería afirmar una identidad
+  inexistente. Si alguna vez se lleva al espacio de trabajo, la fila pasa a «idéntica».
+- *El recuento anterior decía «77 archivos, 48 copias exactas» cuando la tabla ya traía 78 filas y
+  49 copias: la cifra se había quedado atrás una versión. Cuadra desde esta.*
 
 - **`01-Discovery/discovery-controlador-tiempo.md`:** se derivó sin nombres de un documento de
   trabajo privado. Se sustituyeron empresas, personas, nombres de contratos y rutas internas; las
@@ -87,7 +96,7 @@ seguimiento diario de trabajo. El avance del día se ve en los commits y en los 
 
 | Archivo en el repositorio | Origen en el espacio de trabajo | Huella | Estado |
 |---|---|---|---|
-| `01-Discovery/discovery-controlador-tiempo.md` | `01-Discovery/discovery-controlador-tiempo.md (fuente privada)` | `2d986a95dfd7` | derivada sin nombres |
+| `01-Discovery/discovery-controlador-tiempo.md` | `01-Discovery/discovery-controlador-tiempo.md (fuente privada)` | `eb91b7e4b77f` | derivada sin nombres |
 | `02-Alcance/Propuesta MVP Controlador de Tiempo-20260910-v1.html` | `02-Alcance/Propuesta MVP Controlador de Tiempo-20260910-v1.html` | `498bb231d176` | idéntica |
 | `02-Alcance/Propuesta MVP Controlador de Tiempo-20260910-v2.html` | `02-Alcance/Propuesta MVP Controlador de Tiempo-20260910-v2.html` | `a44ff4d5acbc` | idéntica |
 | `03-PRD/PRD-MVP-Controlador-de-Tiempo-20261116-v1.md` | `03-PRD/PRD-MVP-Controlador-de-Tiempo-20261116-v1.md` | `587c5e0e4ceb` | idéntica |
@@ -98,6 +107,7 @@ seguimiento diario de trabajo. El avance del día se ve en los commits y en los 
 | `03-PRD/PRD-MVP-Controlador-de-Tiempo-20261118-v6.md` | `03-PRD/PRD-MVP-Controlador-de-Tiempo-20261118-v6.md` | `3b95fb646b00` | idéntica |
 | `03-PRD/PRD-MVP-Controlador-de-Tiempo-20261119-v7.md` | `03-PRD/PRD-MVP-Controlador-de-Tiempo-20261119-v7.md` | `7cae73d345ef` | idéntica |
 | `03-PRD/PRD-MVP-Controlador-de-Tiempo-20261119-v8.md` | `03-PRD/PRD-MVP-Controlador-de-Tiempo-20261119-v8.md` | `660bdceba523` | idéntica |
+| `03-PRD/PRD-MVP-Controlador-de-Tiempo-20261130-v9.md` | `03-PRD/PRD-MVP-Controlador-de-Tiempo-20261130-v9.md` | `69d6c28144a4` | **escrita en el repositorio** |
 | `03-PRD/Respuesta-Revision-Thibaut-PRD-v1-20261116-ronda1.md` | `03-PRD/Respuesta-Revision-Thibaut-PRD-v1-20261116-ronda1.md` | `a002f7b26938` | idéntica |
 | `03-PRD/Respuesta-Revision-Thibaut-PRD-v2-20261117-ronda2.md` | `03-PRD/Respuesta-Revision-Thibaut-PRD-v2-20261117-ronda2.md` | `e78b52c0ec35` | idéntica |
 | `03-PRD/Revision-Thibaut-PRD-v1-20261116-ronda1.md` | `03-PRD/Revision-Thibaut-PRD-v1-20261116-ronda1.md` | `d818904c7e6f` | **neutralizada** |
@@ -132,6 +142,8 @@ seguimiento diario de trabajo. El avance del día se ve en los commits y en los 
 | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v2.md` | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v2.md` | `c3ea741ccee7` | idéntica |
 | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v3.md` | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v3.md` | `08e6525abaf7` | idéntica |
 | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v4.md` | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v4.md` | `837c1d666419` | idéntica |
+| `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261130-v5.md` | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261130-v5.md` | `dd38693b420f` | **escrita en el repositorio** |
+| `05-Tickets/verificar-cruce-recorte.py` | `05-Tickets/verificar-cruce-recorte.py` | `8af0cd0c2689` | **escrita en el repositorio** |
 | `05-Tickets/verificar-tickets.py` | `05-Tickets/verificar-tickets.py` | `518dd23458e4` | idéntica |
 | `06-Spec-viva/HU-01.6-comprobacion-documental-20261118-v1.md` | `06-Spec-viva/HU-01.6-comprobacion-documental-20261118-v1.md` | `72a8c654e207` | idéntica |
 | `06-Spec-viva/HU-01.6-prueba-local-20261118-v1.md` | `06-Spec-viva/HU-01.6-prueba-local-20261118-v1.md` | `300e2df41965` | idéntica |

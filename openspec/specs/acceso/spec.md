@@ -585,8 +585,9 @@ de sesión, con un pase que dice otro rol ni pasado el fin que el servicio le fi
 pase entre dos consultas de la misma transacción; y sí con un fin futuro (casos P4, P6 y N23 a N27 y
 N32). La hora que mira es la del inicio de cada consulta: una consulta que empezó antes del fin
 conserva su respuesta hasta terminar (riesgo aceptado, D-102; caso P7). El ticket H-4 del
-recorte v5 no pide repetir estos casos en el servicio gestionado: se agregan a su criterio con los
-tickets v5 (D-99), y sin eso no se abre el pull request del tramo 8 (D-101). La regla se apoya en `es_mi_organizacion`, que hasta el tramo 3 respondía siempre
+recorte v5 no pedía repetir estos casos en el servicio gestionado; **los tickets v5 (30/11/2026) ya
+los piden, uno a uno, en H-4.5** —P1, N1, P2, P4, P6, N23 a N27 y N32, once casos—, que es lo que la
+puerta del tramo 8 exige (D-99, D-101). La regla se apoya en `es_mi_organizacion`, que hasta el tramo 3 respondía siempre
 «no» (D-100). Desde HU-01.1 (25/11/2026) responde «sí» solo para la organización de un usuario
 activo, con la sesión del pase abierta y sin pasar `sesion_dias` desde que entró con contraseña
 (`tests/base/prueba-usuario.py`, casos P4 a P6 y N10 a N20); a una cuenta sin usuario le sigue

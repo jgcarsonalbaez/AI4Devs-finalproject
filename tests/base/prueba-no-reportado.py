@@ -374,8 +374,25 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         p.caso("P4 control de N3 y N4: un intervalo de 10 minutos se acepta",
                r.returncode == 0, "aceptado" if r.returncode == 0 else primera(r.stderr))
 
+        # LA FECHA DE LA ORGANIZACIÓN, NO LA DEL SERVIDOR.
+        #
+        # El parámetro con el que este caso quiere chocar lo sembró el disparador
+        # `crear_parametros_de_organizacion`, que pone
+        # `vigente_desde = (now() AT TIME ZONE NEW.zona_horaria)::date` — el «hoy»
+        # de la organización. Con `current_date` (la fecha del SERVIDOR, en UTC)
+        # las dos fechas coinciden solo parte del día: desde la medianoche UTC y
+        # hasta que la organización cruza la suya, el insert lleva el día
+        # siguiente, NO choca con la UNIQUE y el caso se pone rojo sin que haya
+        # ningún defecto. La CI corre en UTC, así que cualquier verificación
+        # entre las 00:00 y las 05:00 UTC lo veía rojo.
+        #
+        # La zona se LEE de la fila de la organización en vez de escribirla a
+        # mano: así el caso vale para cualquier zona que tenga el escenario, y no
+        # hay una segunda copia del dato que se desactualice.
         ok, detalle = e.rechaza("insert into public.parametro (organizacion_id, clave, valor, vigente_desde) "
-                                f"values ('{e.org['a']}', 'margen_minutos', 30, current_date);")
+                                "select o.id, 'margen_minutos', 30, "
+                                "(now() at time zone o.zona_horaria)::date "
+                                f"from public.organizacion o where o.id = '{e.org['a']}';")
         p.caso("N5 la misma organización, clave y fecha de vigencia dos veces se rechaza", ok, detalle)
 
         # El control de N5: lo que la UNIQUE corta es la fecha repetida, no el
@@ -650,9 +667,20 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         # supervisa (a1 y a3), no solo a1: el candado de HU-02.1 no deja quitar
         # el rol mientras quede una sin terminar, y terminar solo una lo hacía
         # fallar por el candado y no por la regla que este caso mide.
+        #
+        # Y «terminada» la mide el disparador contra la zona del CLIENTE
+        # (`a.fin >= (now() AT TIME ZONE c.zona_horaria)::date`), no contra la
+        # del servidor. Con `current_date - 1` el ayer del servidor es el HOY del
+        # cliente desde la medianoche UTC, así que la asignación seguía sin
+        # terminar, el candado de HU-02.1 cortaba el paso y el caso se ponía rojo
+        # por el candado y no por la regla que mide. La fecha se calcula por fila
+        # con la zona de su propio cliente: exacta para cada asignación, sin
+        # suponer que todas comparten zona.
         def como_ex_supervisor(quitarle_el_rol: bool) -> str:
-            pasos = [f"update public.asignacion set fin = current_date - 1 "
-                     f"where supervisor_id = '{g['sup1']['id']}';",
+            pasos = [f"update public.asignacion a "
+                     f"set fin = (now() at time zone c.zona_horaria)::date - 1 "
+                     f"from public.cliente c "
+                     f"where c.id = a.cliente_id and a.supervisor_id = '{g['sup1']['id']}';",
                      "insert into public.usuario_rol (usuario_id, organizacion_id, rol) values "
                      f"('{g['sup1']['id']}', '{e.org['a']}', 'consultor');"]
             if quitarle_el_rol:

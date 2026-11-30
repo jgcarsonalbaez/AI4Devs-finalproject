@@ -42,8 +42,8 @@ docs/revisiones/ticket-deuda-*.md
 # familia: archivos donde se define cada identificador (fila de tabla que empieza por él)
 D: docs/trazabilidad/01-Discovery/discovery-controlador-tiempo.md
 PA: docs/trazabilidad/01-Discovery/discovery-controlador-tiempo.md
-HU: docs/trazabilidad/05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v4.md, docs/trazabilidad/05-Tickets/Recorte-Entrega-20261119-v4.md
-H: docs/trazabilidad/05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v4.md, docs/trazabilidad/05-Tickets/Recorte-Entrega-20261119-v4.md
+HU: docs/trazabilidad/05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v4.md, docs/trazabilidad/05-Tickets/Recorte-Entrega-20261129-v5.md
+H: docs/trazabilidad/05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v4.md, docs/trazabilidad/05-Tickets/Recorte-Entrega-20261129-v5.md
 RF: docs/trazabilidad/03-PRD/PRD-MVP-Controlador-de-Tiempo-20261119-v8.md
 RNF: docs/trazabilidad/03-PRD/PRD-MVP-Controlador-de-Tiempo-20261119-v8.md
 RA: docs/trazabilidad/03-PRD/PRD-MVP-Controlador-de-Tiempo-20261119-v8.md

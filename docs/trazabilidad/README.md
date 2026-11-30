@@ -12,11 +12,11 @@ como fueron escritas.
 
 | Paso | Carpeta | Última versión | Qué produce |
 |---|---|---|---|
-| 1 · Discovery | `01-Discovery/` | `01-Discovery/discovery-controlador-tiempo.md` | Las preguntas del método, el registro de decisiones (D-1 a D-113) y los puntos abiertos (PA-1 a PA-9) |
+| 1 · Discovery | `01-Discovery/` | `01-Discovery/discovery-controlador-tiempo.md` | Las preguntas del método, el registro de decisiones (D-1 a D-114) y los puntos abiertos (PA-1 a PA-9) |
 | 2 · Alcance | `02-Alcance/` | `02-Alcance/Propuesta MVP Controlador de Tiempo-20260910-v2.html` | La primera propuesta de MVP (septiembre de 2026) |
 | 3 · PRD | `03-PRD/` | `03-PRD/PRD-MVP-Controlador-de-Tiempo-20261119-v8.md` | El documento de producto: requisitos (RF, RNF), restricciones (R) y riesgos aceptados (RA) |
 | 4 · Backlog | `04-Backlog/` | `04-Backlog/Backlog-MVP-Controlador-de-Tiempo-20261118-v5.md` | Historias con criterios de aceptación |
-| 5 · Tickets | `05-Tickets/` | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v4.md` y `05-Tickets/Recorte-Entrega-20261119-v4.md` | El plan completo (30 tickets) y el recorte para la entrega (23 tickets en 11 tramos) |
+| 5 · Tickets | `05-Tickets/` | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v4.md` y `05-Tickets/Recorte-Entrega-20261129-v5.md` | El plan completo (30 tickets, sigue en v4) y el recorte para la entrega (24 tickets en 11 tramos) |
 | 6 · Especificación | `06-Spec-viva/` | La especificación vive en `openspec/specs/`; aquí están sus siete rondas de revisión y la prueba de HU-01.6 | Las rondas que la refutaron antes de aprobarla (D-89) |
 | 7 · Repositorio | `07-Repositorio/` | El harness vive en `.claude/`, `scripts/` y `tests/`; aquí están sus revisiones | Las rondas que refutaron el harness y el README v2 |
 
@@ -87,7 +87,7 @@ seguimiento diario de trabajo. El avance del día se ve en los commits y en los 
 
 | Archivo en el repositorio | Origen en el espacio de trabajo | Huella | Estado |
 |---|---|---|---|
-| `01-Discovery/discovery-controlador-tiempo.md` | `01-Discovery/discovery-controlador-tiempo.md (fuente privada)` | `22277e46074e` | derivada sin nombres |
+| `01-Discovery/discovery-controlador-tiempo.md` | `01-Discovery/discovery-controlador-tiempo.md (fuente privada)` | `0f497e71eca2` | derivada sin nombres |
 | `02-Alcance/Propuesta MVP Controlador de Tiempo-20260910-v1.html` | `02-Alcance/Propuesta MVP Controlador de Tiempo-20260910-v1.html` | `498bb231d176` | idéntica |
 | `02-Alcance/Propuesta MVP Controlador de Tiempo-20260910-v2.html` | `02-Alcance/Propuesta MVP Controlador de Tiempo-20260910-v2.html` | `a44ff4d5acbc` | idéntica |
 | `03-PRD/PRD-MVP-Controlador-de-Tiempo-20261116-v1.md` | `03-PRD/PRD-MVP-Controlador-de-Tiempo-20261116-v1.md` | `587c5e0e4ceb` | idéntica |
@@ -120,6 +120,7 @@ seguimiento diario de trabajo. El avance del día se ve en los commits y en los 
 | `05-Tickets/Recorte-Entrega-20261118-v2.md` | `05-Tickets/Recorte-Entrega-20261118-v2.md` | `9bdfad9a5e99` | idéntica |
 | `05-Tickets/Recorte-Entrega-20261118-v3.md` | `05-Tickets/Recorte-Entrega-20261118-v3.md` | `1a21d65ea034` | idéntica |
 | `05-Tickets/Recorte-Entrega-20261119-v4.md` | `05-Tickets/Recorte-Entrega-20261119-v4.md` | `c6d68d085af4` | idéntica |
+| `05-Tickets/Recorte-Entrega-20261129-v5.md` | `05-Tickets/Recorte-Entrega-20261129-v5.md` | `46f1de744080` | idéntica |
 | `05-Tickets/Respuesta-Revision-Thibaut-Tickets-v1-20261118-ronda1.md` | `05-Tickets/Respuesta-Revision-Thibaut-Tickets-v1-20261118-ronda1.md` | `3632bc921fd2` | idéntica |
 | `05-Tickets/Respuesta-Revision-Thibaut-Tickets-v2-20261118-ronda2.md` | `05-Tickets/Respuesta-Revision-Thibaut-Tickets-v2-20261118-ronda2.md` | `06f28c558c04` | idéntica |
 | `05-Tickets/Respuesta-Revision-Thibaut-Tickets-v3-20261118-ronda3.md` | `05-Tickets/Respuesta-Revision-Thibaut-Tickets-v3-20261118-ronda3.md` | `ab9576f7ef06` | idéntica |

@@ -35,10 +35,20 @@ def _ruta_corta(ruta: Path) -> str:
 
 
 # Una fila del bloque `ajenos`, entera y sola en su línea: el esquema, su
-# categoría, la coma opcional de la última, y un comentario al final si lo
-# lleva —el motor también lo acepta ahí, y si no lo admitiéramos las dos
+# categoría, la coma separadora —CAPTURADA, grupo 3— y un comentario al final
+# si lo lleva —el motor también lo acepta ahí, y si no lo admitiéramos las dos
 # fuentes dejarían de coincidir por una nota—. Nada más pasa.
-_FILA_AJENA = re.compile(r"^\s*\(\s*'([^']*)'\s*,\s*'([^']*)'\s*\)\s*,?\s*(?:--.*)?$")
+#
+# LA COMA SE CAPTURA PORQUE HAY QUE COMPROBAR LOS SEPARADORES, no solo la forma
+# de cada fila (hallazgo de `_FILA_AJENA` de la ronda 2 de Thibaut sobre el
+# tramo 7, 30/11/2026). Con la coma opcional en TODA línea, el lector aceptaba
+# dos bloques que PostgreSQL rechaza: filas sin coma entre ellas y una coma
+# detrás de la última. Aceptar lo que el motor rechaza es el mismo defecto que
+# cerró el hallazgo 4 —que las dos fuentes dejen de coincidir—, solo que al
+# revés: allí el lector veía filas donde el motor no veía ninguna. Validar la
+# forma de cada línea por separado nunca puede ver un error que está ENTRE dos
+# líneas; por eso la comprobación es de la secuencia, en `esquemas_ajenos()`.
+_FILA_AJENA = re.compile(r"^\s*\(\s*'([^']*)'\s*,\s*'([^']*)'\s*\)\s*(,?)\s*(?:--.*)?$")
 
 
 def esquemas_ajenos() -> tuple:
@@ -80,7 +90,15 @@ def esquemas_ajenos() -> tuple:
     # la lectura**. No se lee a medias: una lista parcial no se nota, y
     # adivinar qué quiso decir una línea es decidir con un dato que no
     # entendemos.
+    #
+    # TERCERA REGLA, la de los SEPARADORES: en un `VALUES` toda fila menos la
+    # última lleva coma, y la última no lleva ninguna. La forma de una línea
+    # suelta no puede decir nada de eso —el error vive ENTRE dos líneas—, así
+    # que se comprueba sobre la secuencia: cuando llega una fila nueva, la
+    # anterior tenía que acabar en coma.
     nombres = []
+    sin_coma = None  # la fila anterior, si no acabó en coma
+    ultima_con_coma = False  # si la última fila leída acabó en coma
     for linea in bloque.group(1).splitlines():
         if not linea.strip() or linea.lstrip().startswith("--"):
             continue
@@ -91,7 +109,19 @@ def esquemas_ajenos() -> tuple:
                      "Cada fila va como ('esquema', 'categoria'), una por línea. Me detengo "
                      "en vez de leer el resto: una lista a medias no se nota, y dejaría "
                      "tablas fuera de las pruebas sin avisar.")
+        if sin_coma is not None:
+            sys.exit(f"ERROR: en el bloque `ajenos` de {_ruta_corta(ESTRUCTURA)} falta la coma "
+                     f"que separa dos filas:\n  {sin_coma}\n  {linea.strip()}\n"
+                     "PostgreSQL rechaza ese `VALUES`, así que leerlo yo dejaría a las dos "
+                     "fuentes diciendo cosas distintas: yo vería los esquemas y el motor no "
+                     "llegaría a ejecutar la comprobación. Me detengo.")
         nombres.append(fila.group(1))
+        ultima_con_coma = bool(fila.group(3))
+        sin_coma = None if ultima_con_coma else linea.strip()
+    if ultima_con_coma:
+        sys.exit(f"ERROR: en el bloque `ajenos` de {_ruta_corta(ESTRUCTURA)} la última fila "
+                 "acaba en coma, y PostgreSQL rechaza ese `VALUES`. Misma razón que la coma "
+                 "que falta: lo que yo lea tiene que ser lo que el motor ejecuta. Me detengo.")
     nombres = tuple(nombres)
     if not nombres:
         sys.exit(f"ERROR: el bloque `ajenos` de {_ruta_corta(ESTRUCTURA)} no trae "

@@ -245,7 +245,10 @@ daba como prueba sus 58 casos en verde)*: `partesEnZona` comprueba el instante a
 formatearlo, así que un `Date` inválido se detiene nombrando el instante en vez de informarse como
 «la zona no existe». Los 58 casos siguieron en verde porque ninguno cubría esa entrada, de modo que
 ese verde no probaba equivalencia. La regresión es el caso **N28** de `tests/unit/aviso.test.ts`,
-que lleva esa suite a **59** casos; desde este lado la cubre N21.
+que fue el caso **59** de esa suite; desde este lado la cubre N21. *(La suite está hoy en **65**:
+cuatro posteriores a N28 son los del calendario —P28, N29, N30 y N31— y dos, el piso del año
+—N32 y P29—. El «59» que esta frase decía como total describía el estado intermedio entre los dos
+primeros cambios; corregido el 30/11/2026 por el hallazgo del conteo de la ronda 2 de Thibaut.)*
 
 **Límite declarado:** la excepción al instante único —la condición 3 se comprueba con lo que hay
 en la base al tomar el candado, no en el instante de la llamada— **no se puede cumplir ni

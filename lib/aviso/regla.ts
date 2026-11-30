@@ -163,6 +163,16 @@ export function diaDeLaAsignacion(asignacion: Asignacion, ahora: Date): string {
 const DIAS_POR_MES = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 /**
+ * El año más bajo que `diaBienEscrito` acepta.
+ *
+ * No es una regla de dominio: es el borde exacto donde `Date.UTC` deja de
+ * reinterpretar el año. Con 0 a 99 lo lee como 1900 a 1999; con 100 lo lee como
+ * 100. La razón entera, con la medición contra el motor, está en la cabecera de
+ * `diaBienEscrito`.
+ */
+const ANIO_MINIMO = 100;
+
+/**
  * Si un año es bisiesto. Aritmética pura sobre el año proléptico gregoriano:
  * divisible por 4, salvo los múltiplos de 100 que no lo son de 400. No usa
  * `Date` a propósito — ver la cabecera de `diaBienEscrito`.
@@ -209,12 +219,36 @@ function esBisiesto(anio: number): boolean {
  * `Date.UTC(2026, 1, 31)` devuelve el 3 de marzo. Reparar es decidir con un
  * dato que no entendemos.
  *
+ * Y EL AÑO TIENE PISO, 0100 (30/11/2026, sospecha de la ronda 2 de Thibaut
+ * sobre el tramo 7, confirmada contra el motor). `FECHA_VALIDA` admite `\d{4}`,
+ * así que `0000-02-29` pasaba la forma Y el calendario —el año 0 es bisiesto en
+ * el proléptico gregoriano, y `esBisiesto` lo dice bien—, y después
+ * `diaDeLaSemana` lo entregaba a `Date.UTC(0, 1, 29)`. **JavaScript mapea los
+ * años 0 a 99 a 1900-1999**, de modo que eso devuelve `1900-03-01`: mueve el
+ * año un milenio y además repara el día, porque 1900 no es bisiesto. Medido con
+ * Node `v26.5.0` el 30/11/2026: `Date.UTC(0,1,29)` → `1900-03-01T00:00:00.000Z`,
+ * `Date.UTC(99,11,31)` → `1999-12-31`, `Date.UTC(100,0,1)` → `0100-01-01`. El
+ * corte es exacto en 100, así que el piso es el límite del motor y no una regla
+ * de dominio inventada.
+ *
+ * **Se rechaza aquí, en la puerta única, y no en las dos funciones que usan
+ * `Date.UTC`.** Si cada una se defendiera por su cuenta volveríamos al defecto
+ * que cerró el hallazgo 2 de la ronda 1: una garantía que una función hermana se
+ * salta no es una garantía. Las comparaciones de texto (`vigenciaEn`,
+ * `avisoDeHoy`) no necesitarían el piso, pero un solo contrato para todos los
+ * llamadores vale más que un piso ajustado por función.
+ *
  * DOMINIO COMPLETO, por si sirve de contrato: con cualquier `string` esta
- * función o devuelve esa misma cadena —forma correcta y día que existe— o
- * lanza, con el mensaje nombrando la fecha y el campo. No hay tercera salida y
- * no devuelve nada reparado. Como `FECHA_VALIDA` ya acota el mes a 01-12 y el
- * día a 01-31, la tabla se indexa siempre dentro de rango y el día es siempre
- * ≥ 1: lo único que queda por comprobar es el techo del mes.
+ * función o devuelve esa misma cadena —forma correcta, año ≥ 0100 y día que
+ * existe— o lanza, con el mensaje nombrando la fecha y el campo. No hay tercera
+ * salida y no devuelve nada reparado. Como `FECHA_VALIDA` ya acota el mes a
+ * 01-12 y el día a 01-31, la tabla se indexa siempre dentro de rango y el día es
+ * siempre ≥ 1: lo que queda por comprobar es el piso del año y el techo del mes.
+ *
+ * RADIO DEL FALLO: el mismo que ya declara D-110 —detiene el cálculo de toda la
+ * pantalla, no solo de la asignación que trae el dato—. El piso no lo ensancha
+ * en la práctica: las tres fechas vienen de columnas `date`, y para traer un año
+ * menor que 0100 hay que entrar por otra vía.
  */
 export function diaBienEscrito(fecha: string, cual: string): string {
   const partes = FECHA_VALIDA.exec(fecha);
@@ -224,6 +258,18 @@ export function diaBienEscrito(fecha: string, cual: string): string {
   const anio = Number(partes[1]);
   const mes = Number(partes[2]);
   const dia = Number(partes[3]);
+  if (anio < ANIO_MINIMO) {
+    throw new Error(
+      // El piso se escribe con los cuatro dígitos, como el año que se rechaza:
+      // un «menor que 100» junto a un año escrito «0000» se lee como otra cosa.
+      // Se rellena aquí, desde la constante, para no tener el mismo número
+      // escrito dos veces y que una copia se quede atrás.
+      `La fecha «${fecha}» ${cual} tiene el año ${partes[1]}, menor que `
+      + `${String(ANIO_MINIMO).padStart(4, "0")}. `
+      + `No se acepta: «Date.UTC» lee los años 0 a 99 como 1900 a 1999, así que seguir `
+      + `adelante devolvería el día de otra fecha. No se repara: se detiene.`,
+    );
+  }
   const diasDelMes = mes === 2 && esBisiesto(anio) ? 29 : DIAS_POR_MES[mes - 1];
   if (dia > diasDelMes) {
     throw new Error(

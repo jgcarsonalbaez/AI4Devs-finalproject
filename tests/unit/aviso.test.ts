@@ -147,6 +147,37 @@ describe("una fecha imposible no pasa la comprobación de escritura", () => {
     const a = asignacion({ diasLaborables: [1, 2, 3, 4, 5] });
     expect(() => esDiaLaborable(a, "2026-02-31")).toThrow(/2026-02-31/);
   });
+
+  // El hueco que quedaba, y que N29 a N31 NO cubrían: la comprobación del
+  // calendario es aritmética y correcta también para el año 0 —es bisiesto en el
+  // proléptico gregoriano—, así que «0000-02-29» la pasaba entera. Y después
+  // `Date.UTC(0, 1, 29)` devuelve «1900-03-01»: JavaScript lee los años 0 a 99
+  // como 1900 a 1999, de modo que movía el año un milenio Y reparaba el día,
+  // porque 1900 no es bisiesto. Era la misma familia de N31 —responder por otra
+  // fecha— por una puerta que la corrección de la ronda 1 no cerró.
+  // Sospecha de la ronda 2 de Thibaut, que él no pudo confirmar porque
+  // `FECHA_VALIDA` no estaba en el diff; confirmada contra el motor el
+  // 30/11/2026 y corregida con el piso del año.
+  it("N32 un año menor que 0100 se detiene: Date.UTC lo leería como 1900-1999", () => {
+    expect(() => diaBienEscrito("0000-02-29", "de prueba")).toThrow(/0000-02-29/);
+    expect(() => diaBienEscrito("0000-02-29", "de prueba")).toThrow(/0100/);
+    expect(() => diaBienEscrito("0099-12-31", "de prueba")).toThrow(/0099-12-31/);
+    expect(() => diaBienEscrito("0001-01-01", "del inicio")).toThrow(/del inicio/);
+    // Y por la puerta que importaba: el día de la semana ya no responde por otra
+    // fecha. Sin el piso, esto devolvía el día del 1 de marzo de 1900.
+    const a = asignacion({ diasLaborables: [1, 2, 3, 4, 5] });
+    expect(() => esDiaLaborable(a, "0000-02-29")).toThrow(/0000-02-29/);
+  });
+
+  it("P29 control de N32: el borde de abajo que sí vale, 0100, pasa y no se reinterpreta", () => {
+    expect(diaBienEscrito("0100-01-01", "de prueba")).toBe("0100-01-01");
+    // El control de verdad: que ese año llegue intacto a `Date.UTC`. Si el piso
+    // estuviera mal puesto —o si el motor reinterpretara también el 100— este
+    // día de la semana sería el de 1900 o el de otro año, no el de 0100.
+    const a = asignacion({ diasLaborables: [1, 2, 3, 4, 5, 6, 7] });
+    expect(esDiaLaborable(a, "0100-01-01")).toBe(true);
+    expect(new Date(Date.UTC(100, 0, 1)).getUTCFullYear()).toBe(100);
+  });
 });
 
 describe("inicio y fin comprometidos de hoy", () => {

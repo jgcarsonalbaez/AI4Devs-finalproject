@@ -192,15 +192,66 @@ jobs:
       # puesta y SIN base declarada, toda suite tiene que FALLAR. Si pasara,
       # su guardia no se ejecuta, y entonces una suite podría saltarse en
       # silencio donde la base sí está.
-      - name: La guardia de las suites de integración es ejecutable, no un comentario
+      #
+      # SUITE POR SUITE, Y NO EL DIRECTORIO DE UNA VEZ (hallazgo de la guardia
+      # de la ronda 2 de Thibaut sobre el tramo 7, 30/11/2026). Corriendo el
+      # directorio entero, `vitest` devuelve un solo código para todas: basta
+      # que UNA falle para que el paso diera «OK». La regla que este paso dice
+      # comprobar es universal —TODA suite ejecuta su guardia— y la medición era
+      # existencial: con dos suites, una podía traer su guardia en código muerto
+      # —`if (false) { describe.runIf(EXIGIDA)(...) }`, que además pasa la
+      # comprobación de forma porque empieza la línea— y el fallo de la otra la
+      # tapaba. Una suite por llamada es lo que hace la medición universal, y de
+      # paso cierra ese hueco de la comprobación de forma: una guardia
+      # inalcanzable no hace fallar a SU suite, y ahora eso se ve.
+      #
+      # Que el fallo pruebe la guardia Y NO OTRA COSA: en estas suites el único
+      # fallo posible sin `CT_BASE_LOCAL` es la propia guardia, porque todo lo
+      # demás vive bajo `describe.skipIf(!ACTIVA)` y se salta. Leído en las dos
+      # suites el 30/11/2026. Si una suite nueva trajera casos que fallen sin
+      # base fuera de la guardia, este paso pasaría por el motivo equivocado:
+      # queda dicho aquí para que quien la escriba lo sepa.
+      - name: La guardia de CADA suite de integración es ejecutable, no un comentario
         env:
           CT_INTEGRACION_EXIGIDA: "1"
         run: |
-          if pnpm vitest run tests/integration; then
-            echo "ERROR: con CT_INTEGRACION_EXIGIDA=1 y sin CT_BASE_LOCAL, las suites de"
-            echo "tests/integration tenían que FALLAR y pasaron. Eso significa que alguna"
-            echo "no ejecuta su guardia describe.runIf(EXIGIDA), así que puede saltarse en"
-            echo "silencio donde la base sí está levantada y dejar el trabajo en verde."
+          # Sin arrays ni `nullglob` a propósito: así esto corre igual en el
+          # bash del runner y en el de una máquina de desarrollo —la de M2 es
+          # 3.2—, y se pudo probar de verdad antes de subirlo.
+          cuantas=0
+          buenas=0
+          malas=""
+          for suite in tests/integration/*.test.ts; do
+            # Freno de seguridad: si el directorio está vacío o no existe, el
+            # glob no se expande y llega aquí su propio texto. Un bucle sobre
+            # cero suites pasaría EN VACÍO, que es la misma familia del defecto
+            # que este paso vigila.
+            if [ ! -f "$suite" ]; then
+              echo "ERROR: tests/integration no trae ninguna suite ($suite). O se movieron de"
+              echo "sitio, o este paso dejó de medir lo que dice medir: no paso en vacío."
+              exit 1
+            fi
+            cuantas=$((cuantas + 1))
+            if pnpm vitest run "$suite"; then
+              malas="$malas $suite"
+              echo "  FALLO DEL CONTROL: $suite PASÓ, así que no ejecutó su guardia."
+            else
+              buenas=$((buenas + 1))
+              echo "  OK: $suite falló, que es lo que se exige: su guardia se ejecutó."
+            fi
+          done
+          # Validación 1 a 1, de solo lectura, con esperado / encontrado / estado.
+          echo "---"
+          echo "esperado:   las $cuantas suites de tests/integration FALLAN sin CT_BASE_LOCAL"
+          echo "encontrado: $buenas de $cuantas fallaron"
+          if [ "$buenas" -ne "$cuantas" ]; then
+            echo "estado:     ERROR"
+            echo ""
+            echo "Con CT_INTEGRACION_EXIGIDA=1 y sin CT_BASE_LOCAL, estas suites tenían que"
+            echo "FALLAR y pasaron:$malas"
+            echo "Eso significa que no ejecutan su guardia describe.runIf(EXIGIDA) —puede estar"
+            echo "en código muerto—, así que pueden saltarse en silencio donde la base sí está"
+            echo "levantada y dejar el trabajo en verde."
             exit 1
           fi
-          echo "OK: la guardia se ejecutó y falló, que es lo que se exige aquí."
+          echo "estado:     OK"

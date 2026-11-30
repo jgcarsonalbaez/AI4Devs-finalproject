@@ -149,7 +149,7 @@ dos casos del cambio de hora del Vocabulario. **El instante actual y el margen e
 parámetros:** ninguna función mira el reloj del sistema, así que los bordes se prueban y una
 petición decide con un solo instante de principio a fin; el margen vive en `parametro` (HU-07.1) y
 quién lo lee lo decide HU-07.2, en `lib/no-reportado/regla.ts`. Pruebas:
-`tests/unit/aviso.test.ts`, 59 casos.
+`tests/unit/aviso.test.ts`, 65 casos.
 
 *Ampliado en HU-07.2 (30/11/2026):* cuatro piezas de este módulo se
 exportan —`diaEnZona`, `diaBienEscrito`, `vigenciaEn` y `esDiaLaborable`— porque la regla de
@@ -296,7 +296,16 @@ Thibaut sobre el tramo 7)*. Hasta esa fecha este requisito prometía rechazar un
 regular admite el día 31 en cualquier mes, así que `2026-02-31` pasaba. El efecto concreto que lo
 destapó estaba en `no-reportados`: el 1 de marzo, con `2026-02-28` y `2026-02-31` las dos son
 anteriores a hoy, y como la comparación es de texto el orden hace **ganar a la fecha que no existe**.
-No se acotó el contrato, se cumplió: era una corrección, no un cambio de comportamiento.
+No se acotó el contrato, se cumplió. **Y es además un cambio de comportamiento observable, que se
+declara aquí** *(corregido el 30/11/2026 por el hallazgo del calendario de la ronda 2 de Thibaut;
+esta frase decía «era una corrección, no un cambio de comportamiento»)*: con `2026-02-31`
+`diaBienEscrito` pasó de devolver esa misma cadena a **lanzar**, así que un llamador que antes
+seguía adelante ahora se detiene. **Que el comportamiento anterior incumpliera el contrato explica
+por qué el cambio es legítimo; no lo vuelve inobservable.** Son dos cosas distintas —la legitimidad
+del cambio y su observabilidad— y la versión anterior de esta frase usaba la primera para negar la
+segunda. El párrafo del radio, más abajo, ya lo decía bien: «ahora el cálculo se detiene también
+donde antes seguía con un dato falso». El cambio está fijado por los casos **N29**, **N30** y
+**N31**, y su legitimidad por el contrato que este mismo requisito ya prometía.
 
 La comprobación es **aritmética** —tabla de días por mes y regla bisiesta, con la de 400— y **no usa
 `Date`**: un `Date` es un instante, de modo que mete una zona que el dato no traía, y además
@@ -307,6 +316,21 @@ fallo, y una garantía que una función hermana se salta no es una garantía: ho
 usan `Date.UTC` pasan antes por `diaBienEscrito`. Casos **P28, N29, N30 y N31** de
 `tests/unit/aviso.test.ts` y **N22** de `tests/unit/no-reportado.test.ts`, los cuatro negativos
 vistos fallar primero contra el código sin la comprobación.
+
+**Y EL AÑO TIENE PISO, 0100** *(30/11/2026, sospecha de la ronda 2 de Thibaut, que él no pudo
+elevar a hallazgo porque `FECHA_VALIDA` no estaba en el diff; confirmada aquí contra el motor)*.
+Pasar por `diaBienEscrito` **no** eliminaba toda reparación, como el párrafo de arriba daba a
+entender: `FECHA_VALIDA` admite `\d{4}`, así que `0000-02-29` pasaba la forma **y el calendario**
+—el año 0 es bisiesto en el proléptico gregoriano y la aritmética lo dice bien—, y después
+`Date.UTC(0, 1, 29)` devolvía **`1900-03-01`**, porque JavaScript lee los años 0 a 99 como 1900 a
+1999 y 1900 no es bisiesto. Movía el año un milenio **y** reparaba el día: la misma familia de N31,
+por una puerta que la corrección de la ronda 1 no cerró. Medido con Node `v26.5.0` el 30/11/2026;
+el corte es exacto en 100 (`Date.UTC(100,0,1)` → `0100-01-01`), así que el piso **es el límite del
+motor y no una regla de dominio inventada**. Se rechaza en `diaBienEscrito`, la puerta única, y no
+en las dos funciones que usan `Date.UTC`, por la razón de arriba: una garantía que una hermana se
+salta no es una garantía. Casos **N32** —visto fallar primero con la guarda neutralizada— y **P29**,
+el control del borde que sí vale. *Y es un cambio de comportamiento observable, igual que el del
+calendario: con `0000-02-29` la función pasó de devolver esa cadena a lanzar.*
 
 **Radio del fallo, declarado:** una sola asignación con una fecha imposible **detiene el cálculo de
 todas**, y el consultor pierde el botón que tenía. Se acepta así porque es un dato que la base no

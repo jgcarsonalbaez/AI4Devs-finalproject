@@ -291,6 +291,74 @@ def main() -> int:
             caso("N19 esquemas_ajenos() se detiene con nuestro mensaje ante una línea del "
                  "bloque que no entiende, en vez de leer el resto a medias",
                  paro_r, motivo_r)
+
+            # ---------------------------------------------------------------
+            # LOS SEPARADORES, que N18 y N19 no podían ver (hallazgo de
+            # `_FILA_AJENA` de la ronda 2 de Thibaut sobre el tramo 7,
+            # 30/11/2026). Las dos comprueban la forma de UNA línea, y estos
+            # dos errores viven ENTRE dos líneas: la coma que falta y la que
+            # sobra. Con la coma opcional en toda línea el lector aceptaba los
+            # dos, y PostgreSQL rechaza los dos —comprobado contra el motor el
+            # 30/11/2026: «syntax error at or near "("» y «at or near ")"»—,
+            # así que el lector leía algo que el motor no llega a ejecutar.
+            # ---------------------------------------------------------------
+            falta_coma = Path(carpeta) / "falta-coma.sql"
+            falta_coma.write_text(
+                cabecera
+                + "  ('auth', 'servicio de autenticación')\n"
+                + "  ('supabase_migrations', 'propio motor')\n)\nselect 1;\n",
+                encoding="utf-8")
+            base_local.ESTRUCTURA = falta_coma
+            try:
+                leida_f = base_local.esquemas_ajenos()
+                motivo_f = f"DEVOLVIÓ {len(leida_f)} esquemas: {', '.join(leida_f)}"
+                paro_f = False
+            except SystemExit as e:
+                motivo_f = str(e).replace("\n", " ")
+                paro_f = "falta la coma" in motivo_f
+            caso("N20 esquemas_ajenos() se detiene si falta la coma entre dos filas, que es "
+                 "un `VALUES` que PostgreSQL rechaza (el error vive entre dos líneas)",
+                 paro_f, motivo_f)
+
+            coma_sobra = Path(carpeta) / "coma-de-mas.sql"
+            coma_sobra.write_text(
+                cabecera
+                + "  ('auth', 'servicio de autenticación'),\n"
+                + "  ('supabase_migrations', 'propio motor'),\n)\nselect 1;\n",
+                encoding="utf-8")
+            base_local.ESTRUCTURA = coma_sobra
+            try:
+                leida_s = base_local.esquemas_ajenos()
+                motivo_s = f"DEVOLVIÓ {len(leida_s)} esquemas: {', '.join(leida_s)}"
+                paro_s = False
+            except SystemExit as e:
+                motivo_s = str(e).replace("\n", " ")
+                paro_s = "última fila acaba en coma" in motivo_s
+            caso("N21 esquemas_ajenos() se detiene si la última fila acaba en coma, que el "
+                 "motor también rechaza",
+                 paro_s, motivo_s)
+
+            # Control de N20 y N21: que el bloque BIEN puntuado siga leyéndose
+            # entero. Sin esto, un lector que rechazara todo pasaría los dos
+            # negativos de arriba y nadie lo notaría: es la familia del
+            # hallazgo 4, un caso que pasa por el motivo equivocado.
+            bien = Path(carpeta) / "separadores-correctos.sql"
+            bien.write_text(
+                cabecera
+                + "  ('auth', 'servicio de autenticación'),\n"
+                + "  ('storage', 'servicio de archivos'),\n"
+                + "  ('supabase_migrations', 'propio motor')\n)\nselect 1;\n",
+                encoding="utf-8")
+            base_local.ESTRUCTURA = bien
+            try:
+                leida_b = base_local.esquemas_ajenos()
+                ok_b = leida_b == ("auth", "storage", "supabase_migrations")
+                detalle_b = f"leyó {len(leida_b)}: {', '.join(leida_b)}"
+            except SystemExit as e:
+                ok_b, detalle_b = False, f"se detuvo: {e}"
+            caso("P9 control de N20 y N21: el bloque bien puntuado se lee entero, en orden "
+                 "y sin perder ninguna fila",
+                 ok_b, detalle_b)
     finally:
         base_local.ESTRUCTURA = estructura_original
 

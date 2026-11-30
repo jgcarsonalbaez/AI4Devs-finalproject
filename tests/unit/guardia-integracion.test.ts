@@ -24,12 +24,19 @@
  * o en código muerto indentado.
  *
  * Lo que esto sigue sin poder probar, dicho con claridad: que la guardia sea
- * ALCANZABLE. Es una comprobación de texto, no un analizador de sintaxis.
- * Eso lo prueba el trabajo de la base con un paso propio, que corre
- * `tests/integration` con `CT_INTEGRACION_EXIGIDA=1` y **sin**
- * `CT_BASE_LOCAL` y **exige que falle**: si pasara, alguna guardia no se
- * ejecuta. Las dos piezas son complementarias —una avisa al escribir, la otra
- * mide al correr—, no sustitutas.
+ * ALCANZABLE. Es una comprobación de texto, no un analizador de sintaxis. El
+ * contraejemplo exacto, nombrado por la ronda 2 de Thibaut, es
+ * `if (false) {` y la guardia en la línea siguiente: empieza la línea, así que
+ * pasa el ancla de nivel superior, y nunca se ejecuta.
+ *
+ * Eso lo prueba el trabajo de la base con un paso propio, que corre **cada
+ * suite por separado** con `CT_INTEGRACION_EXIGIDA=1` y **sin**
+ * `CT_BASE_LOCAL` y **exige que CADA UNA falle**: la que pase no ejecutó su
+ * guardia. Antes corría el directorio de una vez, y entonces el contraejemplo
+ * de arriba quedaba tapado por el fallo de la otra suite —la regla es universal
+ * y la medición era existencial—; corregido el 30/11/2026 por esa ronda. Las
+ * dos piezas son complementarias —una avisa al escribir, la otra mide al
+ * correr—, no sustitutas, y es la segunda la que cierra este límite.
  *
  * Qué recibe y qué devuelve: lee los `*.test.ts` de `tests/integration/`. Si
  * el directorio no existe, o no trae ninguna suite, el caso **falla** — no
@@ -71,10 +78,11 @@ const EXIGIDO = [
   // La guardia se exige al PRINCIPIO DE LÍNEA, es decir en el nivel superior
   // del fichero: así no la satisface una aparición anidada dentro de otro
   // bloque —el `skipIf` que el hallazgo 5 nombra— ni en código muerto
-  // indentado. Es lo que esta comprobación de forma puede exigir; que la
-  // guardia además se EJECUTE lo prueba el trabajo de la base, corriendo el
-  // directorio con CT_INTEGRACION_EXIGIDA=1 y sin CT_BASE_LOCAL y exigiendo
-  // que falle (sección 1.4 del readme).
+  // indentado. Lo que el ancla NO ve es el código muerto SIN indentar, que es
+  // el contraejemplo de la cabecera. Es lo que esta comprobación de forma puede
+  // exigir; que la guardia además se EJECUTE lo prueba el trabajo de la base,
+  // corriendo CADA SUITE por separado con CT_INTEGRACION_EXIGIDA=1 y sin
+  // CT_BASE_LOCAL y exigiendo que cada una falle (sección 1.4 del readme).
   { nombre: "la guardia describe.runIf(EXIGIDA) en el nivel superior del fichero",
     patron: /^describe\.runIf\(\s*EXIGIDA\s*\)/m },
 ];

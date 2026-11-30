@@ -1042,17 +1042,29 @@ repetida tres veces. Se hacen igual porque lo que vigilan es que nadie abra ese 
 adelante, a los tres a la vez o a uno solo, que es la única palanca que este requisito les
 reconoce.
 
-**Y el límite es más ancho que eso: las 72 celdas no ejercitan los tres roles de la aplicación.**
-El rol de la aplicación **no** viaja en el pase: lo lee `public.tengo_rol(text)` de la tabla
-`public.usuario_rol` por `auth.uid()` —migración
-`supabase/migrations/20261127140000_usuario_rol.sql`, líneas 131 a 142, leída el 30/11/2026—, y el
-pase solo trae `role: "authenticated"`, que es el rol de la
-**base**. Las tres cuentas de `tests/base/prueba-matriz-permisos.py` no se insertan en
-`public.usuario` ni en `public.usuario_rol`, así que ninguna tiene rol de aplicación y los tres
-nombres que rotulan cada caso —`…direccion.insertar` y sus pares— nombran un rol que el caso no
-establece. Las 72 celdas miden lo que dicen medir, el privilegio del **rol de la base**, y eso es
-la palanca que el requisito les reconoce; lo que **no** hacen es ejercitar «con cada uno de los
-tres roles» como pide la letra del requisito.
+**El rol de la aplicación no viaja en el pase**, y conviene decirlo porque es lo que hizo falsa la
+versión anterior de este límite: lo lee `public.tengo_rol(text)` de la tabla `public.usuario_rol`
+por `auth.uid()` —migración `supabase/migrations/20261127140000_usuario_rol.sql`, líneas 131 a 142,
+leída el 30/11/2026—, y el pase solo trae `role: "authenticated"`, que es el rol de la **base**.
+
+**Y LOS TRES ROLES DE LA APLICACIÓN SÍ SE EJERCITAN** *(30/11/2026, hallazgo de la matriz de la
+ronda 2 de Thibaut sobre el tramo 7)*. Hasta esa ronda las tres cuentas de
+`tests/base/prueba-matriz-permisos.py` **no** se insertaban en `public.usuario` ni en
+`public.usuario_rol`, así que ninguna tenía rol de aplicación y los tres nombres que rotulan cada
+caso —`…direccion.insertar` y sus pares— nombraban un rol que el caso no establecía: las 72 celdas
+no ejercitaban «con cada uno de los tres roles» como pide la letra de este requisito. La ronda 1
+**reconoció** esa ausencia aquí y en la cabecera de la batería, y **reconocerla no la cerraba**: un
+requisito no se cumple con una nota que dice que no se cumple. Hoy la batería crea una organización,
+mete a las tres personas en `public.usuario` y le da a cada una su fila de `public.usuario_rol`, y el
+caso **P6** lo comprueba **antes** de medir una sola celda —con el pase de cada persona, a través de
+`public.tengo_rol`, y en sus dos caras: que cada una tenga el suyo y no tenga los otros dos—. Visto
+fallar primero sin el alta de roles: las tres daban `f, f, f`. Las 72 etiquetas corresponden ahora al
+estado probado.
+
+*Lo que queda en pie es el límite del párrafo de arriba, y solo ese:* los tres roles comparten el
+rol de la base, así que las nueve celdas de una tabla siguen midiendo el mismo privilegio tres
+veces. Eso no es un hueco —es la palanca que el requisito les reconoce—; lo que cambió es que el
+estado medido es el que el nombre dice.
 
 *Corregido el 30/11/2026 por el hallazgo 7 de la ronda 1 de Thibaut sobre el tramo 7.* La versión
 anterior de este límite lo justificaba con que «el rol de la aplicación viaja en el pase, no en la
@@ -1062,6 +1074,11 @@ no llegó a esta especificación, que es la que gobierna: la afirmación falsa s
 commits más. Dar por cubierto un requisito con una razón equivocada era el defecto de fondo —la
 razón era la que sostenía que no hacía falta más—, y una corrección que solo alcanza al código deja
 en pie justo la pieza que un lector consulta primero.
+
+*Y la capa que faltaba, vista por la ronda 2:* esa corrección arregló **la razón** y dejó **el
+hueco**. Escribir bien por qué algo no está cubierto es necesario y no es cubrirlo; con el hueco
+declarado en dos sitios, el encargo de la ronda 2 lo dio por cerrado. **Las dos rondas tienen la
+misma forma: tratar la descripción del defecto como si fuera su corrección.**
 
 *Construida en HU-02.2 (29/11/2026) la parte de **operaciones** de este requisito:* el catálogo de
 `lib/autorizacion/permisos.ts` tiene una fila por ruta y por acción del servidor, y

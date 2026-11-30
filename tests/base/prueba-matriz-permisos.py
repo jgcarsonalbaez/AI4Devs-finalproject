@@ -47,25 +47,42 @@ de la aplicación viaja en el pase, no en la conexión», y eso es FALSO: el rol
 de la aplicación lo lee `public.tengo_rol(text)` de la tabla
 `public.usuario_rol` por `auth.uid()` —migración `20261127140000_usuario_rol.sql`,
 leída el 30/11/2026—, y el pase solo trae `role: "authenticated"`, que es el rol
-de la BASE. Además, en este fichero las tres cuentas **no se insertan en
-`public.usuario` ni en `public.usuario_rol`**, así que ninguna tiene rol de
-aplicación: los tres nombres del identificador de cada caso
-(`…direccion.insertar`) rotulan un rol que el caso no establece. Las 72 celdas
-siguen midiendo lo que dicen medir —el privilegio del rol de la base—, pero
-NO ejercitan «con cada uno de los tres roles» como pide la letra del
-requisito. Darlo por cubierto con una razón equivocada era el verdadero
-defecto: la razón es la que sostenía que no hacía falta más.
+de la BASE.
+
+**LOS TRES ROLES SE ESTABLECEN DE VERDAD (hallazgo de la matriz de la ronda 2 de
+Thibaut, 30/11/2026).** Hasta esa ronda las tres cuentas existían solo en el
+servicio de autenticación —no se insertaban en `public.usuario` ni en
+`public.usuario_rol`—, así que ninguna tenía rol de aplicación y los nombres de
+los casos (`…direccion.insertar`) rotulaban un rol que el caso no establecía.
+La corrección de la ronda 1 **reconoció** esa ausencia en este mismo párrafo, y
+reconocerla no la cierra: el requisito pide los intentos «con cada rol», no una
+nota diciendo que no se hacen. Ahora la batería crea una organización, mete a las
+tres personas en `public.usuario` y le da a cada una su fila de
+`public.usuario_rol`, y el caso **P6** lo comprueba **antes** de medir una sola
+celda, con el pase de cada persona y a través de `public.tengo_rol` —el camino por
+el que la aplicación lee el rol—, en sus dos caras: que cada una tenga el suyo y
+que no tenga los otros dos. Visto fallar primero sin el alta de roles: las tres
+daban `f, f, f`. Así las 72 etiquetas corresponden al estado probado.
+
+**El límite que SÍ queda, y es el de arriba:** los tres roles de persona
+comparten el rol de la base `authenticated`, así que las nueve celdas de una
+tabla siguen midiendo el mismo privilegio tres veces. Eso no es un hueco: es lo
+que el requisito les reconoce como palanca, y lo que vigilan es que mañana nadie
+la abra. Lo que cambió es que ahora el estado que se mide es el que el nombre
+dice. *Darlo por cubierto con una razón equivocada era el defecto de la ronda 1;
+darlo por cerrado habiéndolo solo escrito era el de la ronda 2.*
 
 Uso:  python3 tests/base/prueba-matriz-permisos.py
 Sale con 0 si todos los casos dan lo esperado, y con 1 si alguno falla.
 """
 import json
 import sys
+import uuid
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "scripts" / "base"))
-from base_local import esquemas_ajenos, limpieza_incompleta, psql  # noqa: E402
+from base_local import esquemas_ajenos, limpiar, limpieza_incompleta, psql  # noqa: E402
 from api_local import contenido, crear_cuenta, entrar, quitar_cuenta  # noqa: E402
 
 # Literales del requisito «Matriz de permisos». No se derivan de nada: el caso
@@ -233,12 +250,80 @@ def main() -> int:
     # Las cuentas se crean DENTRO del try (hallazgo B5): si la segunda falla,
     # el finally tiene que llevarse la primera. Creadas fuera, un fallo a
     # mitad dejaba cuentas en el servicio de autenticación y sin mensaje.
-    gente, claims = {}, {}
+    gente, claims, correos = {}, {}, {}
+    organizacion = None
     try:
         for rol in ROLES_DE_PERSONA:
             ident, correo, clave = crear_cuenta()
             gente[rol] = ident
+            correos[rol] = correo
             claims[rol] = contenido(entrar(correo, clave))
+
+        # Y CADA CUENTA NACE CON SU ROL DE APLICACIÓN (hallazgo de la matriz de
+        # la ronda 2 de Thibaut sobre el tramo 7, 30/11/2026). Hasta aquí las
+        # tres cuentas existían solo en el servicio de autenticación: no estaban
+        # en `public.usuario` ni en `public.usuario_rol`, así que ninguna tenía
+        # rol de aplicación y los nombres de los casos —`…direccion.insertar`—
+        # rotulaban un rol que el caso NO establecía. La ronda 1 corrigió el
+        # texto del límite y reconoció la ausencia; reconocerla no la cierra, y
+        # el requisito pide los intentos «con cada rol». Ahora los tres roles
+        # están puestos de verdad, y P6 lo comprueba antes de medir una celda.
+        organizacion = psql(
+            "insert into public.organizacion (nombre, zona_horaria) values "
+            f"('Matriz de permisos {uuid.uuid4()}', 'America/Panama') returning id;"
+        ).stdout.strip()
+        if not organizacion:
+            print("✗ preparación: no se pudo crear la organización de la matriz.")
+            print("prueba-matriz-permisos: 0 casos corridos; la preparación falló.")
+            return 1
+        alta = psql(
+            "insert into public.usuario (id, organizacion_id, nombre, correo, telefono) values "
+            # El correo es EL DE LA CUENTA, no uno inventado: la base valida que
+            # `public.usuario.correo` sea el de `auth.users` para ese
+            # identificador, y con uno inventado el alta se rechaza. Lo dijo el
+            # motor al escribir esto, el 30/11/2026.
+            + ", ".join(
+                f"('{gente[rol]}', '{organizacion}', '{rol.capitalize()}', "
+                f"'{correos[rol]}', '+507 6000-000{n}')"
+                for n, rol in enumerate(ROLES_DE_PERSONA, start=1))
+            + ";")
+        if alta.returncode == 0:
+            alta = psql(
+                "insert into public.usuario_rol (usuario_id, organizacion_id, rol) values "
+                + ", ".join(f"('{gente[rol]}', '{organizacion}', '{rol}')"
+                            for rol in ROLES_DE_PERSONA)
+                + ";")
+        if alta.returncode != 0:
+            print(f"✗ preparación: no se pudieron poner los roles: {primera(alta.stderr)}")
+            print("prueba-matriz-permisos: 0 casos corridos; la preparación falló.")
+            return 1
+
+        # P6 va ANTES de las celdas a propósito: es la condición previa de que
+        # las 72 etiquetas digan la verdad. Se comprueba con el pase de cada
+        # persona y con `public.tengo_rol`, que es el camino por el que la
+        # aplicación lee el rol —de `public.usuario_rol` por `auth.uid()`—, no
+        # mirando la tabla como postgres: lo que importa es que el rol llegue
+        # por donde la aplicación lo mira. Y comprueba las dos caras: que cada
+        # una tenga SU rol y que no tenga los otros dos, porque una fila de más
+        # haría que las tres celdas de una tabla midieran lo mismo otra vez.
+        sin_rol = []
+        for rol in ROLES_DE_PERSONA:
+            esperado = ["t" if otro == rol else "f" for otro in ROLES_DE_PERSONA]
+            r = psql("begin;\nset local role authenticated;\n"
+                     f"set local request.jwt.claims = '{json.dumps(claims[rol])}';\n"
+                     + "select "
+                     + ", ".join(f"public.tengo_rol('{otro}')" for otro in ROLES_DE_PERSONA)
+                     + ";\nrollback;\n")
+            # Separado por TABULADOR, que es lo que da `psql -At`, no por «|».
+            dado = r.stdout.strip().split("\t") if r.returncode == 0 else []
+            if dado != esperado:
+                sin_rol.append(f"{rol}: esperado {esperado}, encontrado "
+                               + (f"{dado}" if dado else f"error «{primera(r.stderr)}»"))
+        p.caso("P6 cada cuenta tiene SU rol de aplicación y solo el suyo, leído con su pase "
+               "por donde lo lee la aplicación (public.tengo_rol)",
+               not sin_rol,
+               f"los {len(ROLES_DE_PERSONA)} roles puestos y comprobados uno a uno"
+               if not sin_rol else "; ".join(sin_rol))
 
         celdas = set()
         for tabla in sorted(tablas):
@@ -309,6 +394,26 @@ def main() -> int:
                f"{len(celdas)} de {len(esperadas)} celdas"
                + (f"; falta {faltan}" if faltan else ""))
     finally:
+        # En orden inverso al alta, porque las llaves lo exigen: primero los
+        # roles, luego las personas, después los parámetros y la organización al
+        # final. Va por `limpiar()` para que lo que no se pueda quitar quede en
+        # la misma constancia que mira el cierre, y no en silencio.
+        #
+        # LOS PARÁMETROS NO LOS CREA ESTA PRUEBA y hay que borrarlos igual: el
+        # disparador `organizacion_parametros_de_arranque` los pone al crear la
+        # organización (HU-07.1), y mientras existan retienen la organización.
+        # Lo dijo la llave foránea `parametro_organizacion_fkey` al escribir
+        # esto, el 30/11/2026; borrar solo lo que uno inserta a mano deja la
+        # limpieza a medias.
+        if organizacion:
+            limpiar(f"delete from public.usuario_rol where organizacion_id = '{organizacion}';",
+                    "los roles de la matriz de permisos")
+            limpiar(f"delete from public.usuario where organizacion_id = '{organizacion}';",
+                    "las personas de la matriz de permisos")
+            limpiar(f"delete from public.parametro where organizacion_id = '{organizacion}';",
+                    "los parámetros de arranque de la matriz de permisos")
+            limpiar(f"delete from public.organizacion where id = '{organizacion}';",
+                    "la organización de la matriz de permisos")
         for ident in gente.values():
             quitar_cuenta(ident)
 

@@ -298,14 +298,28 @@ def main() -> int:
             print("prueba-matriz-permisos: 0 casos corridos; la preparación falló.")
             return 1
 
-        # P6 va ANTES de las celdas a propósito: es la condición previa de que
-        # las 72 etiquetas digan la verdad. Se comprueba con el pase de cada
-        # persona y con `public.tengo_rol`, que es el camino por el que la
-        # aplicación lee el rol —de `public.usuario_rol` por `auth.uid()`—, no
-        # mirando la tabla como postgres: lo que importa es que el rol llegue
-        # por donde la aplicación lo mira. Y comprueba las dos caras: que cada
-        # una tenga SU rol y que no tenga los otros dos, porque una fila de más
-        # haría que las tres celdas de una tabla midieran lo mismo otra vez.
+        # P6 va ANTES de las celdas porque es lo que sostiene que sus 72
+        # etiquetas digan la verdad. **No es una compuerta, y conviene no
+        # llamarlo así:** si falla, las 72 celdas se miden igual y la batería
+        # sale en rojo por P6, no se detiene. Se deja medir a propósito —un
+        # rojo con las 72 celdas medidas dice más que un rojo solo— y queda
+        # dicho aquí porque la versión anterior de este comentario lo llamaba
+        # «condición previa», que describe una compuerta que no existe
+        # (hallazgo H8 de la revisión interna del paso 7, 30/11/2026).
+        #
+        # Se comprueba con el pase de cada persona y con `public.tengo_rol`, que
+        # es el camino por el que la aplicación lee el rol —de
+        # `public.usuario_rol` por `auth.uid()`—, no mirando la tabla como
+        # postgres: lo que importa es que el rol llegue por donde la aplicación
+        # lo mira. Y comprueba las dos caras: que cada una tenga SU rol y que no
+        # tenga los otros dos, porque una fila de más haría que las tres celdas
+        # de una tabla midieran lo mismo otra vez.
+        #
+        # Y es lo ÚNICO que lo sostiene: ninguna de las 72 celdas lee el rol de
+        # aplicación —el privilegio es del rol de la base, que los tres
+        # comparten, y por eso P4 dice que repetirlo por rol sería la misma
+        # medición tres veces—. Si P6 cae, las 72 siguen midiendo bien el
+        # privilegio; lo que deja de ser cierto es su rótulo.
         sin_rol = []
         for rol in ROLES_DE_PERSONA:
             esperado = ["t" if otro == rol else "f" for otro in ROLES_DE_PERSONA]

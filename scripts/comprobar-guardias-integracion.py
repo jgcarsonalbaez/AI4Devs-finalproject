@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""
+Que la guardia de obligatoriedad de CADA suite de `tests/integration/` se
+EJECUTE de verdad, y que lo que falla sea ESA guardia y no otra cosa.
+
+Por qué existe, y por qué no es una línea de bash
+-------------------------------------------------
+`tests/unit/guardia-integracion.test.ts` comprueba la FORMA —que la guardia
+esté escrita, fuera de comentarios y al principio de línea— y dice su límite:
+no puede probar que sea ALCANZABLE. Eso lo prueba correrla.
+
+El paso de integración continua lo intentó dos veces antes, y las dos se
+quedaron cortas:
+
+  1. Corría `tests/integration` de una vez. `vitest` devuelve UN código para
+     todo el directorio, así que bastaba que UNA suite fallara para dar «OK»:
+     la regla es universal —toda suite ejecuta su guardia— y la medición era
+     existencial (hallazgo de la guardia de la ronda 2 de Thibaut, 30/11/2026).
+
+  2. Corregido a una llamada por suite, seguía tomando CUALQUIER código
+     distinto de cero como prueba de que la guardia se ejecutó. Y no lo es: un
+     error de importación, una dependencia que falta, un fallo de
+     transformación o un fichero sin ningún `describe` **también** salen con 1.
+     Una suite sin guardia ninguna pasaba el control con solo estar rota por
+     otro motivo — justo el contraejemplo que la corrección perseguía
+     (hallazgo H2 de la revisión interna del paso 7, 30/11/2026).
+
+De ahí las dos cosas que este script hace y que el bash no hacía:
+
+  · **Mira POR QUÉ falló**, no si falló. Lee el informe JSON de `vitest` y
+    exige un caso en estado `failed` cuyo nombre completo empiece por el del
+    bloque de la guardia. Un fallo de carga no produce ese caso, así que ya no
+    cuenta como prueba de nada.
+  · **Encuentra las suites RECURSIVAMENTE.** El glob `tests/integration/*.test.ts`
+    era de un solo nivel, y `vitest.config.ts` declara
+    `tests/integration/**/*.test.ts`: una suite en un subdirectorio la corría
+    el paso de integración y era invisible a los dos guardias (hallazgo H3 de
+    la misma revisión).
+
+Qué recibe y qué devuelve
+-------------------------
+No toma argumentos. Lee las suites de `tests/integration/` y las corre una a
+una con `CT_INTEGRACION_EXIGIDA=1` y **sin** `CT_BASE_LOCAL`, que es el estado
+en el que toda guardia tiene que hacer fallar a su suite.
+
+Sale con 0 solo si TODAS las suites ejecutaron su guardia y falló por ella.
+Sale con 1 en cualquier otro caso, incluido no encontrar ninguna suite: pasar
+en vacío sería la misma familia del defecto que vigila. Todos los mensajes, de
+éxito y de error, son nuestros; del motor solo se usa el informe.
+"""
+from __future__ import annotations  # el Python de estas máquinas es 3.9: `str | None` es 3.10
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+#  `--raiz` existe para que este control SE PUEDA PROBAR, igual que en
+#  `scripts/verificar-referencias.py`: un control sin prueba propia es el que
+#  nadie audita. Por omisión es el repositorio. `tests/harness/` lo apunta a
+#  árboles de prueba para ejercitar la búsqueda de suites y la lectura de la
+#  guardia sin levantar `vitest`.
+RAIZ = Path(__file__).resolve().parents[1]
+if "--raiz" in sys.argv:
+    RAIZ = Path(sys.argv[sys.argv.index("--raiz") + 1]).resolve()
+CARPETA = RAIZ / "tests" / "integration"
+
+# El bloque de la guardia, tal como lo exige la comprobación de forma: al
+# PRINCIPIO DE LÍNEA —es decir, en el nivel superior del fichero— y con su
+# nombre entre comillas, que es lo que se busca después en el informe.
+GUARDIA = re.compile(r'^describe\.runIf\(\s*EXIGIDA\s*\)\(\s*["\']([^"\']+)["\']', re.M)
+
+
+def sin_comentarios(texto: str) -> str:
+    """El texto sin comentarios de bloque ni de línea.
+
+    Mismo criterio que `tests/unit/guardia-integracion.test.ts`, y por la misma
+    razón: un comentario no se ejecuta, así que no puede valer como guardia.
+    No es un analizador de sintaxis; el error posible es exigir la guardia
+    donde ya está, nunca darla por buena donde falta.
+    """
+    return re.sub(r"//[^\n]*", "", re.sub(r"/\*.*?\*/", "", texto, flags=re.S))
+
+
+def suites() -> list[Path]:
+    """Las suites de integración, en cualquier profundidad y en orden estable."""
+    if not CARPETA.is_dir():
+        sys.exit(f"ERROR: no existe {CARPETA.relative_to(RAIZ)}. O se movió de sitio, o este "
+                 "control dejó de medir lo que dice medir: no paso en vacío.")
+    return sorted(CARPETA.rglob("*.test.ts"))
+
+
+def nombre_de_la_guardia(suite: Path) -> str | None:
+    """El nombre del bloque de la guardia de esa suite, o None si no lo trae."""
+    m = GUARDIA.search(sin_comentarios(suite.read_text(encoding="utf-8")))
+    return m.group(1) if m else None
+
+
+def corrida(suite: Path) -> tuple[int, dict]:
+    """Corre una suite y devuelve (código de salida, informe ya leído).
+
+    El informe va a un fichero temporal porque `vitest` mezcla su salida
+    normal con la del reportero en la consola. Si no se pudo leer, devuelve un
+    informe vacío: quien llama lo trata como «no hubo caso fallado», que es la
+    lectura segura.
+    """
+    entorno = dict(os.environ)
+    entorno["CT_INTEGRACION_EXIGIDA"] = "1"
+    entorno.pop("CT_BASE_LOCAL", None)  # el estado que obliga a la guardia a fallar
+    with tempfile.TemporaryDirectory() as tmp:
+        informe = Path(tmp) / "informe.json"
+        p = subprocess.run(
+            ["npx", "vitest", "run", str(suite.relative_to(RAIZ)),
+             "--reporter=json", f"--outputFile={informe}"],
+            cwd=RAIZ, env=entorno, capture_output=True, text=True)
+        try:
+            return p.returncode, json.loads(informe.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return p.returncode, {}
+
+
+def guardia_fallada(informe: dict, nombre: str) -> bool:
+    """¿Hay un caso FALLADO que pertenezca al bloque de la guardia?
+
+    Es la pregunta que distingue «su guardia se ejecutó y falló» de «la suite
+    está rota»: un fallo de carga no produce ningún caso con este nombre.
+    """
+    for fichero in informe.get("testResults", []):
+        for caso in fichero.get("assertionResults", []):
+            if caso.get("status") == "failed" and (caso.get("fullName") or "").startswith(nombre):
+                return True
+    return False
+
+
+def main() -> int:
+    los_ficheros = suites()
+    if not los_ficheros:
+        print(f"ERROR: {CARPETA.relative_to(RAIZ)} no trae ninguna suite. O se movieron de "
+              "sitio, o este control dejó de medir lo que dice medir: no paso en vacío.")
+        return 1
+
+    print(f"Suites de integración encontradas (recursivo): {len(los_ficheros)}\n")
+    filas = []
+    for suite in los_ficheros:
+        corto = str(suite.relative_to(RAIZ))
+        nombre = nombre_de_la_guardia(suite)
+        if nombre is None:
+            filas.append((corto, "su guardia falla", "no trae guardia en el nivel superior", False))
+            print(f"  FALLO DEL CONTROL: {corto} no trae `describe.runIf(EXIGIDA)(\"…\")` en el "
+                  "nivel superior, fuera de comentarios.")
+            continue
+        codigo, informe = corrida(suite)
+        if guardia_fallada(informe, nombre):
+            filas.append((corto, "su guardia falla", "su guardia falló", True))
+            print(f"  OK: {corto} ejecutó su guardia «{nombre}» y falló, que es lo que se exige.")
+        elif codigo == 0:
+            filas.append((corto, "su guardia falla", "la suite PASÓ", False))
+            print(f"  FALLO DEL CONTROL: {corto} PASÓ, así que su guardia no se ejecuta. "
+                  "Puede estar en código muerto.")
+        else:
+            filas.append((corto, "su guardia falla", "falló por OTRA cosa", False))
+            print(f"  FALLO DEL CONTROL: {corto} falló, pero NO por su guardia «{nombre}»: "
+                  "ningún caso de ese bloque aparece fallado en el informe. Suele ser un error "
+                  "de importación o de transformación, y un fallo así no prueba que la guardia "
+                  "se ejecute.")
+
+    print("\nValidación 1 a 1 (solo lectura):\n")
+    print(f"{'suite':<46} {'esperado':<18} {'encontrado':<34} estado")
+    print("-" * 108)
+    malas = 0
+    for corto, esperado, encontrado, bien in filas:
+        if not bien:
+            malas += 1
+        print(f"{corto:<46} {esperado:<18} {encontrado:<34} {'OK' if bien else 'FALLA'}")
+
+    print()
+    if malas:
+        print(f"ESTADO: FALLA — {len(filas) - malas} de {len(filas)} suites ejecutaron su "
+              "guardia. Una suite cuya guardia no se ejecuta puede saltarse EN SILENCIO donde "
+              "la base sí está levantada, y dejar el trabajo en verde sin haber probado nada.")
+        return 1
+    print(f"ESTADO: OK — las {len(filas)} suites ejecutaron su guardia y fallaron por ella.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

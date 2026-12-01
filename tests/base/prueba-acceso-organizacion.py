@@ -19,9 +19,24 @@ la API de la base, con el pase de una persona, y el SQL directo.
   tests/base/prueba-usuario.py (HU-01.1).
 - Las constraints de organizacion, con un caso que pasa y uno que no.
 
-Crea una cuenta de prueba con correo de example.com y una organización de
-prueba, que quita al terminar. La cuenta queda en la base local: es
-desechable y `supabase db reset` la borra.
+Crea cuentas de prueba con correo de example.com y una organización de prueba,
+y **las quita todas al terminar, también si falla a mitad**: la preparación vive
+dentro del `try`, así que el `finally` alcanza lo que ya se hubiera creado. La
+organización va por `limpiar()` —con sus parámetros de arranque antes, que la
+llave foránea la retiene— y cada cuenta por la API de administración, que
+también se lleva sus identidades y sesiones. Lo que no se pueda quitar queda en
+la constancia que mira el cierre, así que la prueba se pone roja por la limpieza
+aunque los casos estén bien.
+
+*Esta cabecera decía a la vez «que quita al terminar» y «la cuenta queda en la
+base local». Al corregirlo el 30/11/2026 se escribió «las quita todas al
+terminar», y **eso también era falso**: la preparación estaba FUERA del `try`,
+de modo que un fallo en la segunda cuenta terminaba el proceso dejando la
+organización y la primera cuenta creadas, sin `finally` y sin constancia. Las
+dos frases se arreglaron moviendo la preparación adentro, que es el hallazgo B5
+—ya resuelto en el fichero hermano `prueba-matriz-permisos.py`—. Lo cazó la
+revisión interna del paso 7 (hallazgo H6): **sustituir una frase falsa por otra
+es la forma más fácil de cerrar un hallazgo sin cerrarlo.***
 
 Necesita la base local levantada (`supabase start`) con las migraciones.
 
@@ -146,21 +161,33 @@ def main() -> int:
         resultados.append(ok)
         print(f"{'✓' if ok else '✗'} {nombre}: {detalle}")
 
-    # Preparación: una organización y una cuenta con dos sesiones.
-    nombre_org = f"Organización de prueba {uuid.uuid4()}"
-    org_id = psql_ok(f"insert into public.organizacion (nombre, zona_horaria) "
-                     f"values ('{nombre_org}', 'America/Panama') returning id;").strip()
+    # LA PREPARACIÓN VA DENTRO DEL `try`, y es el hallazgo B5 (hallazgo H6 de
+    # la revisión interna del paso 7, 30/11/2026). Estaba fuera, y entonces un
+    # fallo a mitad —el segundo `crear_cuenta()`, o cualquiera de los `entrar()`,
+    # que terminan el proceso con `sys.exit`— dejaba la organización, sus dos
+    # parámetros de arranque y la primera cuenta ya creados, **sin que el
+    # `finally` llegara a correr**: no se limpiaba nada y nada quedaba en la
+    # constancia, porque la prueba no llegaba a imprimir. El fichero hermano
+    # `prueba-matriz-permisos.py` ya lo tenía resuelto así desde B5.
+    #
+    # `org_id` y `cuentas` nacen ANTES del `try` porque el `finally` los lee:
+    # con `org_id = None` la limpieza sabe que no hay nada que quitar.
+    org_id = None
     cuentas = []
-    id_cuenta, correo, clave = crear_cuenta()
-    cuentas.append(id_cuenta)
-    pase_a, pase_b = entrar(correo, clave), entrar(correo, clave)
-    # Otra cuenta, con su propia sesión abierta: para probar que una sesión
-    # ajena no vale aunque esté abierta.
-    id_otra, correo_otra, clave_otra = crear_cuenta()
-    cuentas.append(id_otra)
-    pase_otra = entrar(correo_otra, clave_otra)
-
     try:
+        # Preparación: una organización y una cuenta con dos sesiones.
+        nombre_org = f"Organización de prueba {uuid.uuid4()}"
+        org_id = psql_ok(f"insert into public.organizacion (nombre, zona_horaria) "
+                         f"values ('{nombre_org}', 'America/Panama') returning id;").strip()
+        id_cuenta, correo, clave = crear_cuenta()
+        cuentas.append(id_cuenta)
+        pase_a, pase_b = entrar(correo, clave), entrar(correo, clave)
+        # Otra cuenta, con su propia sesión abierta: para probar que una sesión
+        # ajena no vale aunque esté abierta.
+        id_otra, correo_otra, clave_otra = crear_cuenta()
+        cuentas.append(id_otra)
+        pase_otra = entrar(correo_otra, clave_otra)
+
         # sesion_abierta(): la comprobación que la spec dejó para este ticket.
         c, r = api("POST", "/rest/v1/rpc/sesion_abierta", {}, pase=pase_a)
         caso("P1 sesión abierta", (c, r) == (200, True), f"respondió {c} {r}")
@@ -367,10 +394,17 @@ def main() -> int:
         # es la prueba, no la corrida (control F4). Los parámetros que el
         # disparador de HU-07.1 le crea a la organización van antes que ella: la
         # llave foránea la retiene.
-        limpiar(f"delete from public.parametro where organizacion_id = '{org_id}';",
-                "parámetros de la organización de prueba")
-        limpiar(f"delete from public.organizacion where id = '{org_id}';",
-                "organización de prueba")
+        #
+        # `if org_id` porque ahora la preparación vive DENTRO del `try` (B5):
+        # si el fallo ocurre antes de crear la organización, `org_id` sigue
+        # siendo `None`, y una limpieza con el texto «None» de identificador no
+        # borraría nada y además dejaría una línea de error que no corresponde a
+        # ningún problema real.
+        if org_id:
+            limpiar(f"delete from public.parametro where organizacion_id = '{org_id}';",
+                    "parámetros de la organización de prueba")
+            limpiar(f"delete from public.organizacion where id = '{org_id}';",
+                    "organización de prueba")
         for c in cuentas:
             quitar_cuenta(c)
 

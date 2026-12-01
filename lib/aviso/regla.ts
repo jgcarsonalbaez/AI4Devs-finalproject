@@ -231,12 +231,30 @@ function esBisiesto(anio: number): boolean {
  * corte es exacto en 100, así que el piso es el límite del motor y no una regla
  * de dominio inventada.
  *
- * **Se rechaza aquí, en la puerta única, y no en las dos funciones que usan
- * `Date.UTC`.** Si cada una se defendiera por su cuenta volveríamos al defecto
+ * **Se rechaza aquí, en la puerta única**, y no en cada función que usa
+ * `Date.UTC`. Si cada una se defendiera por su cuenta volveríamos al defecto
  * que cerró el hallazgo 2 de la ronda 1: una garantía que una función hermana se
  * salta no es una garantía. Las comparaciones de texto (`vigenciaEn`,
- * `avisoDeHoy`) no necesitarían el piso, pero un solo contrato para todos los
- * llamadores vale más que un piso ajustado por función.
+ * `avisoDeHoy` y las tres de `lib/no-reportado/regla.ts`) no necesitarían el
+ * piso, pero un solo contrato para todos los llamadores vale más que un piso
+ * ajustado por función.
+ *
+ * **LO QUE EL PISO NO CUBRE, Y HAY QUE DECIRLO** (hallazgo H4 de la revisión
+ * interna del paso 7, 30/11/2026; la versión anterior de este párrafo decía
+ * «las dos funciones que usan `Date.UTC`» y son **tres**). Las que reciben una
+ * cadena —`diaDeLaSemana` e `instanteDe`— pasan por aquí. **`comoSiFueraUTC`
+ * no**: toma su año de `partesEnZona`, es decir de `Intl`, no de una cadena, y
+ * por ahí no hay puerta que cruzar. En el borde que este piso declara seguro eso
+ * se nota: `instanteDe` sondea `deseado ± 1 día`, y para `0100-01-01` el sondeo
+ * de `0099-12-31` da un desfase de **999 302 081,87 minutos** —unos 1900 años—
+ * porque `Date.UTC(99, …)` se lee como 1999. **El resultado observable sale
+ * bien**, porque el filtro de igualdad exacta descarta ese candidato y siempre
+ * queda un sondeo limpio (medido el 30/11/2026: `inicioComprometido` con inicio
+ * `0100-01-01` da `0100-01-01T05:18:08.000Z`), pero es un cálculo que **adivina
+ * en silencio** dentro de un módulo que promete detenerse, y eso es lo que el
+ * control F4 del charter prohíbe. Queda declarado, no corregido: la corrección
+ * mínima de esta ronda es el piso, y arreglar `comoSiFueraUTC` es un cambio de
+ * otro tamaño.
  *
  * DOMINIO COMPLETO, por si sirve de contrato: con cualquier `string` esta
  * función o devuelve esa misma cadena —forma correcta, año ≥ 0100 y día que
@@ -246,9 +264,22 @@ function esBisiesto(anio: number): boolean {
  * siempre ≥ 1: lo que queda por comprobar es el piso del año y el techo del mes.
  *
  * RADIO DEL FALLO: el mismo que ya declara D-110 —detiene el cálculo de toda la
- * pantalla, no solo de la asignación que trae el dato—. El piso no lo ensancha
- * en la práctica: las tres fechas vienen de columnas `date`, y para traer un año
- * menor que 0100 hay que entrar por otra vía.
+ * pantalla, no solo de la asignación que trae el dato—. **Y el piso SÍ lo
+ * ensancha** (hallazgo H5 de la misma revisión; aquí decía que no lo ensanchaba
+ * «porque las fechas vienen de columnas `date`», y era falso). PostgreSQL acepta
+ * esos años sin problema —`'0099-12-31'::date` y `'0001-01-01'::date` son
+ * válidos, comprobado contra el motor el 30/11/2026— y ninguno de los CHECK de
+ * las tablas implicadas acota el año: los que hay son `asignacion_fin_check`,
+ * `asignacion_horario_check`, `parametro_vigente_desde_finita_check` y
+ * `no_reportado_fecha_finita_check`, y `isfinite` no mira el año. Así que una
+ * columna `date` **puede** traer un año menor que 0100, y entonces este piso
+ * detiene la pantalla entera. Se acepta dentro de D-110, que ya acepta ese radio
+ * para una fecha imposible: lo que cambia es que ahora también lo tiene una
+ * fecha que existe pero que el motor de JavaScript no sabe leer. Cerrarlo de
+ * verdad es la misma pieza que D-110 deja para versiones futuras —un tipo de
+ * fecha que no se pueda construir mal— y, mientras no exista, un CHECK de año
+ * en las columnas lo haría imposible de traer; no se añade aquí por corrección
+ * mínima.
  */
 export function diaBienEscrito(fecha: string, cual: string): string {
   const partes = FECHA_VALIDA.exec(fecha);
@@ -264,10 +295,19 @@ export function diaBienEscrito(fecha: string, cual: string): string {
       // un «menor que 100» junto a un año escrito «0000» se lee como otra cosa.
       // Se rellena aquí, desde la constante, para no tener el mismo número
       // escrito dos veces y que una copia se quede atrás.
+      // Y la razón se enuncia como lo que es —el piso de ESTA comprobación, una
+      // sola para todos los llamadores—, no como si el peligro alcanzara a
+      // todos. No alcanza: de aquí salen tanto los cálculos que pasan por
+      // `Date.UTC` como las comparaciones de texto, y a estas últimas un año
+      // bajo no les hace nada. Decirles a ellas que «devolvería el día de otra
+      // fecha» sería falso, y era lo que decía este mensaje (hallazgo H7 de la
+      // revisión interna del paso 7, 30/11/2026).
       `La fecha «${fecha}» ${cual} tiene el año ${partes[1]}, menor que `
-      + `${String(ANIO_MINIMO).padStart(4, "0")}. `
-      + `No se acepta: «Date.UTC» lee los años 0 a 99 como 1900 a 1999, así que seguir `
-      + `adelante devolvería el día de otra fecha. No se repara: se detiene.`,
+      + `${String(ANIO_MINIMO).padStart(4, "0")}, que es el piso de esta comprobación. `
+      + `El piso existe porque «Date.UTC» lee los años 0 a 99 como 1900 a 1999, y por aquí `
+      + `pasan los cálculos que lo usan: con un año así devolverían el día de otra fecha. `
+      + `Se exige a todos los campos por igual, para no tener dos contratos. `
+      + `No se repara: se detiene.`,
     );
   }
   const diasDelMes = mes === 2 && esBisiesto(anio) ? 29 : DIAS_POR_MES[mes - 1];

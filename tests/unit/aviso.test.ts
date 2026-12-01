@@ -169,14 +169,34 @@ describe("una fecha imposible no pasa la comprobación de escritura", () => {
     expect(() => esDiaLaborable(a, "0000-02-29")).toThrow(/0000-02-29/);
   });
 
-  it("P29 control de N32: el borde de abajo que sí vale, 0100, pasa y no se reinterpreta", () => {
+  // Control de N32, y TIENE QUE PODER FALLAR: la primera versión de este caso
+  // marcaba los SIETE días como laborables, así que `esDiaLaborable` devolvía
+  // `true` para cualquier año y no distinguía nada —pasaba igual con el piso
+  // quitado, y su comentario afirmaba lo contrario—. Lo cazó la revisión
+  // interna del paso 7 (hallazgo H1, 30/11/2026): una prueba que no puede
+  // fallar no respalda nada.
+  //
+  // Lo que lo hace un control de verdad son los días: `0100-01-01` es VIERNES
+  // (`getUTCDay()` = 5) y `1900-01-01`, el año al que `Date.UTC` movería un
+  // `0100` reinterpretado, es LUNES (= 1). Medido con Node `v26.5.0` el
+  // 30/11/2026. Así que con solo el viernes marcado la respuesta es `true`
+  // únicamente si el año llegó intacto, y con solo el lunes es `false`
+  // únicamente por lo mismo: las dos caras se rompen si el año se mueve.
+  it("P29 control de N32: el borde de abajo que sí vale, 0100, pasa y llega sin reinterpretarse", () => {
     expect(diaBienEscrito("0100-01-01", "de prueba")).toBe("0100-01-01");
-    // El control de verdad: que ese año llegue intacto a `Date.UTC`. Si el piso
-    // estuviera mal puesto —o si el motor reinterpretara también el 100— este
-    // día de la semana sería el de 1900 o el de otro año, no el de 0100.
-    const a = asignacion({ diasLaborables: [1, 2, 3, 4, 5, 6, 7] });
-    expect(esDiaLaborable(a, "0100-01-01")).toBe(true);
-    expect(new Date(Date.UTC(100, 0, 1)).getUTCFullYear()).toBe(100);
+
+    // 0100-01-01 es viernes. Si se leyera como 1900 —lunes—, esto daría false.
+    expect(esDiaLaborable(asignacion({ diasLaborables: [5] }), "0100-01-01")).toBe(true);
+    // Y la cara negativa: con solo el lunes, un 0100 reinterpretado como
+    // 1900-01-01 daría true. Tiene que dar false.
+    expect(esDiaLaborable(asignacion({ diasLaborables: [1] }), "0100-01-01")).toBe(false);
+
+    // Control del control: que esos dos días sean de verdad distintos, para que
+    // las dos aserciones de arriba puedan discriminar. Si 0100 y 1900 cayeran
+    // en el mismo día de la semana, este caso no probaría nada y había que
+    // elegir otra fecha.
+    expect(esDiaLaborable(asignacion({ diasLaborables: [1] }), "1900-01-01")).toBe(true);
+    expect(esDiaLaborable(asignacion({ diasLaborables: [5] }), "1900-01-01")).toBe(false);
   });
 });
 

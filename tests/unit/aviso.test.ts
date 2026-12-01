@@ -218,10 +218,13 @@ describe("una fecha imposible no pasa la comprobación de escritura", () => {
   // 30/11/2026. Al poner el piso del año miramos el borde de ABAJO y nadie
   // preguntó por el de ARRIBA, teniendo el `\d{4}` de `FECHA_VALIDA` delante.
   //
-  // El año de cinco dígitos es alcanzable desde la base: `DATE '10000-01-01'`
-  // y `DATE '32767-12-31'` son válidos en PostgreSQL 17.6 y se serializan con
-  // cinco dígitos; ningún CHECK acota el año (medido contra el motor el
-  // 30/11/2026). Y es PEOR que el borde de abajo, por una razón que el
+  // El año de cinco dígitos **lo admite el tipo**: `DATE '10000-01-01'` y
+  // `DATE '32767-12-31'` son válidos en PostgreSQL 17.6 y se serializan con
+  // cinco dígitos (medido contra el motor el 30/11/2026). **Desde nuestras
+  // tablas ya no llega**: D-122 puso un CHECK de rango de año en las cinco
+  // columnas `date` el 30/11/2026, así que este caso prueba la defensa en
+  // profundidad —la entrada que no venga de la base— y no un dato traíble.
+  // Mientras ese CHECK no existió, sí era traíble. Y es PEOR que el borde de abajo, por una razón que el
   // hallazgo no nombra y sí mide esta prueba: **el orden textual se rompe**.
   // `'10000-01-01' < '2026-01-01'` es `true` en JavaScript, cuando el año
   // 10000 es POSTERIOR. Así que si se ampliara la forma a cinco dígitos, las

@@ -142,9 +142,16 @@ filas(orden, objeto, esperado, encontrado) as (
          'asignacion_cliente_fkey: FOREIGN KEY (cliente_id, organizacion_id) REFERENCES public.cliente(id, organizacion_id) · '
          'asignacion_consultor_fkey: FOREIGN KEY (consultor_id, organizacion_id) REFERENCES public.usuario(id, organizacion_id) · '
          'asignacion_dias_laborables_check: CHECK (public.dias_laborables_validos(dias_laborables)) · '
+         -- Los dos CHECK de rango de año los añadió la migración
+         -- 20261201042500 (D-122). Esta lista es COMPLETA y ordenada por
+         -- nombre, así que una constraint nueva en `asignacion` la deja falsa
+         -- aunque la tabla esté bien: es el aviso correcto, y es quien cazó
+         -- esta omisión cuando D-122 se aplicó.
+         'asignacion_fin_anio_check: CHECK (((fin IS NULL) OR ((fin >= ''0001-01-01''::date) AND (fin <= ''9999-12-31''::date)))) · '
          'asignacion_fin_check: CHECK (((fin IS NULL) OR (fin >= inicio))) · '
          'asignacion_horario_check: CHECK ((hora_fin > hora_inicio)) · '
          'asignacion_id_organizacion_id_key: UNIQUE (id, organizacion_id) · '
+         'asignacion_inicio_anio_check: CHECK (((inicio >= ''0001-01-01''::date) AND (inicio <= ''9999-12-31''::date))) · '
          'asignacion_pkey: PRIMARY KEY (id) · '
          'asignacion_supervisor_distinto_check: CHECK ((supervisor_id <> consultor_id)) · '
          'asignacion_supervisor_fkey: FOREIGN KEY (supervisor_id, organizacion_id) REFERENCES public.usuario(id, organizacion_id)',
@@ -159,6 +166,9 @@ filas(orden, objeto, esperado, encontrado) as (
   select 7, 'constraints de public.aviso_inicio',
          'aviso_inicio_asignacion_fkey: FOREIGN KEY (asignacion_id, organizacion_id) REFERENCES public.asignacion(id, organizacion_id) · '
          'aviso_inicio_asignacion_id_fecha_key: UNIQUE (asignacion_id, fecha) · '
+         -- Añadido por la migración 20261201042500 (D-122). Esta era la única
+         -- de las cinco columnas `date` del esquema que no tenía NINGÚN CHECK.
+         'aviso_inicio_fecha_anio_check: CHECK (((fecha >= ''0001-01-01''::date) AND (fecha <= ''9999-12-31''::date))) · '
          'aviso_inicio_pkey: PRIMARY KEY (id)',
          coalesce((select string_agg(nombre || ': ' || def, ' · ' order by nombre) from con where tabla = 'aviso_inicio'),
                   '(ninguna)')

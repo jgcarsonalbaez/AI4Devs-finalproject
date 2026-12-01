@@ -265,16 +265,28 @@ function esBisiesto(anio: number): boolean {
  * techo del mes.
  *
  * RADIO DEL FALLO: el que declara D-110 —detiene el cálculo de toda la pantalla,
- * no solo de la asignación que trae el dato—, y lo alcanza con un dato que la
- * base SÍ puede producir: un año de cinco dígitos. PostgreSQL no acota el año en
- * estas tablas —los CHECK que hay son `asignacion_fin_check`,
- * `asignacion_horario_check`, `parametro_vigente_desde_finita_check` y
- * `no_reportado_fecha_finita_check`, y `isfinite` no mira el año—. Se acepta
- * dentro de D-110, que ya acepta ese radio para una fecha imposible. Cerrarlo de
- * verdad es la misma pieza que D-110 deja para versiones futuras —un tipo de
- * fecha que no se pueda construir mal— y, mientras no exista, un CHECK de año
- * en las columnas lo haría imposible de traer; no se añade aquí por corrección
- * mínima.
+ * no solo de la asignación que trae el dato—, y **ya no se alcanza con un año de
+ * cinco dígitos, porque la base no lo produce** (D-122, 30/11/2026, decisión de
+ * la Dirección sobre el hallazgo 3 —ALTO— de la revisión interna del paso 7).
+ * Hasta esa decisión sí lo alcanzaba: ningún CHECK acotaba el año, de modo que
+ * este `throw` rechazaba un dato traíble y dejaba sin pantalla a quien tuviera
+ * otras asignaciones bien escritas. La migración
+ * `20261201042500_rango_de_anio_en_fechas` pone un CHECK de rango
+ * `0001-01-01..9999-12-31` en LAS CINCO columnas `date` del esquema
+ * —`asignacion.inicio`, `asignacion.fin`, `aviso_inicio.fecha`,
+ * `parametro.vigente_desde` y `no_reportado.fecha`—, así que este rechazo pasa a
+ * ser **defensa en profundidad**: cubre la entrada que no venga de la base.
+ *
+ * *El rango es más fuerte que `isfinite`, que era lo único que tenían dos de las
+ * cinco columnas (y `aviso_inicio.fecha` no tenía NINGÚN CHECK): excluye además
+ * los años de cinco dígitos y las fechas BC, que `isfinite` acepta. Medido
+ * contra PostgreSQL 17.6 el 30/11/2026, con los once casos en su savepoint.*
+ *
+ * Lo que D-122 **no** es: el tipo que no se puede construir mal. Un CHECK por
+ * columna hay que acordarse de ponerlo en la columna siguiente, y por eso la
+ * validación 1 a 1 de esa migración cuenta las columnas `date` del esquema. La
+ * pieza de fondo —un tipo de fecha que no admita un valor imposible— sigue
+ * siendo la que D-110 deja para versiones futuras.
  */
 export function diaBienEscrito(fecha: string, cual: string): string {
   // El año largo se reconoce ANTES de la forma, porque si no cae en el error de
@@ -323,9 +335,17 @@ export function diaBienEscrito(fecha: string, cual: string): string {
  * les hace nada. El requisito «Parámetro vigente» de la spec de `no-reportados`
  * manda usar el valor de la `vigente_desde` más reciente que no pase de hoy, y
  * **no excluye ningún año que la base pueda producir**. `DATE '0099-12-31'` es
- * válido en PostgreSQL 17.6 y ningún CHECK de `parametro` acota el año (medido
- * contra el motor el 30/11/2026), así que una organización con ese parámetro se
- * quedaba sin margen: lanzaba. El caso es **P30** de `no-reportado.test.ts`.
+ * válido en PostgreSQL 17.6 (medido contra el motor el 30/11/2026), así que una
+ * organización con ese parámetro se quedaba sin margen: lanzaba. El caso es
+ * **P30** de `no-reportado.test.ts`.
+ *
+ * **Y SIGUE SIENDO PRODUCIBLE DESPUÉS DE D-122**, que es lo que mantiene vivo
+ * este párrafo: el CHECK de rango que esa decisión puso acota el año por arriba
+ * —a 9999— y por abajo solo a **0001**, no a 0100. El piso de los cálculos no
+ * sube a la base a propósito, justamente para no volver a romper el requisito
+ * «Parámetro vigente»; la validación 1 a 1 de esa migración lleva una fila que
+ * comprueba que el año 0099 lo sigue aceptando, para que nadie lo suba por
+ * parecerle más prolijo.
  *
  * **Y no es «cada función se defiende por su cuenta»**, que es el defecto que
  * cerró el hallazgo 2 de la ronda 1 y la razón de aquella decisión. Sigue

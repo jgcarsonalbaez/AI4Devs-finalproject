@@ -221,8 +221,11 @@ describe("el parámetro vigente es el de la fecha más reciente que no pasa de h
   // año que la base pueda producir.
   //
   // Y la base puede producirlo: `DATE '0099-12-31'` es válido en PostgreSQL
-  // 17.6 y ningún CHECK de `parametro` acota el año (medido contra el motor el
-  // 30/11/2026). El orden textual también es correcto para esos años:
+  // 17.6 (medido contra el motor el 30/11/2026). **Sigue pudiendo después de
+  // D-122**: el CHECK de rango que esa decisión puso acota el año por abajo
+  // solo a 0001, no a 0100, precisamente para no romper este requisito — y la
+  // validación 1 a 1 de esa migración lleva una fila que lo comprueba. El
+  // orden textual también es correcto para esos años:
   // `'0099-12-31' < '2026-01-01'` es `true`.
   it("P30 una vigente_desde con año menor que 0100 rige igual: el piso es de los cálculos, no del texto", () => {
     const parametros = [parametro({ valor: 45, vigenteDesde: "0099-12-31" })];

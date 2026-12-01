@@ -267,13 +267,20 @@ class Escenario:
         return self.como(quien)
 
     def registrar(self, asignacion: str, quien, dia: str = "current_date",
-                  recibido: str = "now()", minutos: str = "null", **kw):
-        """Llama la operación y devuelve (proceso, SQL) para poder leer el error."""
+                  recibido: str = "now()", minutos: str = "null", verboso: bool = False, **kw):
+        """Llama la operación y devuelve (proceso, SQL) para poder leer el error.
+
+        `verboso` pide a psql el detalle del error, que es lo ÚNICO que trae el
+        SQLSTATE: sin `\\set VERBOSITY verbose` el cliente solo imprime el
+        mensaje, así que un caso que compruebe el código de error sin esto da
+        rojo teniendo el código bien puesto. Medido el 01/12/2026 con N1b.
+        """
         llamada = (f"select coalesce(ya_existia::text, 'nulo') || '|' "
                    f"|| coalesce(aviso_minutos_retraso::text, '-') || '|' "
                    f"|| (aviso_fecha = current_date)::text "
                    f"from public.registrar_aviso_inicio({asignacion}, {dia}, {recibido}, {minutos});")
-        sql = f"begin;\n{self.setup(**kw)}\n{self.piel(quien)}\n{llamada}\nrollback;\n"
+        detalle = "\\set VERBOSITY verbose\n" if verboso else ""
+        sql = f"{detalle}begin;\n{self.setup(**kw)}\n{self.piel(quien)}\n{llamada}\nrollback;\n"
         return psql(sql), llamada
 
     def registrar_y_contar(self, asignacion: str, quien, minutos: str = "null", **kw):
@@ -383,6 +390,23 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         ok, detalle = rechazo(r, "no reportado")
         p.caso("N1 · «puntual» con el no reportado del día: se detiene y no crea nada",
                ok, detalle)
+
+        # Y lo dice con SU PROPIO código, no solo con su texto: es la única de
+        # las siete respuestas que decide la base, así que el servidor tiene
+        # que poder distinguirla de un fallo cualquiera sin leer el mensaje.
+        # Un control que dependiera del texto se rompería al traducirlo.
+        r, _ = e.registrar(a1, "cons1", minutos="null", no_reportado_en_a1=True, verboso=True)
+        p.caso("N1b · y el rechazo viaja con el SQLSTATE propio CT001",
+               r.returncode != 0 and "CT001" in r.stderr,
+               primera(r.stderr))
+
+        # Control de N1b: un rechazo DISTINTO no lleva ese código. Sin este
+        # caso, N1b pasaría igual con el código puesto en todas las ramas, y
+        # entonces no distinguiría nada — que es justo para lo que existe.
+        r, _ = e.registrar(a1, "sup1", verboso=True)
+        p.caso("P4c · control de N1b: otro rechazo NO lleva CT001",
+               r.returncode != 0 and "CT001" not in r.stderr,
+               primera(r.stderr))
 
         # ---- 3. Quién puede registrar -------------------------------------
         r, _ = e.registrar(a1, "cons2")

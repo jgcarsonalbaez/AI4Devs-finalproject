@@ -157,6 +157,15 @@ filas as (
                  then ' · CON regla permisiva de insert'
                  else ' · sin regla permisiva de insert' end
   union all
+  -- El servidor distingue esa respuesta por el CÓDIGO, no por el texto del
+  -- mensaje: es la única de las siete que decide la base, y atarla al idioma
+  -- sería atarla a la redacción. Si el ERRCODE desapareciera, el servidor
+  -- respondería «no se pudo» donde debe responder «vuelve a pedirlo».
+  select 13, 'el rechazo del «puntual» lleva su SQLSTATE propio',
+         'errcode CT001',
+         coalesce((select case when def ~ 'ERRCODE\s*=\s*''CT001''' then 'errcode CT001'
+                               else 'SIN errcode propio' end from fn), '(no existe)')
+  union all
   select 12, 'la regla restrictiva de separación de aviso_inicio sigue puesta',
          'existe · restrictiva · toda orden',
          coalesce((select 'existe'

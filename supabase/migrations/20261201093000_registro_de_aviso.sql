@@ -145,8 +145,17 @@ BEGIN
                      FROM public.no_reportado n
                      WHERE n.asignacion_id = asignacion
                        AND n.fecha = dia) THEN
+        -- CON SU PROPIO SQLSTATE, y es la razón de que esta rama lo lleve y
+        -- las otras no: esta es la ÚNICA de las siete respuestas que decide la
+        -- base, así que el servidor tiene que distinguirla de un fallo
+        -- cualquiera para responder «vuelve a pedirlo» en vez de «no se pudo».
+        -- Distinguirla por el TEXTO del mensaje sería atarla al idioma y a la
+        -- redacción; el código es un dato. `CT001` es nuestro: el motor no
+        -- asigna esa clase, y los SQLSTATE propios de cinco caracteres son el
+        -- mecanismo previsto para esto.
         RAISE EXCEPTION
-          'El aviso llega como puntual, pero ya existe el no reportado de esa asignación y ese día: la pantalla quedó vieja. Hay que volver a pedirlo, y se registrará como llegada tardía.';
+          'El aviso llega como puntual, pero ya existe el no reportado de esa asignación y ese día: la pantalla quedó vieja. Hay que volver a pedirlo, y se registrará como llegada tardía.'
+          USING ERRCODE = 'CT001';
       END IF;
 
       RETURN QUERY

@@ -4,11 +4,13 @@ Evidencia que pide la **dispensa D-120** mientras la integración continua no pu
 fork: el verde que cierra una tarea se toma de la corrida LOCAL de los tres trabajos del `ci.yml`,
 bajo las versiones del ejecutor y con evidencia escrita.
 
-**Qué cubre esta corrida:** los tres commits del tramo 8 hechos el 01/12/2026 — `H-5` y el ajuste
-D-118 de HU-06.3. **No cubre** HU-06.3 entera ni HU-07.3, que no están construidas.
+**Qué cubre esta corrida:** los commits del tramo 8 hechos el 01/12/2026 — `H-5`, el ajuste D-118
+de HU-06.3 y la **parte de HU-07.3 que no toca la base** (la rejilla de la ejecución recurrente y
+su credencial propia). **No cubre** HU-06.3 entera ni HU-07.3 entera, que no están construidas.
 
-Fecha y hora verificadas con `date`: **martes 01/12/2026, entre las 01:50 y las 02:20 EST**
-(06:50–07:20 UTC). Máquina 2.
+Fecha y hora verificadas con `date`: **martes 01/12/2026, entre las 01:50 y las 02:30 EST**
+(06:50–07:30 UTC). Máquina 2. La última corrida, la que da las cifras de abajo, es la de las 02:30,
+con la rama en `996b479`.
 
 ---
 
@@ -36,7 +38,7 @@ Mientras eso se decida, esta corrida local vale como la evidencia que D-120 pide
 | `tests/harness/prueba-instalar-guardarrailes.py` | el instalador instala lo que debe y el pre-commit detiene lo que debe |
 | `tests/harness/prueba-verificar-referencias.py` | 66 de 66 casos |
 | `tests/harness/prueba-comprobar-guardias.py` | 21 de 21 casos |
-| `scripts/verificar-referencias.py --base origin/feature/entrega-1-JC` | 28 documentos vivos · 84 archivos en el índice · **3708 referencias · 0 rotas** · inmutabilidad frente a la base |
+| `scripts/verificar-referencias.py --base origin/feature/entrega-1-JC` | 28 documentos vivos · 84 archivos en el índice · **3732 referencias · 0 rotas** · inmutabilidad frente a la base |
 
 ## 2. Aplicación — en verde
 
@@ -44,7 +46,7 @@ Mientras eso se decida, esta corrida local vale como la evidencia que D-120 pide
 |---|---|
 | `pnpm lint` | sin hallazgos |
 | `pnpm typecheck` | sin errores |
-| `pnpm test` | **272 pruebas en verde**, 14 saltadas (las dos suites de integración, que corren en el trabajo de base) |
+| `pnpm test` | **295 pruebas en verde**, 14 saltadas (las dos suites de integración, que corren en el trabajo de base). Eran 272; las 23 nuevas son `tests/unit/ejecucion.test.ts`, de HU-07.3 |
 | `pnpm build` | compila |
 
 ## 3. Base — 21 de 21 en verde
@@ -93,8 +95,13 @@ concreto:
 2. **La comprobación de inmutabilidad corrió con un solo `--base`**, el de la rama de la entrega,
    que es el que corresponde a un empuje a una rama de tramo (D-97). El evento no se eligió solo:
    lo elegí yo, que es el tercer límite de D-120.
-3. **Nada de esto prueba el tramo 8 completo.** HU-06.3 tiene construido solo su ajuste D-118, y
-   HU-07.3 no está empezada.
+3. **Nada de esto prueba el tramo 8 completo.** HU-06.3 tiene construido solo su ajuste D-118;
+   HU-07.3, solo las dos piezas que no tocan la base. Falta la operación de registro del aviso y
+   falta la orquestación de la ejecución recurrente con su ruta protegida.
+   ⚠️ **Y una prueba en verde de una pieza no dice nada de la que falta:** las 23 de
+   `ejecucion.test.ts` cubren la rejilla y la credencial, no la clasificación organización por
+   organización. Leer este verde como «HU-07.3 va bien» es el error que este repositorio ya midió
+   en el tramo 7 — un conjunto de casos solo prueba lo que toca.
 4. **Nada de esto ha pasado por el revisor adversarial.** La ronda del tramo 8 no se ha lanzado, y
    no debe lanzarse hasta que el tramo esté construido: D-74 da **una** ronda por tramo y las dos
    excepciones ya se gastaron en el tramo 7 (D-117 y D-121).

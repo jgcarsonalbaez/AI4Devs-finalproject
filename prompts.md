@@ -230,7 +230,7 @@ con mensaje propio, nunca el del motor, y cierra con una validación 1 a 1 de so
 
 ### 8. Construcción, ticket por ticket
 
-Desde aquí el prompt de cada pieza es su ticket: el agente recibe el ticket, las reglas de `CLAUDE.md` y la especificación de la capacidad. Se anota lo que el agente decidió por su cuenta y lo que ajustó la Dirección. El texto de cada ticket se cita tal como está en `docs/trazabilidad/05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261130-v5.md`.
+Desde aquí el prompt de cada pieza es su ticket: el agente recibe el ticket, las reglas de `CLAUDE.md` y la especificación de la capacidad. Se anota lo que el agente decidió por su cuenta y lo que ajustó la Dirección. El texto de cada ticket se cita tal como está en la versión de los tickets vigente cuando se construyó la pieza: hasta el tramo 7, `docs/trazabilidad/05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261130-v5.md`; desde el tramo 8, la `…-20261130-v6.md`, que parte `H-5` en dos (D-119) y mete D-118 en HU-06.3.
 
 **HU-01.6 · Qué admite el servicio de autenticación (18/11/2026)**
 
@@ -568,6 +568,57 @@ Modelo/Dominio. CA 1, 2, 3, 4, 9, 13. Depende de HU-07.1 y HU-06.2.
 *Lo que el paso 2 de G6 destapó:* `tests/base/prueba-no-reportado.py` atribuía el límite de 24 horas a HU-07.2. Es del requisito «Correo agrupado al supervisor» (HU-07.4); HU-07.2 no tiene nada de 24 horas. Error anterior, corregido citando el **requisito** y no el ticket inferido.
 
 *Lo que no pasó por la revisión adversarial:* nada del tramo 7, por D-74 — la ronda se gasta al cerrar el tramo, y se gasta sobre este pull request.
+
+**`H-5` · La red de pruebas del tramo 5 (01/12/2026)**
+
+```text
+Ticket H-5: La parte de la deuda del tramo 5 que es red de pruebas: el hallazgo 5 —la prueba de
+concurrencia, donde bloqueadas() cuenta los candados de todo el clúster— y el candidato 8 —la
+limpieza de tests/integration/sesion.test.ts, que es una sola sentencia.
+```
+
+*Qué cierra:* las dos mitades de la red con la que se van a probar los tramos 8 y 9. Mientras un contador mida el clúster entero y una limpieza falle a mitad, un rojo de esos tramos no dice si es del código o de la prueba.
+
+*Lo primero que hizo el agente fue reproducir el rojo, no leerlo de la ficha.* La ficha lo había medido el 28/11; se volvió a medir el 01/12 lanzando una espera de candado **ajena** —dos sesiones peleando por un candado de aviso— y la prueba cayó a **2 de 3 con P1 en rojo**, igual que decía. Con la corrección puesta, **3 de 3 bajo la misma condición**. Esa pareja de medidas es la que prueba la corrección; el verde a secas no probaba nada, porque la prueba ya daba verde en un clúster tranquilo.
+
+*Decisiones del agente, tres:* **(1)** la espera se mide solo sobre los `pid` de las dos sesiones de la prueba, que cada una dice al abrirse; **(2)** se quita la espera fija y se espera a un **estado definido** —pasó el candado o lo está esperando—, leyendo una marca que la sesión emite, así que un `psql` lento ya no se confunde con un candado tomado y, si no se llega a ninguno de los dos estados, el caso se pone rojo diciendo eso; **(3)** el bloqueo cruzado se afirma por su **código `40P01`** y no por la palabra «deadlock», que depende de `lc_messages` — para eso las sesiones se abren con `\set VERBOSITY verbose`.
+
+*Lo que la corrección compró además:* **P2 recupera su medición.** La cabecera de la prueba y la especificación decían, desde el tramo 5, que la exclusividad entre los dos disparadores se apoyaba «en la matriz de compatibilidad del motor, no en nuestra prueba», y que P2 **no observaba** que la segunda sesión esperara. Con el contador filtrado ya puede: P2 lo afirma. Son **tres redacciones de la misma frase** —primero juntaba dos cosas incompatibles, luego afirmaba de más, luego declaraba el límite— y solo la tercera tiene su medición detrás.
+
+*Validado contra mutantes, que es lo que distingue una afirmación de un adorno:* con `for key share`, que no excluye nada, **P2 se pone rojo**; con `for update`, **P1**. Medido el 01/12 sobre una organización que ya existía, tomando solo candados en transacciones deshechas: la comprobación no escribió nada.
+
+*Y una afirmación que el agente NO hizo, a propósito* (control **F4**): cuál de las dos sesiones aborta el motor en N1. El motor elige y no está documentado que elija siempre la misma, así que afirmarlo sería hacer depender la prueba de algo que no está garantizado. N1 afirma que la primera esperó y que el bloqueo cruzado ocurrió.
+
+*Del cuarto defecto —la limpieza condicional— se corrigió la parte que es una palabra* (las dos sesiones hacen `rollback`, no `commit`) y el resto quedó **declarado**: la organización sobre la que pelean tiene que confirmarse, porque si no las dos sesiones no la verían, así que el borrado del `finally` es la única vía; lo que lo cubre es que pasa por `limpiar()`, que no se calla, y por `limpieza_incompleta()`, que pone la prueba en rojo al cerrar.
+
+*El candidato 8, con su mecanismo medido sin escribir nada:* los tres borrados iban en **una** llamada a `psql()`, que corre con `ON_ERROR_STOP=1`. Comprobado con `select 1/0;` seguido de otra sentencia: la segunda **no corre** (código 3), y sola sí corre. Ahora cada borrado es su propia llamada con su propio informe.
+
+*Lo que no entró, y se dice:* la suite hermana `tests/integration/separacion.test.ts` tiene el **mismo** defecto, cuatro borrados encadenados en una llamada. El candidato 8 nombra solo `tests/integration/sesion.test.ts` y el paso 4 del control G6 manda corrección mínima, así que queda anotado como candidato para la Dirección. Su fallo no es silencioso: el bloque 3 de esa suite comprueba el estado y lanza.
+
+**HU-06.3 · El ajuste D-118: el rol se exige además del vínculo (01/12/2026)**
+
+```text
+Ticket HU-06.3 (la parte de D-118): recrea asignacion_por_rol y public.puedo_ver_asignacion(uuid)
+exigiendo el ROL además del vínculo (D-118), con un caso permitido y uno rechazado por cada lado y
+su comprobación de control; la migración de HU-02.4 ya está unida, así que va en una migración
+nueva.
+```
+
+*El agujero, medido y no supuesto:* el candado de HU-02.1 solo impide quitar el rol **mientras** la asignación no ha terminado. Al terminar, el rol se puede quitar y el vínculo histórico queda en la fila, así que quien quedara solo con rol consultor seguía viendo las asignaciones que supervisó y sus avisos, contra D-62. Misma forma que la ronda 1 del tramo 6 cazó en `no_reportado_por_rol`.
+
+*Orden de trabajo, por la sección 4 del `CLAUDE.md`:* primero los cuatro casos, en su propio commit, y después el código. Con el cuerpo anterior de la función la batería da **76 de 78** y los dos rojos son N31 y N32 —por la mitad del aviso; la mitad de la asignación la cubre la regla—. Con la corrección, **78 de 78**.
+
+*Decisiones del agente, y cada una tiene su por qué:* **(1)** los **post-chequeos de la migración no se conforman con que el objeto exista**, porque el de antes también existía: comprueban que la definición pide los dos roles del vínculo, y se midió que discriminan —con la definición vieja los dos dan `false`—. **(2)** La validación 1 a 1 son 12 filas, y las dos que más valen son las de «**la forma vieja ya no está**»: una fila que solo dijera «exige el rol consultor» pasaría también con una condición que exigiera el rol **y además** conservara la rama antigua, que vuelve a abrir el agujero entero. Medido que la validación se pone roja: con el cuerpo viejo, tres filas dicen FALLA y las otras siguen en OK, que es el radio correcto. **(3)** `aviso_inicio_por_rol` **no se recrea**: cuelga de la función, así que el endurecimiento le llega sin tocarla — y eso no se deja implícito, lo comprueban N31, N32 y una fila de la validación.
+
+*Una decisión que el agente tomó y luego revirtió, y se registra porque la lección es del método:* la validación de HU-02.1 fijaba el **texto completo** de esa regla y pasó a FALLA al cambiarla. El primer arreglo fue estrechar esa fila a propiedades. Correr las pruebas mostró el costo: el caso **N16** de `prueba-validacion-usuario-rol.py` es un **desvío** que afloja esa regla para que deje ver las de los compañeros, y lo que lo caza es justo la comparación del texto — estrecharla **movía esa cobertura a otro fichero**. Se revirtió y se mantuvo el texto completo, con el texto nuevo. **Mover cobertura es peor que duplicar una expectativa**, y la diferencia solo se vio corriendo la batería, no razonando.
+
+*Y el «esperado» de esa fila no se copió de la salida de lo que se valida,* que es la trampa evidente: el motor reescribe lo que se le da —paréntesis en cada comparación— y cualifica las funciones con su esquema porque la validación corre con `search_path = pg_catalog`. Las dos reglas de reescritura se comprobaron creando una política de la **misma forma** sobre una tabla de ensayo **aparte**, en una transacción deshecha.
+
+*Lo que no se tocó, y se dice:* `public.supervisa_a(uuid)` y `public.puedo_ver_cliente(uuid)` siguen autorizando por el vínculo sin pedir rol, con la misma forma. D-118 nombra dos objetos y se corrigieron esos dos; ampliarlo sería decidir por la Dirección en vez de preguntarle. El detalle de N31 y N32 deja ver la medición: **el cliente sigue viéndose**.
+
+*Tampoco se tocó el «62 casos» de la especificación,* que ya era falso y ahora lo es más —son **78**—: es el hallazgo 6, asignado a `H-6`, y la ficha explica que corregirlo antes es corregirlo dos veces porque el número se vuelve a mover. Con estos cuatro casos se movió otra vez.
+
+*Lo que no pasó por la revisión adversarial:* nada del tramo 8. La ronda se gasta al cerrar el tramo, y **no debe lanzarse antes**: D-74 da una por tramo y las dos excepciones se gastaron en el tramo 7 (D-117 y D-121).
 
 ---
 

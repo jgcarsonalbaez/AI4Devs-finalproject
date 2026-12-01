@@ -49,12 +49,15 @@ operación, y la credencial no recibe lectura de tablas.** Las cinco
 operaciones están en `20261201161500_lecturas_de_la_ejecucion.sql` y su prueba
 con datos es `tests/base/prueba-lecturas-de-la-ejecucion.py`.
 
-⚠️ **Lo único que queda de aquella frontera, dicho aquí para que no se
+~~⚠️ **Lo único que queda de aquella frontera, dicho aquí para que no se
 pierda:** la credencial conserva el `SELECT` de `no_reportado`, que la marca de
-notificado necesita hasta que tenga su propia operación, en el tramo 9. Los
-casos P8 y N13 a N17 de `tests/base/prueba-no-reportado.py` son los que lo
-ejercitan, y quitar ese privilegio hoy los pone en rojo — medido el
-01/12/2026.
+notificado necesita hasta que tenga su propia operación, en el tramo 9.~~
+**Cerrado el mismo 01/12/2026 por D-129:** la marca tiene su operación,
+`marcar_no_reportado_notificado`, y la credencial ya no tiene ningún privilegio
+sobre `no_reportado` (migración `20261201231500_marca_de_notificado`). Los
+casos P8 y N13 a N18 de `tests/base/prueba-no-reportado.py` prueban desde
+entonces el disparador como dueño de la tabla, y P18, P19 y N28 a N33 la
+operación y los privilegios.
 
 **Nada queda escrito en la base.** Cada caso corre en una transacción que se
 deshace. Lo único que se crea de verdad son las cuentas del servicio de

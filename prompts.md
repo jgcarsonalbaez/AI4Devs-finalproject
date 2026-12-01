@@ -620,6 +620,37 @@ nueva.
 
 *Lo que no pasó por la revisión adversarial:* nada del tramo 8. La ronda se gasta al cerrar el tramo, y **no debe lanzarse antes**: D-74 da una por tramo y las dos excepciones se gastaron en el tramo 7 (D-117 y D-121).
 
+**HU-06.3 y HU-07.3 · Dónde vive la regla: D-124 y D-125 (01/12/2026)**
+
+```text
+Las 2 decisiones, de acuerdo con tus propuestas:
+1 Vamos con opción B.
+2 Sección aparte.
+Cerremos el tramo 8.
+```
+
+*Qué había que decidir, y por qué no lo decidió el agente:* la especificación pedía que la operación de registro **calculara** dentro de la base qué asignación toca y si el aviso es puntual. Al ir a escribirla se midió que **PostgreSQL 17.6 no implementa la decisión de cambio de hora de la especificación**: `AT TIME ZONE` resuelve la hora repetida y la hora que no existe **al contrario**, en los dos casos y en las dos direcciones (Madrid 25/10 02:30 → `01:30Z` donde la decisión pide `00:30Z`; Auckland 05/04 02:30 → `14:30Z` donde pide `13:30Z`; Madrid 29/03 02:30 → `03:30` local donde pide `03:00`). Calcular ahí haría discrepar la base de la pantalla hasta en una hora el día de un cambio de hora. Las tres salidas cambiaban un documento aprobado o metían la regla en dos sitios, así que se llevaron a la Dirección con una recomendación en vez de elegirlas. El hermano ya decidido —`parametroVigente`— es lo que empujó a la B.
+
+*Lo que D-124 reparte:* el cálculo queda en `lib/aviso/regla.ts`; la base sigue exigiendo **ella misma** usuario activo, sesión vigente, la asignación del consultor **con su rol** (D-118), la unicidad y el candado. **Y la garantía de HU-07.CA-20 no se pierde: se conserva por otra vía** —ya con el candado, la operación rechaza un «puntual» si existe el no reportado de ese día—. Es comprobación de **dato**, sin aritmética de fechas, así que no reintroduce el problema que la decisión quita. La lista de respuestas de la petición pasó de **seis a siete**, y la séptima es la única que decide la base.
+
+*Decisiones del agente, con su medición:* **(1)** el rechazo del «puntual» viaja con un **SQLSTATE propio** (`CT001`), no distinguible por el texto del mensaje, que depende del idioma; lo fija N1b y su **control** P4c, que comprueba que otro rechazo de la misma función **no** lleva ese código. **(2)** La operación **no puede ser `STRICT`**: `minutos_retraso` nulo significa «puntual», así que declarada `STRICT` perdería todos los avisos puntuales **en silencio**; el mutante lo midió — tumba **16 de 23** casos. **(3)** El motivo de la asignación nombrada se obtiene llamando a `cualToca` **con esa sola asignación**, en vez de volver a derivarlo: `motivoDe` no se exporta a propósito.
+
+*Dos cosas que la medición corrigió del propio agente, y valen más que el código:* **(a)** declaré que quitar `consultor_id = auth.uid()` tumbaría N2 **y N3**, y que quitar `es_mi_organizacion` tumbaría N5 **y N6**. Es falso: **N3 y N5 están protegidos por dos controles independientes cada uno**, así que ningún mutante simple los tumba y hacen falta los combinados. No es un hueco de la suite: es defensa en profundidad, y antes de medirla no sabía que estaba ahí. **(b)** Una fila de la validación que buscaba `pg_catalog.coalesce` dio **FALLA con las dos llamadas ya corregidas**, porque `pg_get_functiondef` devuelve el cuerpo **con sus comentarios** y el comentario que explica el defecto lo nombra. Una búsqueda de texto no distingue código de prosa, y eso se dice en la fila en vez de aparentar que sí.
+
+*D-125, y por qué la sección aparte es MÁS seguridad y no menos:* la ejecución recurrente lee con la credencial del sistema, que **se salta las reglas de la base**, así que para ella el filtro del código es la **única** capa. Escondida en un módulo de ejecución sería la única consulta del producto sin vigilancia estructural; dentro de `lib/datos/separacion.ts` la vigila la prueba **P5**, que pone en rojo cualquier `.from(` o `.rpc(` fuera del módulo. La organización es parámetro **obligatorio**, y la única lectura sin filtro —la que lista las organizaciones— tiene la tabla **fijada**, porque una puerta sin filtro vale para la tabla que la necesita y para ninguna otra.
+
+**HU-07.3 · La operación que escribe el no reportado, y lo que la prueba corrigió (01/12/2026)**
+
+*Por qué existe, que no es para escribir:* la credencial del sistema ya tiene `INSERT` en `no_reportado` y omite las reglas. Lo que **no** puede hacer desde el cliente oficial es lo que el requisito exige: cada asignación en su propia transacción, con el candado compartido, y leyendo los avisos **dentro** de esa transacción, porque la condición 3 es la excepción al instante único. Eso solo ocurre dentro del motor.
+
+*El error del agente, y cómo se cazó:* la función se escribió `SECURITY INVOKER` argumentando que no necesitaba los privilegios del dueño. **El argumento era falso** y los siete casos de comportamiento cayeron con `permission denied for table asignacion`. Medido: `service_role` tiene `SELECT` solo en `parametro` y `no_reportado` — **no** en `organizacion`, `asignacion`, `cliente` ni `aviso_inicio`. Y `DEFINER` es aquí **menos** privilegio: la credencial recibe `EXECUTE` sobre la operación y sigue sin poder leer esas tablas. Es el paso 6 del control G6 haciendo su trabajo: la propiedad se declaró de memoria y el motor dijo lo contrario.
+
+*El control que también hizo su trabajo:* la comprobación de estructura tiene una **lista cerrada** de funciones con privilegios del dueño (D-74) y las dos operaciones nuevas no estaban en ella — dos fallas, y `prueba-comprobacion-estructura` bajó a 30 de 35. Una función así se declara a mano o no pasa. El comentario de la lista **ya anticipaba** «la operación de registro del aviso»: la entrada no existía porque la función no existía.
+
+*Lo que queda y por qué no se escribió:* la orquestación de HU-07.3 necesita leer esas cuatro tablas, y hoy no puede. **O cada lectura pasa por una operación como ésta, o la credencial recibe `SELECT`.** Es una frontera de seguridad —con B, una clave filtrada lee los datos de todas las organizaciones— y la decide la Dirección. Recomendación y costos en `docs/revisiones/tramo-8-ci-local-20261201.md`, sección 5. Empezarla por un camino y cambiarla después costaría más que esperar.
+
+*Lo que no pasó por la revisión adversarial:* nada del tramo 8, por lo mismo de siempre.
+
 ---
 
 > **El prompt que no funcionó (se registra a propósito).** El 17/10/2026 el agente intentó obtener tres decisiones de la Dirección con un cuadro de opciones (stack, visibilidad del repositorio, resultado de la reunión del 16/09). El cuadro se cerró dos veces sin respuesta porque llegaron mensajes del usuario mientras estaba abierto. Se procedió con las recomendaciones del agente como **supuestos declarados** en el README, revisables sección por sección. Lección: con el reloj puesto, preguntar en texto plano y seguir; no bloquear el trabajo en un diálogo.

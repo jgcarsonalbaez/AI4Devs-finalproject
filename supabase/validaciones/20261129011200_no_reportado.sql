@@ -304,12 +304,29 @@ filas(orden, objeto, esperado, encontrado) as (
          'public.no_reportado: ninguno · public.parametro: ninguno',
          (select string_agg(tabla || ': ' || tiene, ' · ' order by tabla) from priv where rol = 'anon')
   union all
-  -- La credencial del sistema: lee los parámetros, y crea y marca no
-  -- reportados («los crea el sistema»). NO tiene DELETE ni TRUNCATE, así que
-  -- quitar una fila se lo corta el privilegio antes del disparador; y sobre
-  -- parametro solo lee, porque cambiarlos es HU-11 y todavía no existe.
-  select 32, 'privilegios de service_role (lee parámetros; crea y marca no reportados)',
-         'public.no_reportado: INSERT,SELECT,UPDATE · public.parametro: SELECT',
+  -- La credencial del sistema: crea y marca no reportados («los crea el
+  -- sistema»), y NO LEE NINGUNA DE LAS DOS TABLAS. NO tiene DELETE ni
+  -- TRUNCATE, así que quitar una fila se lo corta el privilegio antes del
+  -- disparador.
+  --
+  -- ⚠️ ESTA FILA ESPERABA `SELECT` EN LAS DOS Y SE PUSO AL DÍA POR D-126
+  -- (01/12/2026), que le quitó a la credencial del sistema la lectura de
+  -- tablas: los parámetros los lee ahora por
+  -- `public.organizaciones_de_la_ejecucion()`, no por `SELECT`. Lo cazó esta
+  -- misma validación al correr después de esa migración, que es lo que tenía
+  -- que pasar: una validación que afirma el estado viejo FALLA, no calla.
+  -- *El valor esperado no se «arregló» para que coincidiera: se cambió porque
+  -- lo que debe ser cierto cambió, y queda dicho cuál era antes y por qué.*
+  --
+  -- ⚠️ EL `SELECT` DE `no_reportado` SE CONSERVA, Y ES UN RESIDUO DECLARADO:
+  -- la marca de notificado lo necesita, porque el motor exige `SELECT` de las
+  -- columnas del `WHERE` de un `UPDATE`. Medido el 01/12/2026: quitándolo
+  -- caen los casos P8 y N13 a N17 de tests/base/prueba-no-reportado.py con
+  -- `permission denied`. Se cierra en el tramo 9, cuando esa marca tenga su
+  -- propia operación; ahí se van también el `INSERT` —que ya no hace falta,
+  -- porque `registrar_no_reportado` es DEFINER— y el `UPDATE`.
+  select 32, 'privilegios de service_role (crea y marca no reportados; no lee parametro, por D-126)',
+         'public.no_reportado: INSERT,SELECT,UPDATE · public.parametro: ninguno',
          (select string_agg(tabla || ': ' || tiene, ' · ' order by tabla) from priv
           where rol = 'service_role')
 )

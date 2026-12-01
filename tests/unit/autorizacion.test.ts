@@ -293,8 +293,16 @@ describe("matriz de permisos, parte de operaciones: ninguna ruta ni acción se s
   const construidas = OPERACIONES.filter((o) => o.construida);
 
   it("P9 toda ruta que la aplicación expone tiene su fila en el catálogo", () => {
+    // La fila vale por su RUTA, sea su clase «pagina» o «interna». Antes se
+    // exigía «pagina», y eso daba por sentado que solo las páginas tienen
+    // ruta: HU-07.3 trajo una operación interna CON ruta —la que el
+    // disparador llama—, y con la condición vieja no había forma de
+    // declararla sin llamarla página, que es mentir sobre lo que es.
+    // Lo que el control mide no se debilita: sigue siendo que ninguna ruta del
+    // código se salte el catálogo. Lo que se quita es una condición sobre la
+    // CLASE que no era parte de lo que medía.
     const sinFila = rutasDelCodigo.filter(
-      (r) => !construidas.some((o) => o.clase === "pagina" && o.ruta === r),
+      (r) => !construidas.some((o) => o.clase !== "accion" && o.ruta === r),
     );
     expect(sinFila).toEqual([]);
     // Y hay rutas de verdad: si el recorrido no encontrara ninguna, la
@@ -311,12 +319,28 @@ describe("matriz de permisos, parte de operaciones: ninguna ruta ni acción se s
   });
 
   it("P10 y al revés: toda fila construida del catálogo existe en el código (sin huérfanas)", () => {
-    // El cruce en las dos direcciones: la de arriba caza lo que se salta el
-    // catálogo, y esta caza una fila que quedó nombrando algo que ya no está.
-    const huerfanas = construidas.filter((o) =>
-      o.clase === "pagina" ? !rutasDelCodigo.includes(o.ruta!) : !accionesDelCodigo.includes(o.accion!),
-    );
+    // El cruce en las dos direcciones: P9 caza lo que se salta el catálogo, y
+    // esta caza una fila que quedó nombrando algo que ya no está.
+    //
+    // ⚠️ SE CRUZA POR LO QUE LA FILA DECLARA, NO POR SU CLASE. Antes decía
+    // «si es pagina, por ruta; si no, por acción», y eso dejaba sin cruzar una
+    // fila interna CON ruta —la de la ejecución recurrente, HU-07.3—: se
+    // buscaba su `accion`, que es indefinida, y la fila salía huérfana
+    // siempre. El cruce tiene que mirar lo mismo en las dos direcciones, o uno
+    // de los dos lados afirma más de lo que comprueba.
+    const huerfanas = construidas.filter((o) => {
+      if (o.ruta !== undefined) return !rutasDelCodigo.includes(o.ruta);
+      if (o.accion !== undefined) return !accionesDelCodigo.includes(o.accion);
+      // Ni ruta ni acción: no hay nada en el código con que cruzarla, así que
+      // no se puede decir que exista. Se cuenta como huérfana en vez de
+      // pasarla por alto — un cruce que calla lo que no sabe comprobar es el
+      // que aparenta más de lo que dice.
+      return true;
+    });
     expect(huerfanas.map((o) => o.nombre)).toEqual([]);
+    // Y el cruce mira filas de verdad: si `construidas` quedara vacía, lo de
+    // arriba pasaría sin comprobar nada.
+    expect(construidas.length).toBeGreaterThanOrEqual(4);
   });
 
   it("N11 toda operación construida pasa por el lugar de autorización, salvo las excepciones por nombre", () => {

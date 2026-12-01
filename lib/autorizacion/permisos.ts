@@ -255,19 +255,30 @@ export const OPERACIONES: readonly Operacion[] = Object.freeze([
     construida: false,
     ticket: "HU-06.3",
   },
-  // La segunda excepción del requisito. No es una ruta ni una acción de una
-  // persona: corre sola, con la credencial del sistema, y no pasa por aquí
-  // porque no hay quien pregunte. La construye HU-07.x.
+  // La segunda excepción del requisito. No es la acción de una persona: corre
+  // sola, con la credencial del sistema, y no pasa por aquí porque no hay
+  // quien pregunte — su compuerta es el secreto del disparador, no un rol.
+  //
+  // ⚠️ ESTA FILA DECÍA «No es una ruta ni una acción de una persona», Y LA
+  // PRIMERA MITAD RESULTÓ FALSA. Al construir HU-07.3 el 01/12/2026 la
+  // ejecución SÍ necesitó una ruta: el disparador programado la llama por
+  // HTTP, así que hay una puerta que la aplicación expone y que tiene que
+  // estar en el catálogo como cualquier otra. Sigue sin ser de una persona, y
+  // por eso su clase es «interna» y no «pagina»: lo que cambió es que una
+  // operación interna también puede tener ruta.
+  // Lo cazó el caso P9, que exige que toda ruta del código tenga su fila.
   {
     nombre: "la ejecución recurrente",
     clase: "interna",
+    ruta: "/api/ejecucion/no-reportados",
+    archivo: "app/api/ejecucion/no-reportados/route.ts",
     exige: "ninguna",
     roles: "cualquiera",
     alcance: "ninguno",
     porLaAutorizacion: false,
     excepcion: "la ejecución recurrente",
-    construida: false,
-    ticket: "HU-07.4",
+    construida: true,
+    ticket: "HU-07.3",
   },
 ]);
 

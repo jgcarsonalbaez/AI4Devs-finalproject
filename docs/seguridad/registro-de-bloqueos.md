@@ -17,3 +17,5 @@ Cada fila es un hallazgo de un commit que el hook detuvo; un mismo intento puede
 | 25/11/2026 11:47 | git | valor asignado a una variable secreta | `lib/sesion/vigente.ts` | 122 |
 | 25/11/2026 11:55 | git | valor asignado a una variable secreta | `prompts.md` | 381 |
 | 01/12/2026 02:27 | git | valor asignado a una variable secreta | `tests/unit/ejecucion.test.ts` | 158 |
+| 01/12/2026 11:58 | git | valor asignado a una variable secreta | `lib/no-reportado/ejecucion.ts` | 56 |
+| 01/12/2026 11:58 | git | valor asignado a una variable secreta | `lib/no-reportado/entorno-del-sistema.ts` | 37 |

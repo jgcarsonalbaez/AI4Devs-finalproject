@@ -40,12 +40,21 @@ leer esas tablas por su cuenta. La alternativa —darle `SELECT` sobre cuatro
 tablas— le abriría la lectura de los datos de todas las organizaciones, que es
 lo que una clave filtrada aprovecharía.
 
-⚠️ **Y deja una pregunta abierta que esta suite NO resuelve:** el resto de la
-ejecución recurrente también tiene que leer `organizacion`, `asignacion`,
-`cliente` y `aviso_inicio` para clasificar y para armar el correo, y hoy no
-puede. O cada lectura pasa por una operación como ésta, o la credencial recibe
-`SELECT`. Es una decisión de frontera de seguridad y está anotada para la
-Dirección; mientras no se decida, la orquestación no se escribe.
+✅ **La pregunta abierta que esta suite dejó, YA ESTÁ RESUELTA.** Decía: el
+resto de la ejecución recurrente también tiene que leer `organizacion`,
+`asignacion`, `cliente` y `aviso_inicio`, y hoy no puede; o cada lectura pasa
+por una operación como ésta, o la credencial recibe `SELECT`. **Lo resolvió
+D-126, aprobada por la Dirección el 01/12/2026: cada lectura pasa por una
+operación, y la credencial no recibe lectura de tablas.** Las cinco
+operaciones están en `20261201161500_lecturas_de_la_ejecucion.sql` y su prueba
+con datos es `tests/base/prueba-lecturas-de-la-ejecucion.py`.
+
+⚠️ **Lo único que queda de aquella frontera, dicho aquí para que no se
+pierda:** la credencial conserva el `SELECT` de `no_reportado`, que la marca de
+notificado necesita hasta que tenga su propia operación, en el tramo 9. Los
+casos P8 y N13 a N17 de `tests/base/prueba-no-reportado.py` son los que lo
+ejercitan, y quitar ese privilegio hoy los pone en rojo — medido el
+01/12/2026.
 
 **Nada queda escrito en la base.** Cada caso corre en una transacción que se
 deshace. Lo único que se crea de verdad son las cuentas del servicio de

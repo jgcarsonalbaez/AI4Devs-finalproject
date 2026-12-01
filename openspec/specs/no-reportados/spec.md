@@ -361,6 +361,54 @@ Origen: excepción de la Definition of Done para HU-07.3; punto E-6.
 puede llamar a la operación con un secreto guardado en su almacén. No se ha probado. Si no puede,
 se usa otro disparador y esta especificación se corrige antes de escribir el código.
 
+⚠️ **ESTO SIGUE SIN COMPROBAR, Y EL CÓDIGO YA SE ESCRIBIÓ (01/12/2026).** Se dice aquí en vez de
+dejarlo pasar: la frase de arriba pedía comprobarlo *antes*, y el orden no se cumplió. La
+comprobación pide entrar al panel del servicio, que es acceso de la Dirección, y está junto a los
+dos proveedores de H-4. **Qué se apoya en ella y qué no:** la ruta y el recorrido no dependen de
+qué disparador llame —la compuerta es el secreto en una cabecera, y eso lo puede mandar cualquier
+disparador que sepa hacer una petición—, así que lo que cambiaría si el disparador del servicio no
+sirve es **quién llama**, no lo construido. Por eso no se detuvo la construcción; pero el requisito
+no se puede declarar cerrado hasta comprobarlo, y mientras no se compruebe **nada dispara la
+ejecución en el sistema desplegado**.
+
+**Lo que se construyó, y qué resolvió de lo que D-126 dejó abierto.** La decisión fijó que toda
+lectura pasa por una operación y dejó para la construcción «cuántas operaciones son y qué devuelve
+cada una». Son **cinco**, agrupadas por **qué datos mueve cada una** y no por cuántas tablas toca,
+porque el punto E-6 es sobre los datos:
+
+| Operación | Qué devuelve | Qué datos mueve |
+|---|---|---|
+| `organizaciones_de_la_ejecucion()` | Las organizaciones con su zona y sus parámetros, sin elegir el vigente | Ninguno de personas |
+| `asignaciones_de_la_organizacion(uuid)` | Las asignaciones con horario y la zona y el alias de su cliente | **Sí: el alias del cliente** |
+| `movimientos_de_la_organizacion(uuid,date,date)` | Avisos y no reportados del rango, con una etiqueta de tipo | Identificadores y fechas |
+| `tomar_turno_de_la_organizacion(uuid,integer)` | Sí o no (punto 5) | Ninguno |
+| `soltar_turno_de_la_organizacion(uuid)` | Nada | Ninguno |
+
+El turno vive en `public.turno_de_ejecucion` y **no** en un candado de consejo del motor: el de
+transacción muere al terminar la transacción —y cada llamada del cliente oficial es la suya—, y el
+de sesión vive en una conexión que el repartidor no garantiza. **Cuánto dura el turno antes de que
+otra ejecución lo retome es una decisión de este ticket y no del requisito:** son tres pasos de la
+rejilla (15 minutos), declarados en `CADUCIDAD_DEL_TURNO_EN_MINUTOS`, y **esperan confirmación de
+la Dirección**.
+
+**Riesgo aceptado nuevo, con su cobertura dicha:** soltar el turno no comprueba quién lo tiene,
+porque el turno no guarda quién lo tomó. Si una llamada se pasa de la caducidad, otra retoma el
+turno y la primera lo suelta después, suelta el de la segunda. Lo cubre mientras tanto que una
+doble pasada **no duplica ningún no reportado** —lo impide la unicidad por asignación y día— y a lo
+sumo repite un correo, que es el caso que D-82 ya acepta. Cerrarlo pide que el turno lleve marca de
+quién lo tiene; entra en la lista de versiones futuras.
+
+**Residuo declarado de D-126:** la credencial del sistema conserva el `SELECT` de `no_reportado`,
+que la marca de notificado necesita hasta que tenga su propia operación (tramo 9). Medido el
+01/12/2026: quitándolo caen los casos P8 y N13 a N17 de `tests/base/prueba-no-reportado.py`.
+
+**Lo que la respuesta anota y lo que NO queda guardado.** La respuesta trae el retraso del
+disparador respecto de su minuto, cuánto tardó cada organización y cuánto la llamada entera, como
+pide el límite del plazo. ⚠️ Pero **no hay registro persistente**: esos números viven en la
+respuesta que recibe quien llamó, y un fallo solo se escribe en el registro del servidor. Si el
+requisito quiere poder mirar hacia atrás —«cada vez que una llamada salta una organización»—, hace
+falta una tabla, y no está en este ticket.
+
 #### Scenario: sin credencial
 - **CUANDO** llega una llamada sin el secreto, o con uno incorrecto
 - **ENTONCES** se rechaza, no se clasifica nada y no se envía ningún correo
@@ -574,3 +622,4 @@ haber sido reportado».
 | Que el correo se entregue o se lea no lo garantiza el producto | RA-3 | La comprobación a mano del despliegue (H-4) |
 | La **siembra** de las pruebas con datos usa `current_date` —la fecha del servidor, en UTC— en fechas de arranque, avisos y vigencias, mientras el producto cuenta el día por la zona de la organización o del cliente (hallazgo B10, 30/11/2026) | Riesgo aceptado en el tramo 7 | Medido una a una el 30/11/2026: ninguna siembra que **alcance** una comparación con zona está cerca del borde — las de `fin` son nulas, de −10 días o ya escritas en la zona del cliente, y donde las dos fechas podrían chocar el motor corta antes por la restricción de valor (comprobado en PostgreSQL 17.6). Lo que cierra la puerta hacia adelante, **y solo donde se puso**, es el `motivo` de `rechaza()`: un caso que pasara por la razón equivocada sale en rojo y la nombra. **Alcance real, contado el 30/11/2026:** `motivo` tiene valor por omisión `""`, así que no es obligatorio; de las 24 llamadas a `rechaza()` de `tests/base/prueba-no-reportado.py`, **6 lo pasan** —las de parámetros, que son las que B10 tocaba— y `rechaza_por_privilegio()` exige `permission denied` por construcción, que es su motivo; **las demás siguen aceptando cualquier rechazo**. Exigir `motivo` en la firma y separar los pocos casos que de verdad deban aceptar cualquier error es deuda abierta, y va en **H-5** con el resto de la deuda del tramo 5. La otra deuda es escribir toda siembra en la zona que el producto usa, y se salda cuando se toquen esos ficheros |
 | Aviso que llega junto con la ejecución (HU-07.CA-20): la prueba de concurrencia no se escribe en esta entrega | D-73 | La regla sí está: aviso y clasificación toman el mismo candado sobre la asignación, y la clasificación comprueba el aviso después de tomarlo. Lo que falta es la prueba que lo demuestre |
+| **Soltar el turno no comprueba quién lo tiene** (HU-07.3, 01/12/2026): el turno no guarda quién lo tomó, así que una llamada que se pasó de la caducidad puede soltar el turno que otra retomó, y una tercera entraría mientras la segunda trabaja | Riesgo aceptado en el tramo 8; pendiente de la Dirección | La doble pasada **no duplica ningún no reportado** —lo impide la unicidad por asignación y día—, y a lo sumo repite un correo, que es el caso que **D-82** ya acepta. Cerrarlo pide que el turno lleve marca de quién lo tiene y que soltar la exija: entra en la lista de versiones futuras. **Y la caducidad misma (15 minutos, tres pasos de la rejilla) la eligió este ticket, no el requisito:** más alta deja a una organización más tiempo sin procesar tras una caída; más baja hace que una llamada lenta pero viva vea su turno retomado |

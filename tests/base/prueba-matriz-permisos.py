@@ -96,9 +96,15 @@ ROLES_DE_PERSONA = ("consultor", "supervisor", "direccion")
 # y ninguna más, para que este diccionario no se quede atrás si cambian.
 PRIVILEGIO = {"insertar": "insert", "editar": "update", "quitar": "delete"}
 
-# Las ocho tablas de negocio al 29/11/2026. No manda la matriz —la lista la da
+# Las NUEVE tablas de negocio al 01/12/2026. No manda la matriz —la lista la da
 # el catálogo—, manda el caso P2: si el catálogo trae una que no está aquí, o
 # deja de traer una que sí está, la batería se pone roja y la nombra.
+#
+# `turno_de_ejecucion` entró con HU-07.3 (D-126) y aquí NO lleva excepción
+# ninguna, al revés que en prueba-separacion-datos.py: lo que esta batería
+# comprueba —que ninguna persona pueda insertar, editar ni quitar— es
+# exactamente lo que de esa tabla hay que sostener, y además con más holgura
+# que en las demás, porque no tiene ningún privilegio para nadie.
 TABLAS_CONOCIDAS = (
     "public.asignacion",
     "public.aviso_inicio",
@@ -106,6 +112,7 @@ TABLAS_CONOCIDAS = (
     "public.no_reportado",
     "public.organizacion",
     "public.parametro",
+    "public.turno_de_ejecucion",
     "public.usuario",
     "public.usuario_rol",
 )

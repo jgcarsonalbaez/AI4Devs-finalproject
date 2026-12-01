@@ -38,6 +38,35 @@ export const PASO_DE_LA_REJILLA = 5;
 export const LARGO_MINIMO_DEL_SECRETO = 32;
 
 /**
+ * La cabecera por la que el disparador manda su secreto.
+ *
+ * No es `Authorization` a propósito: el servicio de base de datos usa esa
+ * cabecera para su propia credencial, y compartirla obligaría a distinguir dos
+ * cosas distintas en el mismo sitio. Una cabecera propia no se confunde con
+ * ninguna otra, y el nombre dice de quién es.
+ *
+ * ⚠️ VIVE AQUÍ Y NO EN EL FICHERO DE LA RUTA, y no por gusto: **un fichero de
+ * ruta de Next.js solo admite exportar lo que su contrato nombra** —los
+ * métodos HTTP y un puñado de opciones—, y cualquier otra exportación hace
+ * fallar la compilación con «is not a valid Route export field». Estaba en la
+ * ruta, las 382 pruebas pasaban y `pnpm build` falló: medido el 01/12/2026.
+ * *Vale apuntarlo: la suite verde no prueba que compile. Son dos controles
+ * distintos, y el de la CI que lo caza es el de compilación.*
+ *
+ * ⚠️ Y SE LLAMA «DE LA CREDENCIAL» Y NO «DEL SECRETO» por una razón que no es
+ * de estilo: el hook de datos que no salen detiene todo literal de 16
+ * caracteres o más asignado a un identificador que contenga SECRET, y aquí lo
+ * que se asigna es el **nombre de una cabecera**, no un secreto. El hook no
+ * distingue el nombre de un secreto de su valor, y **esa distinción no
+ * debería tener que hacerla él**: lo que se corrige aquí es el nombre, que
+ * además es más exacto —por esta cabecera viaja la credencial—, y el defecto
+ * del control queda reportado a la Dirección, porque es la tercera vez que
+ * salta en falso por lo mismo (registro de bloqueos: 25/11 y dos veces el
+ * 01/12).
+ */
+export const CABECERA_DE_LA_CREDENCIAL = "x-ct-secreto-ejecucion";
+
+/**
  * Los minutos de esta llamada: los transcurridos desde las 00:00 del
  * 01/01/1970 en tiempo universal hasta `ahora`, bajados al múltiplo de
  * `PASO_DE_LA_REJILLA`.

@@ -120,7 +120,25 @@ funciones_permitidas(firma) AS (VALUES
   -- DEFINER es aquí MENOS privilegio que la alternativa: la credencial recibe
   -- EXECUTE sobre la operación y sigue sin poder leer esas tablas por su
   -- cuenta. Solo la ejecuta service_role.
-  ('public.registrar_no_reportado(uuid,date,timestamp with time zone,integer)')
+  ('public.registrar_no_reportado(uuid,date,timestamp with time zone,integer)'),
+  -- HU-07.3 · D-126: las cinco operaciones por las que la ejecución recurrente
+  -- lee, porque la credencial del sistema NO tiene lectura de tablas. Son
+  -- DEFINER por el mismo motivo que la de arriba, y DEFINER es aquí MENOS
+  -- privilegio: la credencial recibe EXECUTE sobre estas cinco y sigue sin
+  -- poder leer organizacion, parametro, asignacion, cliente, aviso_inicio ni
+  -- no_reportado por su cuenta. Ninguna la ejecuta una persona.
+  --   · la primera es la única sin filtro de organización: es la que las
+  --     produce, y no devuelve ninguna columna de persona;
+  --   · la segunda es la que mueve datos de personas (el alias del cliente);
+  --   · la tercera mueve identificadores y fechas;
+  --   · las dos del turno no mueven datos: cierran el punto 5 de «Protección
+  --     de la ejecución recurrente» (una organización no se procesa dos veces
+  --     a la vez), y son las únicas que entran a public.turno_de_ejecucion.
+  ('public.organizaciones_de_la_ejecucion()'),
+  ('public.asignaciones_de_la_organizacion(uuid)'),
+  ('public.movimientos_de_la_organizacion(uuid,date,date)'),
+  ('public.tomar_turno_de_la_organizacion(uuid,integer)'),
+  ('public.soltar_turno_de_la_organizacion(uuid)')
 ),
 definer AS (
   SELECT p.oid::regprocedure::text AS firma

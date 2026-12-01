@@ -185,6 +185,16 @@ jobs:
       # sistema ya tiene.
       - name: El registro del no reportado (HU-07.3)
         run: python3 tests/base/prueba-registro-de-no-reportado.py
+      # Las cinco operaciones por las que la ejecución recurrente LEE, y el
+      # turno. Son de D-126: la credencial del sistema no recibe lectura de
+      # tablas, así que para ella el `WHERE` de cada operación es la ÚNICA capa
+      # que separa las organizaciones —`service_role` tiene `rolbypassrls`, de
+      # modo que una regla de la base no taparía un filtro que faltara—. Por
+      # eso cada operación lleva su positivo y su negativo con datos sembrados
+      # en DOS organizaciones, y por eso esta prueba no la sustituye la de
+      # unidad, que corre contra un cliente falso.
+      - name: Las lecturas de la ejecución recurrente y el turno (HU-07.3, D-126)
+        run: python3 tests/base/prueba-lecturas-de-la-ejecucion.py
       # Las pruebas que pasan por el cliente oficial del servicio: cookies
       # reales, entrar, cerrar y reutilizar (HU-01.2), y la separación de punta
       # a punta con el cableado real (HU-03.3). Antes solo corrían en local, así

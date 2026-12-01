@@ -95,9 +95,31 @@ TABLAS_CONOCIDAS = (
     "public.no_reportado",
     "public.organizacion",
     "public.parametro",
+    "public.turno_de_ejecucion",
     "public.usuario",
     "public.usuario_rol",
 )
+
+# Las tablas de negocio QUE NO LLEVAN DATO DE NADIE Y QUE NADIE LEE. Entran en
+# TABLAS_CONOCIDAS —P1 tiene que verlas, o aparecer en silencio sería posible—
+# pero se quedan fuera del recorrido por organizaciones, y en su lugar llevan
+# el control que sí les toca (sección 2b).
+#
+# `public.turno_de_ejecucion` (HU-07.3): guarda qué organización está siendo
+# procesada AHORA por la ejecución recurrente. No es dato de negocio: es un
+# turno de trabajo, nace y muere dentro de una llamada, y **ninguna identidad
+# tiene privilegio sobre ella** —ni las personas ni la credencial del sistema—.
+# Solo entran sus dos operaciones, que son DEFINER.
+#
+# POR QUÉ NO SE LA SIEMBRA Y SE LA RECORRE COMO A LAS DEMÁS, que sería lo
+# cómodo: P2 exige dato en las dos organizaciones y el recorrido exige que una
+# persona vea sus propias filas. Las dos cosas serían FALSAS aquí y, peor,
+# conseguirlas pediría darle a `authenticated` un `SELECT` que el diseño le
+# niega a propósito. Un control no se satisface debilitando lo que vigila.
+# El recorrido se queda sin su pareja de casos para esta tabla, así que la
+# sección 2b pone en su lugar lo que de verdad hay que sostener: que NADIE la
+# lee. Es un control más fuerte que el que se deja de aplicar, no una excusa.
+SIN_DATO_DE_PERSONAS = ("public.turno_de_ejecucion",)
 
 # `organizacion` no lleva la columna porque es la organización misma: su regla
 # compara `id`. La comprobación de estructura exige esa excepción y ninguna más,
@@ -343,6 +365,20 @@ def main() -> int:
            f"{len(tablas)} tablas · sobran {sorted(set(tablas) - set(TABLAS_CONOCIDAS))} · "
            f"faltan {sorted(set(TABLAS_CONOCIDAS) - set(tablas))}")
 
+    # P1b: la lista de excepciones no puede nombrar algo que no está. Sin este
+    # caso, una excepción se quedaría escrita después de borrarse su tabla y
+    # seguiría sacando del recorrido a una tabla… que ya no existe — o peor, a
+    # una futura que reutilizara el nombre.
+    p.caso("P1b toda excepción declarada existe de verdad en el catálogo "
+           "(una excepción huérfana saca del recorrido sin que nadie lo note)",
+           set(SIN_DATO_DE_PERSONAS) <= set(tablas),
+           f"declaradas {sorted(SIN_DATO_DE_PERSONAS)} · "
+           f"no están {sorted(set(SIN_DATO_DE_PERSONAS) - set(tablas))}")
+
+    # Desde aquí, el recorrido va sobre las tablas CON dato de personas. Las
+    # otras llevan su propio control en la sección 2b.
+    tablas = [t for t in tablas if t not in SIN_DATO_DE_PERSONAS]
+
     # Las cuentas se crean DENTRO del try (hallazgo B5): son nueve, y si falla
     # la novena el finally tiene que llevarse las ocho anteriores. Creadas
     # fuera, un fallo a mitad las dejaba en el servicio de autenticación.
@@ -379,6 +415,34 @@ def main() -> int:
         p.caso("P2 toda tabla del catálogo tiene dato sembrado en LAS DOS organizaciones "
                "(sin dato, el cero de la ajena no probaría nada)",
                not sin_dato, "todas con dato" if not sin_dato else f"sin dato: {sin_dato}")
+
+        # --------------------------------------------------------------
+        # 2b. Las tablas sin dato de personas: NADIE las lee
+        # --------------------------------------------------------------
+        # Es lo que sostiene su excepción del recorrido. Si alguna identidad
+        # ganara `SELECT` aquí, la excepción pasaría de «no hay nada que
+        # separar» a «hay algo y no lo estamos mirando», y este caso lo dice.
+        for tabla in SIN_DATO_DE_PERSONAS:
+            privilegios = psql(
+                "select r.rol || '\t' || coalesce(string_agg(p.priv, ',' order by p.priv), 'ninguno')\n"
+                "from (values ('anon'), ('authenticated'), ('service_role')) r(rol)\n"
+                "left join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'),\n"
+                "                  ('TRUNCATE'), ('TRIGGER'), ('REFERENCES')) p(priv)\n"
+                f"  on has_table_privilege(r.rol, '{tabla}', p.priv)\n"
+                "group by r.rol order by r.rol;\n")
+            if privilegios.returncode != 0:
+                p.caso(f"P2b.{tabla} ninguna identidad tiene privilegio sobre ella",
+                       False, f"no se pudo consultar: {primera(privilegios.stderr)}")
+                continue
+            con_privilegio = [
+                linea.replace("\t", ": ")
+                for linea in privilegios.stdout.strip().splitlines()
+                if linea.split("\t")[1] != "ninguno"
+            ]
+            p.caso(f"P2b.{tabla} NINGUNA identidad tiene privilegio sobre ella "
+                   "(es lo que sostiene su excepción del recorrido)",
+                   not con_privilegio,
+                   "ninguna" if not con_privilegio else f"con privilegio: {con_privilegio}")
 
         # --------------------------------------------------------------
         # 3. El recorrido: la pareja de casos por tabla y por lado

@@ -135,20 +135,41 @@ def main() -> int:
              GUARDIA) is False,
          "no la cuenta: pertenece a otro bloque")
 
-    # N11 mide el LÍMITE declarado, no un deseo. La primera versión de este caso
-    # se llamaba «el fallo del que no es la guardia no cuenta» y pasaba ya con el
-    # control defectuoso, porque el nombre que le daba al bloque ajeno no
-    # empezaba por el de la guardia: no discriminaba nada y su nombre afirmaba
-    # que sí. Es el defecto H1 otra vez, así que el caso dice ahora lo que de
-    # verdad ocurre: con dos bloques de primer nivel del MISMO nombre, el
-    # informe no los distingue y el fallo de cualquiera cuenta. Está declarado
-    # en la cabecera de `guardia_fallada()` y no es alcanzable sin escribir dos
-    # veces el mismo `describe`.
-    caso("N11 LÍMITE: dos bloques de primer nivel con el mismo nombre no se distinguen",
+    # N11 mide el LÍMITE declarado, y es el ÚNICO caso de esta batería que no
+    # respalda una corrección. Hay que leerlo sabiendo las dos cosas:
+    #
+    #   1. NO DISCRIMINA entre el control viejo y el nuevo. Con esta entrada los
+    #      dos devuelven True, así que revertir la corrección no lo pone rojo.
+    #      Eso no lo invalida: un caso de límite fija lo que el control HACE con
+    #      una entrada que no puede resolver bien, y lo que avisa es un cambio
+    #      FUTURO de ese comportamiento, no la ausencia del defecto pasado. La
+    #      que respalda la corrección del hallazgo 1 es N10, que pasa de True a
+    #      False al aplicarla (comprobado reconstruyendo el control viejo el
+    #      30/11/2026).
+    #   2. SU ENTRADA TIENE QUE TENER LOS DOS BLOQUES, y hasta el 30/11/2026 no
+    #      los tenía: traía un solo caso fallado cuyo bloque era la guardia, que
+    #      para `guardia_fallada()` es indistinguible de P1. Su nombre decía
+    #      «dos bloques» y su entrada tenía uno, así que afirmaba una cobertura
+    #      que no existía — el defecto H1 por tercera vez en el tramo, esta vez
+    #      en el caso escrito para cerrarlo. Lo cazó la revisión interna del
+    #      paso 7 (hallazgo 4, ALTO).
+    #
+    # La entrada de ahora es la del límite de verdad: la guardia REAL está en el
+    # informe y NO falló —se saltó, que es lo que hace sin base—, y un segundo
+    # bloque de primer nivel con el MISMO nombre falla por otra razón. El
+    # informe de vitest no los distingue, porque `ancestorTitles[0]` es el mismo
+    # texto para los dos, así que el control da la guardia por fallada cuando la
+    # que falló fue la otra: un FALSO POSITIVO, y por eso este caso espera True.
+    # No es alcanzable sin escribir dos veces el mismo `describe`, y la
+    # comprobación de forma exige que el de la guardia sea
+    # `describe.runIf(EXIGIDA)`.
+    caso("N11 LÍMITE (no discrimina la corrección): con dos bloques homónimos, el fallo "
+         "del ajeno cuenta aunque la guardia real no haya fallado",
          control.guardia_fallada(
-             informe(("failed", f"{GUARDIA} I1 falla por otra razón", GUARDIA)),
+             informe(("skipped", f"{GUARDIA} I7 la guardia real, saltada sin base", GUARDIA),
+                     ("failed", f"{GUARDIA} I1 el homónimo, falla por otra razón", GUARDIA)),
              GUARDIA) is True,
-         "cuenta, y el límite está escrito")
+         "cuenta: falso positivo, y el límite está escrito en guardia_fallada()")
 
     # ---------------------------------------------------------------------
     # nombre_de_la_guardia(): de dónde sale el nombre que se busca arriba, y

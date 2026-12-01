@@ -104,8 +104,12 @@ import {
  * Tres pasos es la primera cifra con la que una llamada normal —que en esta
  * entrega procesa dos organizaciones y pocas decenas de asignaciones— no se
  * acerca al plazo, y a la vez una caída no deja a nadie fuera más de un cuarto
- * de hora. **Queda a confirmar con la Dirección**, porque es un número que
- * elegimos nosotros.
+ * de hora. ~~**Queda a confirmar con la Dirección**, porque es un número que
+ * elegimos nosotros.~~ **Aprobado por la Dirección el 01/12/2026 (D-130)**, y
+ * con él la excepción que trae: si una llamada pasa de este plazo, otra puede
+ * retomar su turno y las dos procesan la organización a la vez. Está declarada
+ * en «Riesgos aceptados» de no-reportados/spec.md, con lo que la cubre. *La
+ * frase «una llamada normal no se acerca al plazo» de arriba NO está medida.*
  */
 export const CADUCIDAD_DEL_TURNO_EN_MINUTOS = PASO_DE_LA_REJILLA * 3;
 
@@ -145,6 +149,11 @@ export interface ResultadoDeOrganizacion {
   noReportables?: number;
   /** Cuántas asignaciones fallaron por su cuenta sin tumbar a las demás. */
   asignacionesConFallo?: number;
+  /**
+   * Verdadero si el turno no se pudo soltar al terminar: la organización
+   * quedará saltada hasta que caduque. Solo aparece cuando pasó.
+   */
+  turnoSinSoltar?: true;
   /** Cuánto tardó esta organización, en milisegundos. */
   duracionEnMs: number;
 }
@@ -156,11 +165,18 @@ export interface ResultadoDeLaEjecucion {
   /** Los minutos de la rejilla con que se decidió a quién le tocaba. */
   minutosDeLaLlamada: number;
   /**
-   * Con cuánto retraso llamó el disparador respecto de su minuto, en
-   * milisegundos. El requisito lo pide anotado para que el límite del plazo
-   * no se incumpla en silencio.
+   * Cuánto pasó desde el minuto de la rejilla en que cae la llamada —el
+   * múltiplo de cinco inmediatamente anterior—, en milisegundos.
+   *
+   * ⚠️ NO ES EL RETRASO DEL DISPARADOR, y se llamaba así
+   * (`retrasoDelDisparadorEnMs`) hasta el hallazgo 9 —MEDIO— de la ronda 1 de
+   * la revisión del tramo 8. La ruta no recibe el instante en que el
+   * disparador DEBÍA llamar, así que un retraso de un paso o más no se
+   * distingue de una llamada a tiempo del paso siguiente: una llamada de las
+   * 09:05 que llega a las 09:11 anota un minuto, no seis. Mide bien solo los
+   * retrasos menores que un paso. Límite declarado en no-reportados/spec.md.
    */
-  retrasoDelDisparadorEnMs: number;
+  desfaseEnLaRejillaEnMs: number;
   /** Cuánto tardó la llamada entera, en milisegundos. */
   duracionEnMs: number;
   /** Una entrada por organización, en el orden en que se atendieron. */
@@ -204,17 +220,62 @@ function comoLaEsperaLaRegla(leida: {
   };
 }
 
+/** En qué paso del recorrido falló una organización. Cada uno, su mensaje fijo. */
+type Fase = "parametros" | "turno" | "asignaciones";
+
+const MENSAJE_DE_LA_FASE: Record<Fase, string> = {
+  parametros: "No se pudieron leer sus parámetros vigentes.",
+  turno: "No se pudo tomar su turno.",
+  asignaciones: "No se pudo leer o procesar sus asignaciones.",
+};
+
 /**
- * El mensaje de un fallo, sin el del motor dentro.
+ * El motivo de un fallo: QUÉ PASO falló, y nada del error.
  *
- * POR QUÉ NO SE PASA EL MENSAJE DEL MOTOR: la respuesta viaja al registro del
- * disparador, que no es nuestro, y un mensaje del motor puede llevar el valor
- * que falló —una fecha, un identificador, un fragmento de fila—. El requisito
- * dice que la respuesta no lleva datos de personas, así que sale NUESTRO
- * mensaje, que es el que escribimos sabiendo qué dice.
+ * QUÉ RECIBE Y QUÉ DEVUELVE: la fase, y uno de tres textos fijos. Ningún dato
+ * del error entra en él —ni su mensaje, ni su causa—, así que para un mismo
+ * paso el motivo es siempre el mismo, venga el error que venga.
+ *
+ * POR QUÉ NO SE PASA EL MENSAJE DEL ERROR, NI SIQUIERA EL NUESTRO: la
+ * respuesta viaja al registro del disparador, que no es nuestro, y el
+ * requisito dice que no lleva datos de personas (punto E-6). Esta función
+ * devolvía `error.message` creyendo que eso era «nuestro mensaje», y lo era;
+ * pero los mensajes del módulo de datos INTERPOLAN el valor que no pudieron
+ * leer —un identificador, un alias, una fecha—, así que el dato salía dentro
+ * de nuestro propio texto. Hallazgo 6 —ALTO— de la ronda 1 del tramo 8; lo
+ * fija el caso N11 de tests/unit/orquestacion.test.ts.
+ *
+ * LO QUE CUESTA, DICHO: el motivo ya no dice por qué falló, solo dónde. Para
+ * saber por qué hay que reproducirlo. Es la elección del requisito: entre un
+ * registro que diagnostica y uno que no saca datos de personas, el segundo.
  */
-function motivoDe(error: unknown): string {
-  return error instanceof Error ? error.message : "No se pudo completar, y el motivo no se pudo leer.";
+function motivoDe(fase: Fase): string {
+  return `${MENSAJE_DE_LA_FASE[fase]} El detalle no se copia en la respuesta: puede llevar datos `
+    + "de personas (punto E-6).";
+}
+
+/**
+ * El estado y el motivo de una organización procesada, según cuántas de sus
+ * asignaciones fallaron.
+ *
+ * QUÉ DEVUELVE EN TODO SU DOMINIO:
+ *   · ninguna falló → «procesada», sin motivo;
+ *   · fallaron algunas → «procesada», con el motivo que dice cuántas;
+ *   · fallaron TODAS, y había al menos una → «fallo», con el mismo motivo.
+ * Sin asignaciones no hay nada que fallar: «procesada», sin motivo.
+ *
+ * Hallazgo 5 —ALTO— de la ronda 1 del tramo 8: una organización con todas sus
+ * asignaciones fallidas salía como «procesada» y sin motivo, contra el
+ * escenario «una organización falla» del requisito.
+ */
+function estadoDeLaProcesada(
+  vistas: number,
+  conFallo: number,
+): { estado: EstadoDeLaOrganizacion; motivo?: string } {
+  if (conFallo === 0) return { estado: "procesada" };
+  const motivo = `${conFallo} de ${vistas} asignaciones no se pudieron clasificar o registrar. `
+    + "El detalle no se copia en la respuesta: puede llevar datos de personas (punto E-6).";
+  return { estado: conFallo === vistas ? "fallo" : "procesada", motivo };
 }
 
 /**
@@ -388,7 +449,7 @@ export async function ejecutar(
   // Lo primero, y antes de tocar la base: los minutos de la rejilla. Si el
   // instante no se puede leer, no se lee nada.
   const minutos = minutosDeLaLlamada(ahora);
-  const retrasoDelDisparadorEnMs = ahora.getTime() - minutos * 60 * 1000;
+  const desfaseEnLaRejillaEnMs = ahora.getTime() - minutos * 60 * 1000;
 
   const { organizaciones, parametros } = await organizacionesDeLaEjecucion(cliente);
 
@@ -437,8 +498,8 @@ export async function ejecutar(
       }
       intervalo = vigenteIntervalo.valor;
       margen = vigenteMargen.valor;
-    } catch (error) {
-      cerrar({ estado: "fallo", motivo: motivoDe(error) });
+    } catch {
+      cerrar({ estado: "fallo", motivo: motivoDe("parametros") });
       continue;
     }
     // `intervalo` ya decidió si le toca; de aquí en adelante no se usa.
@@ -447,40 +508,58 @@ export async function ejecutar(
     let turnoTomado = false;
     try {
       turnoTomado = await tomarTurnoDeLaOrganizacion(cliente, organizacion.id, caducidad);
-    } catch (error) {
-      cerrar({ estado: "fallo", motivo: motivoDe(error) });
+    } catch {
+      cerrar({ estado: "fallo", motivo: motivoDe("turno") });
       continue;
     }
     if (!turnoTomado) {
+      // NO dice «otra ejecución la está procesando»: eso no se sabe. Un turno
+      // tomado puede ser también el de una llamada anterior que no lo pudo
+      // soltar, y afirmar lo primero era un motivo falso (hallazgo 10 —MEDIO—
+      // de la ronda 1 del tramo 8). Se dice lo que se sabe.
       cerrar({
         estado: "saltada",
-        motivo: "Otra ejecución está procesando esta organización, así que esta llamada la salta.",
+        motivo: "El turno de esta organización está tomado: o la procesa otra ejecución, o una "
+          + `anterior no pudo soltarlo. Caduca a los ${caducidad} minutos de tomarse.`,
       });
       continue;
     }
 
+    let parcial: Omit<ResultadoDeOrganizacion, "organizacionId" | "duracionEnMs">;
     try {
       const conteos = await procesarOrganizacion(cliente, organizacion, margen, ahora);
-      cerrar({ estado: "procesada", ...conteos });
-    } catch (error) {
-      cerrar({ estado: "fallo", motivo: motivoDe(error) });
-    } finally {
-      // Se suelta SIEMPRE, también si falló: un turno no soltado dejaría a esta
-      // organización saltada hasta que caduque. Y si soltar falla, no se
-      // convierte en fallo de la organización: el trabajo ya está hecho y
-      // perderlo del registro sería peor que un turno que caduca solo.
-      try {
-        await soltarTurnoDeLaOrganizacion(cliente, organizacion.id);
-      } catch {
-        // Intencionadamente sin efecto: el turno caduca por su cuenta.
-      }
+      parcial = {
+        ...estadoDeLaProcesada(conteos.asignacionesVistas ?? 0, conteos.asignacionesConFallo ?? 0),
+        ...conteos,
+      };
+    } catch {
+      parcial = { estado: "fallo", motivo: motivoDe("asignaciones") };
     }
+
+    // Se suelta SIEMPRE, también si falló: un turno no soltado dejaría a esta
+    // organización saltada hasta que caduque. Si soltar falla, no se convierte
+    // en fallo de la organización —el trabajo ya está hecho y perderlo del
+    // registro sería peor—, pero TAMPOCO SE CALLA: se dice en su resultado. Se
+    // tragaba sin rastro, y las llamadas siguientes la saltaban con un motivo
+    // que ya no era cierto (hallazgo 10 de la ronda 1 del tramo 8).
+    try {
+      await soltarTurnoDeLaOrganizacion(cliente, organizacion.id);
+    } catch {
+      const aviso = "El turno no se pudo soltar: las llamadas siguientes la saltarán hasta que "
+        + `caduque, a los ${caducidad} minutos de tomarse.`;
+      parcial = {
+        ...parcial,
+        turnoSinSoltar: true,
+        motivo: parcial.motivo ? `${parcial.motivo} ${aviso}` : aviso,
+      };
+    }
+    cerrar(parcial);
   }
 
   return {
     instanteDeLaLlamada: ahora.toISOString(),
     minutosDeLaLlamada: minutos,
-    retrasoDelDisparadorEnMs,
+    desfaseEnLaRejillaEnMs,
     duracionEnMs: reloj.ahoraEnMs() - arranque,
     organizaciones: resultados,
   };

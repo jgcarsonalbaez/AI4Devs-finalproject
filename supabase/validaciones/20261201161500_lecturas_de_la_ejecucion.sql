@@ -172,11 +172,16 @@ filas as (
               else 'sin select en organizacion, parametro, asignacion, cliente ni aviso_inicio' end
 
   union all
-  select 20, 'EL RESIDUO DECLARADO: conserva el select de no_reportado hasta el tramo 9',
-         'lo tiene, y es a propósito',
+  -- Esta fila esperaba «lo tiene, y es a propósito»: era el residuo de D-126,
+  -- que dejaba el `SELECT` de no_reportado hasta que la marca de notificado
+  -- tuviera su operación. La tuvo antes de lo previsto, por D-129
+  -- (migración 20261201231500_marca_de_notificado, 01/12/2026), y el residuo
+  -- se cerró. Una validación es una afirmación sobre la base de ahora.
+  select 20, 'EL RESIDUO DE D-126, CERRADO POR D-129: sin select de no_reportado',
+         'no lo tiene: marca por marcar_no_reportado_notificado',
          case when has_table_privilege('service_role', 'public.no_reportado', 'select')
-              then 'lo tiene, y es a propósito'
-              else 'YA NO lo tiene: si fue a propósito, la marca de notificado necesita su operación y esta fila se cambia en el mismo paso' end
+              then 'LO TIENE: la credencial del sistema vuelve a leer los no reportados de todas las organizaciones'
+              else 'no lo tiene: marca por marcar_no_reportado_notificado' end
 )
 select objeto, esperado, encontrado,
        case when esperado = encontrado then 'OK' else 'FALLA' end as estado

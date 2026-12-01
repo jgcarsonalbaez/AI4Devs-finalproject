@@ -325,8 +325,17 @@ filas(orden, objeto, esperado, encontrado) as (
   -- `permission denied`. Se cierra en el tramo 9, cuando esa marca tenga su
   -- propia operación; ahí se van también el `INSERT` —que ya no hace falta,
   -- porque `registrar_no_reportado` es DEFINER— y el `UPDATE`.
-  select 32, 'privilegios de service_role (crea y marca no reportados; no lee parametro, por D-126)',
-         'public.no_reportado: INSERT,SELECT,UPDATE · public.parametro: ninguno',
+  --
+  -- ⚠️ Y SE CERRÓ ANTES DEL TRAMO 9, POR D-129 (01/12/2026): la marca tiene su
+  -- operación, `marcar_no_reportado_notificado`, y la migración
+  -- 20261201231500_marca_de_notificado le quitó a la credencial los TRES
+  -- privilegios. Esta fila esperaba `INSERT,SELECT,UPDATE` y se puso al día
+  -- por lo mismo que la vez anterior: lo que debe ser cierto cambió. El
+  -- `INSERT` dejaba crear un no reportado sin el candado ni la condición 3, y
+  -- el `SELECT` leer los de todas las organizaciones (hallazgos 2 y 3 de la
+  -- corrida 1, ronda 1 del tramo 8).
+  select 32, 'privilegios de service_role (ninguno: crea, lee y marca por operaciones, D-126 y D-129)',
+         'public.no_reportado: ninguno · public.parametro: ninguno',
          (select string_agg(tabla || ': ' || tiene, ' · ' order by tabla) from priv
           where rol = 'service_role')
 )

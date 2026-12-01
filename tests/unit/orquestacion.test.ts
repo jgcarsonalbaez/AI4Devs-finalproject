@@ -63,6 +63,8 @@ interface Guion {
   movimientos?: { data: unknown; error?: { message: string } | null };
   turno?: Record<string, boolean>;
   registro?: { data: unknown; error?: { message: string } | null };
+  /** Si se da, soltar el turno responde con este error. */
+  soltar?: { error: { message: string } };
 }
 
 /**
@@ -87,7 +89,7 @@ function clienteGuiado(guion: Guion) {
         case "tomar_turno_de_la_organizacion":
           return { data: guion.turno?.[org] ?? true, error: null };
         case "soltar_turno_de_la_organizacion":
-          return { data: null, error: null };
+          return { data: null, error: guion.soltar?.error ?? null };
         case "registrar_no_reportado":
           return {
             data: guion.registro?.data ?? [{ resultado: "creado", no_reportado_id: NR_1 }],
@@ -260,14 +262,82 @@ describe("ejecutar: el recorrido de las organizaciones", () => {
       },
     });
     const r = await ejecutar(cliente, MARTES_1405_UTC, { reloj: relojDePrueba() });
+    // DECÍA `estado: "procesada"`, y eso era el hallazgo 5 —ALTO— de la ronda 1
+    // de Thibaut sobre el tramo 8: con TODAS sus asignaciones fallidas la
+    // organización salía como procesada y sin motivo. Ahora es «fallo», con
+    // los conteos y el motivo, que es lo que pide el escenario «una
+    // organización falla» («la respuesta nombra a la que falló»).
     expect(r.organizaciones[0]).toMatchObject({
-      estado: "procesada",
+      estado: "fallo",
       asignacionesVistas: 2,
       creados: 0,
       asignacionesConFallo: 2,
     });
+    expect(r.organizaciones[0].motivo).toMatch(/2 de 2 asignaciones/);
     // Y no se pidió una lectura que no se iba a poder usar.
     expect(pedidas.map((p) => p.nombre)).not.toContain("movimientos_de_la_organizacion");
+  });
+
+  it("P21 si fallan ALGUNAS asignaciones sigue «procesada», pero el motivo dice cuántas", async () => {
+    // El otro lado de P20: el fallo parcial no tumba a la organización, y
+    // tampoco se calla (hallazgo 5 de la ronda 1 del tramo 8).
+    const { cliente } = clienteGuiado({
+      organizaciones: { data: filasDeOrganizacion(ORG_A, "America/Panama", 30, 5) },
+      asignaciones: {
+        [ORG_A]: {
+          data: [
+            { ...filaDeAsignacion(ASIG_1), zona_horaria_del_cliente: "Marte/Olympus" },
+            filaDeAsignacion(ASIG_2),
+          ],
+        },
+      },
+    });
+    const r = await ejecutar(cliente, MARTES_1405_UTC, { reloj: relojDePrueba() });
+    expect(r.organizaciones[0]).toMatchObject({ estado: "procesada", asignacionesConFallo: 1 });
+    expect(r.organizaciones[0].motivo).toMatch(/1 de 2 asignaciones/);
+  });
+
+  it("P22 sin fallos, una organización procesada no lleva motivo", async () => {
+    const { cliente } = clienteGuiado({
+      organizaciones: { data: filasDeOrganizacion(ORG_A, "America/Panama", 30, 5) },
+      asignaciones: { [ORG_A]: { data: [filaDeAsignacion(ASIG_1)] } },
+    });
+    const r = await ejecutar(cliente, MARTES_1405_UTC, { reloj: relojDePrueba() });
+    expect(r.organizaciones[0].estado).toBe("procesada");
+    expect(r.organizaciones[0].motivo).toBeUndefined();
+  });
+
+  it("N11 punto E-6: un valor ilegible que nombra a una persona NO sale en el motivo", async () => {
+    // Hallazgo 6 —ALTO— de la ronda 1 del tramo 8. El módulo de datos detiene
+    // la lectura con un mensaje que INTERPOLA el valor que no pudo leer, y
+    // `motivoDe` lo copiaba entero a la respuesta. Aquí el valor ilegible es
+    // un nombre de persona en el lugar de un identificador: tiene que llegar
+    // la organización como «fallo» y ese nombre no puede aparecer en ningún
+    // lugar de la respuesta.
+    const { cliente } = clienteGuiado({
+      organizaciones: { data: filasDeOrganizacion(ORG_A, "America/Panama", 30, 5) },
+      asignaciones: {
+        [ORG_A]: { data: [{ ...filaDeAsignacion(ASIG_1), asignacion_id: "Persona Ejemplo" }] },
+      },
+    });
+    const r = await ejecutar(cliente, MARTES_1405_UTC, { reloj: relojDePrueba() });
+    expect(r.organizaciones[0].estado).toBe("fallo");
+    expect(r.organizaciones[0].motivo).toMatch(/no se pudo leer/i);
+    expect(JSON.stringify(r)).not.toContain("Persona Ejemplo");
+  });
+
+  it("N12 si soltar el turno falla, la respuesta LO DICE y no se pierde el trabajo hecho", async () => {
+    // Hallazgo 10 —MEDIO— de la ronda 1 del tramo 8: el fallo al soltar se
+    // tragaba sin rastro, y las llamadas siguientes saltaban la organización
+    // diciendo que «otra ejecución» la procesaba, que ya no era cierto.
+    const { cliente } = clienteGuiado({
+      organizaciones: { data: filasDeOrganizacion(ORG_A, "America/Panama", 30, 5) },
+      asignaciones: { [ORG_A]: { data: [filaDeAsignacion(ASIG_1)] } },
+      soltar: { error: { message: "se cayó la conexión" } },
+    });
+    const r = await ejecutar(cliente, MARTES_1405_UTC, { reloj: relojDePrueba() });
+    expect(r.organizaciones[0]).toMatchObject({ estado: "procesada", creados: 1, turnoSinSoltar: true });
+    expect(r.organizaciones[0].motivo).toMatch(/no se pudo soltar/i);
   });
 
   it("P5 punto E-6: la respuesta NO lleva ningún identificador que no sea de organización", async () => {
@@ -296,7 +366,11 @@ describe("ejecutar: el recorrido de las organizaciones", () => {
     const r = await ejecutar(cliente, MARTES_1405_UTC, { reloj: relojDePrueba() });
 
     expect(r.organizaciones[0]).toMatchObject({ estado: "saltada" });
-    expect(r.organizaciones[0].motivo).toMatch(/otra ejecución/i);
+    // El motivo no afirma que haya OTRA ejecución viva: un turno tomado puede
+    // ser también el de una llamada anterior que no lo pudo soltar (hallazgo
+    // 10 de la ronda 1 del tramo 8). Dice lo que se sabe.
+    expect(r.organizaciones[0].motivo).toMatch(/turno.*tomado/i);
+    expect(r.organizaciones[0].motivo).toMatch(/no pudo soltarlo/i);
     // Y no se procesó nada: ni se leyeron sus asignaciones ni se registró.
     expect(pedidas.map((p) => p.nombre)).not.toContain("asignaciones_de_la_organizacion");
     expect(pedidas.map((p) => p.nombre)).not.toContain("registrar_no_reportado");
@@ -359,11 +433,26 @@ describe("ejecutar: el recorrido de las organizaciones", () => {
     expect(r.duracionEnMs).toBeGreaterThan(0);
   });
 
-  it("P11 anota el retraso del disparador respecto de su minuto de la rejilla", async () => {
-    // Las 14:07:30 caen en el tramo de las 14:05: el retraso es de 2m30s.
+  it("P11 anota la distancia al minuto de la rejilla en que cae la llamada", async () => {
+    // Las 14:07:30 caen en el tramo de las 14:05: la distancia es de 2m30s.
+    // DECÍA «el retraso del disparador», y el campo se llamaba
+    // `retrasoDelDisparadorEnMs`: hallazgo 9 —MEDIO— de la ronda 1 del tramo
+    // 8. Es la distancia al múltiplo de cinco anterior, no el retraso real.
     const { cliente } = clienteGuiado({ organizaciones: { data: [] } });
     const r = await ejecutar(cliente, new Date("2026-12-01T14:07:30.000Z"), { reloj: relojDePrueba() });
-    expect(r.retrasoDelDisparadorEnMs).toBe(150_000);
+    expect(r.desfaseEnLaRejillaEnMs).toBe(150_000);
+    expect(r).not.toHaveProperty("retrasoDelDisparadorEnMs");
+  });
+
+  it("P23 LÍMITE · una llamada de las 09:05 que llega a las 09:11 anota 1 minuto, no 6", async () => {
+    // El ejemplo exacto del hallazgo 9. La ruta no recibe el instante en que
+    // el disparador DEBÍA llamar, así que un retraso de un paso o más no se
+    // distingue de una llamada a tiempo del paso siguiente. Este caso fija el
+    // límite declarado —no una corrección—: si un día la medición cambia,
+    // tiene que cambiar aquí a la vista.
+    const { cliente } = clienteGuiado({ organizaciones: { data: [] } });
+    const r = await ejecutar(cliente, new Date("2026-12-01T14:11:00.000Z"), { reloj: relojDePrueba() });
+    expect(r.desfaseEnLaRejillaEnMs).toBe(60_000);
   });
 
   it("P12 los avisos y los «ya estaba» se cuentan aparte, sin crear nada", async () => {

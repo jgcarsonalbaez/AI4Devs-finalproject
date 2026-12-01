@@ -222,7 +222,8 @@ class Escenario:
     # ---- el escenario, como SQL ----
 
     def setup(self, con_rol_de_exrol: bool = False, aviso_en_a1: bool = False,
-              no_reportado_en_a1: bool = False, atraso_en_minutos: int = 0) -> str:
+              no_reportado_en_a1: bool = False, atraso_en_minutos: int = 0,
+              sin_margen: bool = False) -> str:
         """El SQL que crea los datos.
 
         `con_rol_de_exrol` le deja a «exrol» su rol de consultor. **La
@@ -299,6 +300,14 @@ class Escenario:
                 "insert into public.no_reportado (organizacion_id, asignacion_id, fecha, detectado_en, "
                 "minutos_retraso) select organizacion_id, id, current_date, now(), 65 "
                 f"from public.asignacion where id = '{self.asignacion['a1']}';")
+        if sin_margen:
+            # El margen lo siembra el producto con `vigente_desde` = hoy; se
+            # mueve a mañana para que la organización A no tenga margen vigente
+            # hoy. Mover y no quitar: la fila sigue existiendo, y la operación
+            # tiene que detenerse por no tener uno VIGENTE, que es lo que
+            # filtra (N20). Todo dentro de la transacción que se revierte.
+            lineas.append("update public.parametro set vigente_desde = current_date + 1 "
+                          f"where organizacion_id = '{self.org['a']}' and clave = 'margen_minutos';")
         return "\n".join(x for x in lineas if x)
 
     # ---- llamar la operación ----
@@ -579,6 +588,27 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         r, _ = e.registrar(a1, "cons1", minutos="1", atraso_en_minutos=ATRASO_TARDIO)
         p.caso("N18 · minutos que no son los que da el inicio comprometido: se detiene",
                *rechazo(r, "clasificación"))
+
+        # El inicio comprometido tampoco se cree (D-128, comprobación 3). Con
+        # el inicio real `ATRASO_TARDIO` minutos atrás, quien llama lo corre
+        # una hora hacia adelante y declara la clasificación que ESE inicio
+        # daría —30 minutos, dentro del margen: «puntual»—. La cuenta de la
+        # comprobación 4 cuadra con el inicio falso, así que lo único que lo
+        # detiene es que ese instante no es la hora de inicio de la asignación.
+        r, _ = e.registrar(a1, "cons1", minutos="null", atraso_en_minutos=ATRASO_TARDIO,
+                           inicio=f"{e.inicio_de(a1)} + interval '60 minutes'")
+        p.caso("N19 · inicio comprometido que no es el de la asignación: se detiene",
+               *rechazo(r, "inicio comprometido"))
+
+        # Sin margen vigente la operación no supone uno (D-128, F4).
+        # El motivo es «NO TIENE margen vigente», no «margen vigente» a secas:
+        # el mensaje de la clasificación también dice «el margen vigente», y
+        # con el texto corto este caso pasaba contra una función SIN la
+        # detención —con el margen nulo cae en la comprobación 4 y se detiene
+        # por otra razón—. Medido el 01/12/2026 con el mutante que la quita.
+        r, _ = e.registrar(a1, "cons1", sin_margen=True)
+        p.caso("N20 · la organización no tiene margen vigente: se detiene, no supone uno",
+               *rechazo(r, "no tiene margen vigente"))
 
         # ---- 5. Las propiedades del objeto (paso 6 del control G6) --------
         # Estas tres son pruebas de LÍMITE, no de corrección: no se pueden

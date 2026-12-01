@@ -519,10 +519,15 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
             f"from public.asignacion where id = '{e.asignacion['a1']}';")
         p.caso("N10c un no reportado con el instante de detección infinito se rechaza", ok, detalle)
 
+        # Como dueño de la tabla, no como la credencial del sistema: desde D-129
+        # esa credencial no tiene UPDATE, así que con ella este caso pasaría por
+        # el privilegio y no por el CHECK que quiere probar.
         ok, detalle = e.rechaza(f"update public.no_reportado set notificado_en = 'infinity' "
-                                f"where id = '{e.no_reportado['a1']}';", "service_role")
-        p.caso("N10d marcar el notificado con un instante infinito se rechaza, aunque sea la credencial "
-               "del sistema y aunque ese sea el único cambio que el disparador acepta", ok, detalle)
+                                f"where id = '{e.no_reportado['a1']}';", None,
+                                motivo="no_reportado_notificado_en_finito_check")
+        p.caso("N10d marcar el notificado con un instante infinito se rechaza por su CHECK, aunque "
+               "sea el dueño de la tabla y aunque ese sea el único cambio que el disparador acepta",
+               ok, detalle)
 
         # El control de N10b y N10c: lo que esos dos CHECK cortan es el infinito,
         # no todo valor. Sin esto, un CHECK escrito al revés —que rechazara
@@ -556,14 +561,22 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         # justo la familia que este proyecto persigue. Hallazgo 4 de la corrida 1
         # de la ronda 1 del tramo 6. El RETURNING cuenta las filas que el motor
         # de verdad cambió: con el mutante son 0 y el caso se pone rojo.
-        marcado = psql(f"begin;\n{e.setup()}\nset local role service_role;\n"
+        # DESDE D-129 (01/12/2026) ESTOS CASOS SE CORREN COMO DUEÑO DE LA TABLA.
+        # Antes los corría la credencial del sistema, con su `UPDATE` directo.
+        # Esa credencial ya no tiene ningún privilegio sobre la tabla —marca por
+        # `marcar_no_reportado_notificado`, casos P18 a N33 de abajo—, así que
+        # corridos con ella pasarían TODOS por el privilegio y ninguno probaría
+        # el disparador. El dueño es la identidad más fuerte que existe aquí: si
+        # el disparador lo detiene a él, detiene a la operación, que corre con
+        # sus privilegios.
+        marcado = psql(f"begin;\n{e.setup()}\n"
                        f"with marcadas as (update public.no_reportado set notificado_en = now() "
                        f"where id = '{e.no_reportado['a1']}' returning notificado_en)\n"
                        f"select count(*)::text || '/' || count(notificado_en)::text from marcadas;\n"
                        f"rollback;\n")
         visto = marcado.stdout.strip() if marcado.returncode == 0 else f"error: {primera(marcado.stderr)}"
-        p.caso("P8 la credencial del sistema pasa notificado_en de nulo a un instante: se acepta Y la "
-               "marca queda escrita en una sola fila (filas cambiadas / con marca)",
+        p.caso("P8 el disparador acepta pasar notificado_en de nulo a un instante, Y la marca queda "
+               "escrita en una sola fila (filas cambiadas / con marca)",
                visto == "1/1", visto)
 
         ok, detalle = e.rechaza(f"delete from public.no_reportado where id = '{e.no_reportado['a1']}';")
@@ -582,22 +595,90 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
                 ("N15", "fecha", "current_date - 1"),
                 ("N16", "asignacion_id", f"'{e.asignacion['a2']}'")):
             ok, detalle = e.rechaza(f"update public.no_reportado set {columna} = {valor} "
-                                    f"where id = '{e.no_reportado['a1']}';", "service_role")
+                                    f"where id = '{e.no_reportado['a1']}';", None)
             p.caso(f"{etiqueta} cambiar {columna} se rechaza: solo cambia notificado_en",
                    ok and "no cambia" in detalle, detalle)
 
         ok, detalle = e.rechaza(f"update public.no_reportado set notificado_en = now() "
                                 f"where id = '{e.no_reportado['a1']}';\n"
                                 f"update public.no_reportado set notificado_en = now() + interval '1 hour' "
-                                f"where id = '{e.no_reportado['a1']}';", "service_role")
+                                f"where id = '{e.no_reportado['a1']}';", None)
         p.caso("N17 cambiar un notificado_en que ya tiene valor se rechaza: la marca se pone una vez",
                ok and "una sola vez" in detalle, detalle)
 
         ok, detalle = e.rechaza(f"update public.no_reportado set notificado_en = now() "
                                 f"where id = '{e.no_reportado['a1']}';\n"
                                 f"update public.no_reportado set notificado_en = null "
-                                f"where id = '{e.no_reportado['a1']}';", "service_role")
+                                f"where id = '{e.no_reportado['a1']}';", None)
         p.caso("N18 devolver notificado_en a nulo se rechaza", ok, detalle)
+
+        # ==================================================================
+        # 3b. La marca, por su operación (D-129)
+        # ==================================================================
+        # La credencial del sistema ya no toca la tabla: escribe por
+        # `registrar_no_reportado`, lee por `movimientos_de_la_organizacion` y
+        # marca por `marcar_no_reportado_notificado`. Hallazgos 2 y 3 de la
+        # corrida 1 y 1 de la corrida 2, ronda 1 del tramo 8.
+        nr_a1, org_a, org_b = e.no_reportado["a1"], e.org["a"], e.org["b"]
+        marca = (f"select public.marcar_no_reportado_notificado('{org_a}', '{nr_a1}', now());")
+        estado_de_a1 = ("reset role;\nselect coalesce(notificado_en::text, 'nulo') "
+                        f"from public.no_reportado where id = '{nr_a1}';")
+
+        r = psql(f"begin;\n{e.setup()}\nset local role service_role;\n{marca}\n"
+                 f"reset role;\nselect (notificado_en is not null)::text from public.no_reportado "
+                 f"where id = '{nr_a1}';\nrollback;\n")
+        visto = r.stdout.strip().replace("\n", "|") if r.returncode == 0 else f"error: {primera(r.stderr)}"
+        p.caso("P18 la credencial del sistema marca por la operación: responde «marcado» Y la marca "
+               "queda escrita (respuesta|con marca)", visto == "marcado|true", visto)
+
+        # La segunda vez no cambia nada: es el reintento de D-82. Se compara el
+        # valor de la marca DESPUÉS de las dos llamadas con el de la primera.
+        r = psql(f"begin;\n{e.setup()}\nset local role service_role;\n{marca}\n"
+                 "reset role;\ncreate temp table primera_marca on commit drop as "
+                 f"select notificado_en from public.no_reportado where id = '{nr_a1}';\n"
+                 f"set local role service_role;\n"
+                 f"select public.marcar_no_reportado_notificado('{org_a}', '{nr_a1}', "
+                 f"now() + interval '1 hour');\n"
+                 "reset role;\nselect (n.notificado_en = m.notificado_en)::text "
+                 f"from public.no_reportado n, primera_marca m where n.id = '{nr_a1}';\nrollback;\n")
+        visto = r.stdout.strip().replace("\n", "|") if r.returncode == 0 else f"error: {primera(r.stderr)}"
+        p.caso("P19 marcar otra vez responde «ya-estaba» y no cambia la marca (1.ª|2.ª|igual)",
+               visto == "marcado|ya-estaba|true", visto)
+
+        # La organización es parámetro explícito (D-125): un no reportado de A
+        # no se marca diciendo que es de B. Y la fila queda sin marca.
+        r = psql(f"begin;\n{e.setup()}\nset local role service_role;\n"
+                 f"select public.marcar_no_reportado_notificado('{org_b}', '{nr_a1}', now());\n"
+                 "rollback;\n")
+        ok = r.returncode != 0 and "no existe en esa organización" in r.stderr
+        sigue = e.leer(None, [estado_de_a1.split("\n", 1)[1]])
+        p.caso("N28 marcar un no reportado nombrando otra organización se detiene, con mensaje propio "
+               "que no repite el identificador, y la fila sigue sin marca",
+               ok and nr_a1 not in r.stderr and sigue[0] == "nulo",
+               f"{primera(r.stderr) if r.returncode else 'NO se detuvo'} · marca: {sigue[0]}")
+
+        r = psql(f"begin;\n{e.setup()}\nset local role service_role;\n"
+                 f"select public.marcar_no_reportado_notificado('{org_a}', '{nr_a1}', 'infinity');\n"
+                 "rollback;\n")
+        p.caso("N29 marcar con un instante infinito se detiene con mensaje propio",
+               r.returncode != 0 and "instante real" in r.stderr,
+               primera(r.stderr) if r.returncode else "NO se detuvo")
+
+        # Y la credencial del sistema ya no toca la tabla por su cuenta. Con
+        # `rechaza_por_privilegio`: un rechazo cualquiera no sirve, porque el
+        # UPDATE de una columna que no sea la marca lo cortaría el disparador.
+        for etiqueta, orden in (
+                ("N30", f"select count(*) from public.no_reportado;"),
+                ("N31", "insert into public.no_reportado (organizacion_id, asignacion_id, fecha, detectado_en, "
+                        f"minutos_retraso) values ('{org_a}', '{e.asignacion['a2']}', current_date - 3, now(), 70);"),
+                ("N32", f"update public.no_reportado set notificado_en = now() where id = '{nr_a1}';")):
+            ok, detalle = e.rechaza_por_privilegio(orden, "service_role")
+            p.caso(f"{etiqueta} la credencial del sistema no puede «{orden.split()[0]}» directo en "
+                   "no_reportado: lo corta el privilegio (D-129)", ok, detalle)
+
+        ok, detalle = e.rechaza_por_privilegio(marca, "sup1")
+        p.caso("N33 una persona con sesión no puede marcar: la operación es solo de la credencial "
+               "del sistema", ok, detalle)
 
         ok, detalle = e.rechaza("truncate public.no_reportado;")
         p.caso("N19 vaciar la tabla se rechaza: TRUNCATE no dispara el control por fila, "

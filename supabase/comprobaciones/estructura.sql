@@ -144,7 +144,14 @@ funciones_permitidas(firma) AS (VALUES
   ('public.asignaciones_de_la_organizacion(uuid)'),
   ('public.movimientos_de_la_organizacion(uuid,date,date)'),
   ('public.tomar_turno_de_la_organizacion(uuid,integer)'),
-  ('public.soltar_turno_de_la_organizacion(uuid)')
+  ('public.soltar_turno_de_la_organizacion(uuid)'),
+  -- D-129: la marca de notificado. Es DEFINER porque la credencial del
+  -- sistema ya no tiene NINGÚN privilegio sobre public.no_reportado —ni
+  -- SELECT, ni INSERT, ni UPDATE— y la marca es un UPDATE. Mismo argumento
+  -- que las de arriba: la credencial recibe EXECUTE sobre la operación, que
+  -- marca una fila de la organización que se le dice, y nada más. Solo la
+  -- ejecuta service_role.
+  ('public.marcar_no_reportado_notificado(uuid,uuid,timestamp with time zone)')
 ),
 definer AS (
   SELECT p.oid::regprocedure::text AS firma

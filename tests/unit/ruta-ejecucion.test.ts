@@ -48,7 +48,7 @@ vi.mock("@/lib/no-reportado/orquestacion", () => ({
 const RESPUESTA_DE_EJEMPLO = {
   instanteDeLaLlamada: "2026-12-01T14:05:00.000Z",
   minutosDeLaLlamada: 29_380_685,
-  retrasoDelDisparadorEnMs: 0,
+  desfaseEnLaRejillaEnMs: 0,
   duracionEnMs: 3,
   organizaciones: [{ organizacionId: ORG_A, estado: "procesada", creados: 1, duracionEnMs: 2 }],
 };

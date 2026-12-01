@@ -94,3 +94,7 @@ python3 tests/harness/prueba-instalar-guardarrailes.py
 ```bash
 python3 tests/harness/prueba-verificar-referencias.py
 ```
+
+```bash
+python3 tests/harness/prueba-comprobar-guardias.py
+```

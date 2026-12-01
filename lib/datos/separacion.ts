@@ -171,6 +171,192 @@ export async function leerMiUsuario<Q extends Filtrable<Q> & UnaFila>(
   return { usuarioId: String(fila.id), organizacionId: fila.organizacion_id, activo: fila.activo, sesionDias: dias };
 }
 
+// ============================================================
+// LA SECCIÓN DE LA CREDENCIAL DEL SISTEMA (D-125)
+//
+// Todo lo de arriba lee con la sesión de una persona: el filtro del código es
+// la primera capa y la regla de la base es la segunda. Lo de aquí abajo lee
+// con la credencial del sistema, que **se salta las reglas de la base**, así
+// que para ella el filtro del código es la ÚNICA capa que separa las
+// organizaciones. Eso no es un motivo para sacarla de este módulo: es el
+// motivo para que viva aquí, donde la prueba P5 de
+// `tests/unit/separacion.test.ts` la vigila igual que al resto.
+//
+// La usa la ejecución recurrente de HU-07.3, que recorre TODAS las
+// organizaciones. Por eso la organización es un parámetro explícito y
+// obligatorio en cada lectura, en vez de venir de una identidad: no hay
+// identidad de la que sacarla.
+//
+// RADIO DEL FALLO de esta sección: una lectura. Si una organización trae un
+// dato que no se puede leer, se detiene esa lectura y la ejecución sigue con
+// las demás organizaciones (especificación `no-reportados`, «una organización
+// que falla no detiene a las demás»).
+// ============================================================
+
+/** Las tablas que la credencial del sistema puede leer. Una tabla nueva entra aquí, o no se lee. */
+export const TABLAS_DEL_SISTEMA = [
+  "organizacion", "parametro", "cliente", "asignacion", "aviso_inicio", "no_reportado",
+] as const;
+export type TablaDelSistema = (typeof TABLAS_DEL_SISTEMA)[number];
+
+/**
+ * Una lectura de la ejecución recurrente, ya filtrada por la organización que
+ * se le da. La organización NO es opcional y no tiene valor por omisión: una
+ * lectura sin ella leería las filas de todas las organizaciones y nadie la
+ * cortaría después.
+ */
+export function consultarComoSistema<Q extends Filtrable<Q>>(
+  cliente: ClienteDeDatos<Q>,
+  organizacionId: string,
+  tabla: TablaDelSistema,
+  columnas = "*",
+): Q {
+  if (!(TABLAS_DEL_SISTEMA as readonly string[]).includes(tabla)) {
+    throw new Error(
+      `La tabla ${String(tabla)} no está en la lista de tablas que la credencial del sistema puede leer.`,
+    );
+  }
+  if (!IDENTIFICADOR.test(organizacionId ?? "")) {
+    throw new Error(
+      "No se lee con la credencial del sistema sin nombrar la organización: para esa credencial el "
+      + "filtro del código es la única capa, así que una lectura sin organización vería todas.",
+    );
+  }
+  const columna = tabla === "organizacion" ? "id" : "organizacion_id";
+  return cliente.from(tabla).select(columnas).eq(columna, organizacionId.toLowerCase());
+}
+
+/**
+ * La ÚNICA lectura de todo el producto que no lleva filtro de organización, y
+ * está aquí para que se vea.
+ *
+ * La ejecución recurrente tiene que saber qué organizaciones hay antes de
+ * poder recorrerlas una por una, así que esta lectura no puede filtrarse por
+ * organización: es la que las produce. Es el mismo argumento de
+ * `leerMiUsuario` una capa más arriba.
+ *
+ * La tabla está FIJADA, no es un parámetro: una puerta sin filtro vale para
+ * la tabla que la necesita y para ninguna otra. Todo lo demás de la ejecución
+ * pasa por `consultarComoSistema`, que exige la organización.
+ */
+export function listarOrganizacionesComoSistema<Q extends Filtrable<Q>>(
+  cliente: ClienteDeDatos<Q>,
+  columnas = "*",
+): Q {
+  return cliente.from("organizacion").select(columnas) as unknown as Q;
+}
+
+/** Lo que el código necesita para llamar una operación de la base. */
+export interface ClienteDeOperaciones {
+  rpc(
+    nombre: string,
+    argumentos: Record<string, unknown>,
+  ): PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>;
+}
+
+/** Un aviso tal como lo devuelve la operación de registro. */
+export interface AvisoRegistrado {
+  id: string;
+  /** El día de la asignación, AAAA-MM-DD. */
+  fecha: string;
+  /** El instante tal como lo escribe la base, sin reinterpretarlo aquí. */
+  recibidoEn: string;
+  /** Nulo es puntual; un número, los minutos de la llegada tardía. */
+  minutosRetraso: number | null;
+  /** Verdadero si el aviso ya estaba y la operación no creó otro (HU-06.CA-3). */
+  yaExistia: boolean;
+}
+
+/** El resultado de pedir el registro: el aviso, o la séptima respuesta. */
+export type ResultadoDelRegistro =
+  | { estado: "registrado"; aviso: AvisoRegistrado }
+  | { estado: "volver-a-pedir"; mensaje: string };
+
+/** El SQLSTATE con que la base nombra la séptima respuesta (D-124). */
+const PUNTUAL_CON_NO_REPORTADO = "CT001";
+
+/**
+ * Llama a `public.registrar_aviso_inicio`, que es la única vía por la que nace
+ * un aviso. Se llama con la sesión de la persona, nunca con la credencial del
+ * sistema: la base le niega el privilegio a esa credencial, y esta función no
+ * intenta rodearlo.
+ *
+ * QUÉ DEVUELVE EN TODO SU DOMINIO (control F4)
+ *   - La base registró, o devolvió el aviso que ya había: `registrado`.
+ *   - La base rechazó con **CT001**: `volver-a-pedir`. Es la séptima respuesta
+ *     del requisito, y se reconoce por el CÓDIGO y no por el texto del
+ *     mensaje, que depende del idioma y de la redacción.
+ *   - Cualquier otro error de la base: **se detiene**, con mensaje nuestro y
+ *     el del motor como causa. No se disfraza de éxito ni de «vuelve a
+ *     pedirlo», porque una confirmación falsa es lo que HU-06.CA-11 prohíbe.
+ *   - Una respuesta sin la forma esperada: **se detiene**. No se rellena ni se
+ *     interpreta: reparar es decidir con un dato que no entendemos.
+ *   - Un argumento que no se puede leer —un instante ilegible, un retraso que
+ *     no es entero no negativo—: se detiene ANTES de llamar.
+ *
+ * RADIO DEL FALLO: una petición.
+ */
+export async function registrarAviso(
+  cliente: ClienteDeOperaciones,
+  datos: { asignacionId: string; dia: string; recibidoEn: Date; minutosRetraso: number | null },
+): Promise<ResultadoDelRegistro> {
+  const ms = datos.recibidoEn?.getTime?.();
+  if (typeof ms !== "number" || !Number.isFinite(ms)) {
+    throw new Error(
+      `El instante del aviso no se puede leer: «${String(datos.recibidoEn)}». No se envía a la base.`,
+    );
+  }
+  if (datos.minutosRetraso !== null
+      && (!Number.isInteger(datos.minutosRetraso) || datos.minutosRetraso < 0)) {
+    throw new Error(
+      `Los minutos de retraso tienen que ser nulo o un entero no negativo, y llegó `
+      + `«${String(datos.minutosRetraso)}». No se envía a la base.`,
+    );
+  }
+
+  const { data, error } = await cliente.rpc("registrar_aviso_inicio", {
+    asignacion: datos.asignacionId,
+    dia: datos.dia,
+    recibido: new Date(ms).toISOString(),
+    retraso: datos.minutosRetraso,
+  });
+
+  if (error) {
+    if (error.code === PUNTUAL_CON_NO_REPORTADO) {
+      return {
+        estado: "volver-a-pedir",
+        mensaje: "La pantalla quedó vieja: vuelve a pedir el aviso.",
+      };
+    }
+    throw new Error("No se pudo registrar el aviso. Inténtalo de nuevo.", { cause: error });
+  }
+
+  const fila = Array.isArray(data) ? (data[0] as Record<string, unknown> | undefined) : undefined;
+  if (
+    !fila
+    || typeof fila.aviso_id !== "string"
+    || typeof fila.aviso_fecha !== "string"
+    || typeof fila.aviso_recibido_en !== "string"
+    || typeof fila.ya_existia !== "boolean"
+    || !(fila.aviso_minutos_retraso === null || Number.isInteger(fila.aviso_minutos_retraso))
+  ) {
+    throw new Error(
+      "No se pudo leer la respuesta de la operación de registro, así que no se afirma que el aviso "
+      + "quedó: una confirmación falsa es peor que un fallo visible (HU-06.CA-11).",
+    );
+  }
+  return {
+    estado: "registrado",
+    aviso: {
+      id: fila.aviso_id,
+      fecha: fila.aviso_fecha,
+      recibidoEn: fila.aviso_recibido_en,
+      minutosRetraso: fila.aviso_minutos_retraso as number | null,
+      yaExistia: fila.ya_existia,
+    },
+  };
+}
+
 /** Lo que no es una consulta aunque se escriba `X.from(...)`. */
 const NO_SON_CONSULTAS = new Set([
   "Array", "Buffer", "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array",

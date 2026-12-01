@@ -43,22 +43,44 @@ sus comportamientos, así que después de la migración cada control se rompe po
 separado y se declara antes qué caso tiene que caer. La tabla 1 a 1 está al
 final de este comentario.
 
-| Control que se rompe | Casos que deben caer |
-|---|---|
-| Quitar la comprobación del no reportado con «puntual» | N1 |
-| Quitar `consultor_id = auth.uid()` | N2, N3 |
-| Quitar `tengo_rol('consultor')` | N4 |
-| Quitar `es_mi_organizacion(...)` | N5, N6 |
-| Quitar la comprobación de `asignacion` nula | N9 |
-| Quitar la comprobación de `dia` | N11 |
-| Quitar la comprobación de `recibido_en` | N12, N13 |
-| Quitar la comprobación de `minutos_retraso` | N14 |
-| Declarar la función `STRICT` | P1, P4 (y P5 lo dice de frente) |
-| Quitar el `FOR NO KEY UPDATE` | ninguno: esta suite no tiene concurrencia (lo observa tests/base/prueba-candados-concurrencia.py) |
+**La tabla es LO MEDIDO, no lo que declaré.** Cada mutante se aplicó al cuerpo
+vivo con `pg_get_functiondef`, sin los post-chequeos del bloque `DO`, para
+medir lo que caza LA SUITE y no lo que caza la migración (01/12/2026):
 
-La última fila está a propósito: es un control **que esta suite no puede
-poner en rojo**, y decirlo es parte de la medición. La validación 1 a 1 de la
-migración sí comprueba que el candado esté en el cuerpo.
+| Control que se rompe | Cayeron |
+|---|---|
+| M1 · quitar la comprobación del no reportado con «puntual» | N1 |
+| M2 · quitar `tengo_rol('consultor')` | N4 |
+| M3 · quitar `consultor_id = auth.uid()` | N2 |
+| M3b · quitar los dos anteriores a la vez | N2, N3, N4 |
+| M4 · quitar `es_mi_organizacion(...)` | N6 |
+| M4b · quitar `es_mi_organizacion` y `consultor_id` a la vez | N2, N5, N6 |
+| M5 · declarar la función `STRICT` | 16 casos: todos los que llaman con `minutos_retraso` nulo, más P7 |
+| Quitar el `FOR NO KEY UPDATE` | ninguno — ver abajo |
+
+**Lo que la medición corrigió, y es lo que hay que leer de esta tabla.** Yo
+había declarado que M3 tumbaría N2 **y N3**, y M4 N5 **y N6**. Es falso, y la
+razón es buena: **N3 (el supervisor) y N5 (alguien de otra organización) están
+protegidos por DOS controles independientes cada uno.** Al supervisor lo paran
+por separado el vínculo y el rol —no tiene el rol `consultor`—; al de otra
+organización, el vínculo y la organización. Por eso ningún mutante simple los
+tumba, y hacen falta M3b y M4b para verlos caer. **No es un hueco de la suite:
+es defensa en profundidad, y antes de medirlo yo no sabía que estaba ahí.** La
+lección es la de siempre con los mutantes: un caso que no cae puede significar
+que el control sobra, o que hay otro detrás; solo la mutación combinada lo
+distingue.
+
+De M5 también salió más de lo declarado: yo esperaba que solo cayeran los
+positivos, y cayeron 16 casos. El motivo es que una función `STRICT` no ejecuta
+el cuerpo cuando cualquier argumento es nulo, de modo que los negativos que
+llaman con `minutos_retraso` nulo dejan de dar error y pasan a «no se detuvo».
+P7 cae también, que es justo para lo que existe.
+
+La última fila está a propósito: es un control **que esta suite no puede poner
+en rojo**, porque no tiene concurrencia. Lo observa
+`tests/base/prueba-candados-concurrencia.py` (P2, desde `H-5`), y que el
+candado esté en el cuerpo lo comprueban P9 de aquí, el post-chequeo de la
+migración y su validación 1 a 1.
 
 **Nada queda escrito en la base.** Cada caso corre en una transacción que se
 deshace; es obligatorio aquí, porque un aviso no se puede borrar por diseño
@@ -402,7 +424,10 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
             "from pg_proc where oid = 'public.registrar_aviso_inicio(uuid,date,timestamptz,integer)'"
             "::regprocedure;").strip()
         p.caso("P7 · LÍMITE · no es STRICT, es VOLATILE, es SECURITY DEFINER y fija search_path",
-               propiedades == "false|v|true|search_path=",
+               # El catálogo guarda la cadena vacía ENTRE COMILLAS:
+               # `search_path=""`, no `search_path=`. Medido el 01/12/2026, al
+               # caer este caso con el literal sin comillas.
+               propiedades == 'false|v|true|search_path=""',
                f"catálogo: {propiedades}")
         # Por qué «no STRICT» es un requisito y no un detalle: `minutos_retraso`
         # nulo SIGNIFICA «puntual», que es el caso normal. Una función STRICT
@@ -424,7 +449,11 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         cuerpo = catalogo(
             "select case when pg_get_functiondef("
             "'public.registrar_aviso_inicio(uuid,date,timestamptz,integer)'::regprocedure) "
-            "~ 'for no key update' then 'toma el candado' else 'SIN CANDADO' end;").strip()
+            # `~*`, no `~`: el cuerpo lo escribe en mayúsculas. Con el operador
+            # sensible a mayúsculas este caso dio «SIN CANDADO» teniendo el
+            # candado puesto (medido el 01/12/2026) — un falso rojo, que en un
+            # control de límite es tan malo como un falso verde.
+            "~* 'for no key update' then 'toma el candado' else 'SIN CANDADO' end;").strip()
         p.caso("P9 · LÍMITE · el cuerpo toma el candado con FOR NO KEY UPDATE",
                cuerpo == "toma el candado", cuerpo)
     finally:

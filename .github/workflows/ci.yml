@@ -179,6 +179,12 @@ jobs:
       # es lo que conserva HU-07.CA-20.
       - name: El registro del aviso (HU-06.3)
         run: python3 tests/base/prueba-registro-de-aviso.py
+      # La cara simétrica: la operación que escribe el no reportado. Existe
+      # por el candado y por leer los avisos DENTRO de la transacción —la
+      # condición 3—, no por el permiso de insertar, que la credencial del
+      # sistema ya tiene.
+      - name: El registro del no reportado (HU-07.3)
+        run: python3 tests/base/prueba-registro-de-no-reportado.py
       # Las pruebas que pasan por el cliente oficial del servicio: cookies
       # reales, entrar, cerrar y reutilizar (HU-01.2), y la separación de punta
       # a punta con el cableado real (HU-03.3). Antes solo corrían en local, así

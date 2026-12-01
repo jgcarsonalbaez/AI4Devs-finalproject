@@ -391,6 +391,95 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
                all(v[t] == "" for t in ("usuario_rol", "cliente", "asignacion", "aviso_inicio")),
                {t: v[t] for t in orden})
 
+        # ---------------------------------------------------------------
+        # 2b. D-118: el ROL se exige ADEMÁS del vínculo (HU-06.3, tramo 8).
+        # ---------------------------------------------------------------
+        # Qué agujero cierran estos cuatro casos. El candado de HU-02.1 solo
+        # impide quitar el rol MIENTRAS la asignación no haya terminado. Al
+        # terminar, el rol se puede quitar y el vínculo histórico queda en la
+        # fila: antes de D-118, `asignacion_por_rol` y
+        # `public.puedo_ver_asignacion(uuid)` autorizaban por ese vínculo sin
+        # pedir rol, así que un antiguo supervisor que quedara solo con rol
+        # consultor seguía viendo las asignaciones que supervisó y sus avisos.
+        # Es la misma forma que la ronda 1 del tramo 6 cazó en
+        # `no_reportado_por_rol` (N26b y P16b de tests/base/prueba-no-reportado.py).
+        #
+        # EL CAMINO ES EL REALISTA, y cada paso está por una razón:
+        #   1. Terminar TODAS las suyas por ese lado del vínculo, no una: el
+        #      candado no deja quitar el rol mientras quede una sin terminar, y
+        #      si quedara, el caso se pondría rojo por el candado y no por la
+        #      regla que mide.
+        #   2. Y «terminada» la mide el disparador contra la zona del CLIENTE
+        #      de cada asignación, no contra la del servidor: `current_date - 1`
+        #      es el HOY del cliente que va por detrás desde la medianoche UTC.
+        #      La fecha se calcula por fila, con la zona de su propio cliente.
+        #   3. Darle el OTRO rol antes de quitarle el suyo. Así el caso mide que
+        #      falta EL ROL QUE TOCA y no que la persona se quedó sin ninguno:
+        #      sin este paso pasaría también si lo que la ciega fuera no tener
+        #      rol alguno, que es lo que ya fija N7.
+        #
+        # LO QUE ESTOS CASOS NO AFIRMAN, Y SE DICE: la columna `cliente` sigue
+        # viéndose. `cliente_por_rol` delega en `public.puedo_ver_cliente(uuid)`,
+        # que autoriza por el vínculo SIN pedir rol igual que hacían estas dos
+        # —misma forma, en 20261127140000_usuario_rol.sql, bloque 5—. D-118 no
+        # la nombra, el paso 4 del control G6 manda corrección mínima, y queda
+        # anotada como candidato con su medición. Va en el detalle de cada caso
+        # para que se vea, no para que se afirme.
+        D118 = ("asignacion", "aviso_inicio", "cliente")
+
+        def como_ex(quien: str, pierde: str, gana: str, quitarle_el_rol: bool) -> dict:
+            columna = "consultor_id" if pierde == "consultor" else "supervisor_id"
+            pasos = [
+                f"update public.asignacion a "
+                f"set fin = (now() at time zone c.zona_horaria)::date - 1 "
+                f"from public.cliente c where c.id = a.cliente_id "
+                f"and a.{columna} = '{g[quien]['id']}';",
+                "insert into public.usuario_rol (usuario_id, organizacion_id, rol) values "
+                f"('{g[quien]['id']}', '{e.org['a']}', '{gana}');",
+            ]
+            if quitarle_el_rol:
+                pasos.append("delete from public.usuario_rol "
+                             f"where usuario_id = '{g[quien]['id']}' "
+                             f"and organizacion_id = '{e.org['a']}' and rol = '{pierde}';")
+            r = psql(f"begin;\n{e.setup()}\n" + "\n".join(pasos) + f"\n{e.como(quien)}\n"
+                     + "\n".join(TODAS[t] for t in D118) + "\nrollback;\n")
+            if r.returncode != 0:
+                return {t: f"error: {primera(r.stderr)}" for t in D118}
+            lineas = r.stdout.splitlines()
+            if len(lineas) != len(D118):
+                return {t: f"salida inesperada ({len(lineas)} líneas)" for t in D118}
+            return dict(zip(D118, lineas))
+
+        # --- El lado del consultor: cons1 era el consultor de a1 ---
+        v = como_ex("cons1", pierde="consultor", gana="supervisor", quitarle_el_rol=True)
+        p.caso("N31 el antiguo consultor —asignación terminada y solo rol supervisor— no ve la "
+               "asignación que fue suya ni su aviso: el rol se exige, no se deduce del vínculo (D-118)",
+               v["asignacion"] == "" and v["aviso_inicio"] == "",
+               f"asignacion={v['asignacion'] or '(ninguna)'} · aviso={v['aviso_inicio'] or '(ninguno)'} "
+               f"· cliente={v['cliente'] or '(ninguno)'} (el cliente no lo cubre D-118)")
+
+        v = como_ex("cons1", pierde="consultor", gana="supervisor", quitarle_el_rol=False)
+        p.caso("P26 control de N31: con la asignación igual de terminada pero el rol consultor intacto, "
+               "sigue viendo a1 y su aviso",
+               lista(v["asignacion"]) == [e.asignacion["a1"]]
+               and lista(v["aviso_inicio"]) == [e.aviso["a1"]],
+               f"asignacion={v['asignacion']} · aviso={v['aviso_inicio']}")
+
+        # --- El lado del supervisor: sup1 supervisaba a1 y a3 ---
+        v = como_ex("sup1", pierde="supervisor", gana="consultor", quitarle_el_rol=True)
+        p.caso("N32 el antiguo supervisor —asignaciones terminadas y solo rol consultor— no ve las "
+               "asignaciones que supervisó ni sus avisos (D-118)",
+               v["asignacion"] == "" and v["aviso_inicio"] == "",
+               f"asignacion={v['asignacion'] or '(ninguna)'} · aviso={v['aviso_inicio'] or '(ninguno)'} "
+               f"· cliente={v['cliente'] or '(ninguno)'} (el cliente no lo cubre D-118)")
+
+        v = como_ex("sup1", pierde="supervisor", gana="consultor", quitarle_el_rol=False)
+        p.caso("P27 control de N32: con las asignaciones igual de terminadas pero el rol supervisor "
+               "intacto, sigue viendo a1 y a3 y sus avisos",
+               lista(v["asignacion"]) == sorted([e.asignacion["a1"], e.asignacion["a3"]])
+               and lista(v["aviso_inicio"]) == sorted([e.aviso["a1"], e.aviso["a3"]]),
+               f"asignacion={v['asignacion']} · aviso={v['aviso_inicio']}")
+
         # Las cuatro funciones auxiliares, preguntadas de frente.
         # Hoy ninguna regla las llama con nulo —`asignacion_id` y `cliente_id`
         # son NOT NULL—, pero son funciones de autorización: una pregunta sin

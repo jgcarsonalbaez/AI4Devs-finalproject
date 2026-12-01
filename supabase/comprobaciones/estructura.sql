@@ -103,7 +103,24 @@ funciones_permitidas(firma) AS (VALUES
   ('public.tengo_rol(text)'),
   ('public.supervisa_a(uuid)'),
   ('public.puedo_ver_asignacion(uuid)'),
-  ('public.puedo_ver_cliente(uuid)')
+  ('public.puedo_ver_cliente(uuid)'),
+  -- HU-06.3: la operación de registro del aviso, que es la que el comentario
+  -- de arriba anticipaba desde el principio. Es DEFINER porque NINGUNA
+  -- identidad tiene INSERT en public.aviso_inicio —ni las personas ni la
+  -- credencial del sistema— y sin eso no habría forma de escribir un aviso.
+  -- Exige ella misma usuario activo, sesión vigente, la asignación del
+  -- consultor con su rol y el candado: dentro de una función DEFINER cuyo
+  -- dueño tiene rolbypassrls las reglas de la base no corren, así que sus
+  -- comprobaciones son la única capa (D-124).
+  ('public.registrar_aviso_inicio(uuid,date,timestamp with time zone,integer)'),
+  -- HU-07.3: la operación que escribe el no reportado. Es DEFINER porque la
+  -- credencial del sistema NO tiene SELECT en asignacion ni en aviso_inicio
+  -- (medido el 01/12/2026), y la operación necesita leer las dos: la
+  -- asignación para tomar su candado, y los avisos para la condición 3.
+  -- DEFINER es aquí MENOS privilegio que la alternativa: la credencial recibe
+  -- EXECUTE sobre la operación y sigue sin poder leer esas tablas por su
+  -- cuenta. Solo la ejecuta service_role.
+  ('public.registrar_no_reportado(uuid,date,timestamp with time zone,integer)')
 ),
 definer AS (
   SELECT p.oid::regprocedure::text AS firma

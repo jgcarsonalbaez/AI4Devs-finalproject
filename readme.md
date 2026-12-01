@@ -663,7 +663,7 @@ HU-03.CA-5, CA-6 y CA-7 dependen de historias que no entran en esta entrega (HU-
 
 1. Cada tramo se construye en su propia rama, que sale de `feature/entrega-1-JC`.
 2. Al cerrar el tramo, una ronda de revisión adversarial con un modelo distinto al que escribió el código (D-28, D-74). La revisión y su respuesta se guardan en `docs/revisiones/<rama>-ronda<N>.md` y `docs/revisiones/<rama>-ronda<N>-respuesta.md`. Cada observación se cierra de una de tres formas, con su razón: se corrige, se acepta como riesgo o se descarta.
-3. El pull request vuelve a `feature/entrega-1-JC` dentro del fork, con la integración continua en verde. La Dirección lo aprueba y lo une.
+3. El pull request vuelve a `feature/entrega-1-JC` dentro del fork, con la integración continua en verde. La Dirección lo aprueba y lo une. *(Desde el 30/11/2026 GitHub tiene Actions deshabilitado en este repositorio; mientras dure, ese verde se toma de la corrida local de los tres trabajos, con evidencia escrita — dispensa D-120.)*
 4. El mismo pull request pone al día este README y `prompts.md` (D-91).
 
 **Hasta el tramo 1 no hubo pull requests de trabajo:** H-2 y H-1 se hicieron en commits directos a `feature/entrega-1-JC`. Lo dice D-90, que nació justo por eso.

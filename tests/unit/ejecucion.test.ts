@@ -92,6 +92,31 @@ describe("minutosDeLaLlamada: la referencia es la época, y se baja al múltiplo
     expect(() => minutosDeLaLlamada(en("1969-12-31T23:59:00.000Z")))
       .toThrow(/anterior a la época|1970/i);
   });
+
+  // Hallazgo 4 —ALTO— de la ronda 1 de Thibaut sobre el tramo 8: los casos de
+  // arriba comparaban instantes del MISMO día, y P6 usa 90, que divide 1440,
+  // así que un contador que se reiniciara cada medianoche UTC los pasaba
+  // todos. Estos dos no.
+  it("P10 la medianoche de un día cualquiera da los minutos desde la época, no cero", () => {
+    expect(minutosDeLaLlamada(en("2026-12-02T00:00:00.000Z"))).toBe(Date.UTC(2026, 11, 2) / 60_000);
+  });
+
+  it("P11 con intervalo 35, que NO divide 1440, la cadencia sigue igual al cruzar la medianoche", () => {
+    // Dos días de llamadas cada cinco minutos. Entre dos llamadas que le
+    // tocan a la organización tienen que pasar SIEMPRE 35 minutos, también la
+    // que cruza de un día al otro. Con el contador reiniciado a medianoche, la
+    // última del primer día (23:55, minuto 1435 = 35·41) y la primera del
+    // segundo (00:00) estarían a 5 minutos.
+    const inicio = en("2026-12-01T00:00:00.000Z").getTime();
+    const cuando: number[] = [];
+    for (let i = 0; i < 2 * 288; i++) {
+      const m = minutosDeLaLlamada(new Date(inicio + i * 5 * 60 * 1000));
+      if (leCorresponde(35, m)) cuando.push(m);
+    }
+    const saltos = new Set(cuando.slice(1).map((m, k) => m - cuando[k]));
+    expect([...saltos]).toEqual([35]);
+    expect(cuando.length).toBeGreaterThan(80);
+  });
 });
 
 describe("leCorresponde: a qué organización le toca esta llamada", () => {

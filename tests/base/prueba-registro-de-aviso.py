@@ -53,10 +53,10 @@ medir lo que caza LA SUITE y no lo que caza la migración (01/12/2026):
 | M2 · quitar `tengo_rol('consultor')` | N4 |
 | M3 · quitar `consultor_id = auth.uid()` | N2 |
 | M3b · quitar los dos anteriores a la vez | N2, N3, N4 |
-| M4 · quitar `es_mi_organizacion(...)` | N6 |
+| M4 · quitar `es_mi_organizacion(...)` | N6, y desde el 01/12/2026 también N21 y N22 (sesión cerrada y pasada de `sesion_dias`; hallazgo 8 de la ronda 1 del tramo 8) |
 | M4b · quitar `es_mi_organizacion` y `consultor_id` a la vez | N2, N5, N6 |
 | M5 · declarar la función `STRICT` | 16 casos: todos los que llaman con `minutos_retraso` nulo, más P7 |
-| Quitar el `FOR NO KEY UPDATE` | ninguno — ver abajo |
+| Quitar el `FOR NO KEY UPDATE` | ninguno de ESTA suite — ver abajo. **Lo tumba N3 de `tests/base/prueba-candados-concurrencia.py`** (dos peticiones a la vez de punta a punta: sin el candado la segunda muere por la unicidad), medido el 01/12/2026 por el hallazgo 9 de la ronda 1 del tramo 8 |
 
 **Lo que la medición corrigió, y es lo que hay que leer de esta tabla.** Yo
 había declarado que M3 tumbaría N2 **y N3**, y M4 N5 **y N6**. Es falso, y la
@@ -103,6 +103,7 @@ Sale con 0 si todos los casos dan lo esperado, y con 1 si alguno falla.
 """
 import json
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -223,7 +224,7 @@ class Escenario:
 
     def setup(self, con_rol_de_exrol: bool = False, aviso_en_a1: bool = False,
               no_reportado_en_a1: bool = False, atraso_en_minutos: int = 0,
-              sin_margen: bool = False) -> str:
+              sin_margen: bool = False, extra: str = "") -> str:
         """El SQL que crea los datos.
 
         `con_rol_de_exrol` le deja a «exrol» su rol de consultor. **La
@@ -308,6 +309,9 @@ class Escenario:
             # filtra (N20). Todo dentro de la transacción que se revierte.
             lineas.append("update public.parametro set vigente_desde = current_date + 1 "
                           f"where organizacion_id = '{self.org['a']}' and clave = 'margen_minutos';")
+        # Lo que un caso necesita cambiar además, como dueño y antes de ponerse
+        # en la piel de nadie (N21 y N22). Va al final: actúa sobre lo sembrado.
+        lineas.append(extra)
         return "\n".join(x for x in lineas if x)
 
     # ---- llamar la operación ----
@@ -322,6 +326,11 @@ class Escenario:
             return "set local role anon;\n"
         if quien == "sistema":
             return "set local role service_role;\n"
+        if isinstance(quien, dict):
+            # Un pase entero, ya armado por el caso (N22 cambia la hora de la
+            # entrada). El rol sigue siendo el de una persona con sesión.
+            return ("set local role authenticated;\n"
+                    f"set local request.jwt.claims = '{json.dumps(quien)}';\n")
         return self.como(quien)
 
     @staticmethod
@@ -428,8 +437,12 @@ def rechazo(r, motivo: str = None):
 def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturaleza
     p = Prueba("Registro del aviso (HU-06.3)")
     e = Escenario()
-    e.crear_cuentas()
+    # `crear_cuentas` DENTRO del `try`: si una creación falla a medias, el
+    # `finally` quita las que sí se crearon (`gente` se llena de a una). Estaba
+    # fuera, y un fallo parcial dejaba cuentas residuales (hallazgo 12 —MEDIO—
+    # de la ronda 1 de Thibaut sobre el tramo 8).
     try:
+        e.crear_cuentas()
         a1 = f"'{e.asignacion['a1']}'::uuid"
         a2 = f"'{e.asignacion['a2']}'::uuid"
         a3 = f"'{e.asignacion['a3']}'::uuid"
@@ -525,6 +538,29 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
 
         r, _ = e.registrar(a3, "inactivo")
         p.caso("N6 · el consultor con el usuario inactivo: se detiene",
+               *rechazo(r, "no es suya"))
+
+        # La sesión vigente, por sus dos caras, con un pase que NO expiró: el
+        # escenario «la base no registra sin usuario activo y sesión vigente»
+        # nombra las dos y solo estaba el usuario inactivo (hallazgo 8 —ALTO—
+        # de la ronda 1 de Thibaut sobre el tramo 8). Las dos cosas se hacen
+        # dentro de la transacción del caso, que se deshace.
+        sesion_de_cons1 = e.claims["cons1"]["session_id"]
+        r, _ = e.registrar(a1, "cons1",
+                           extra=f"delete from auth.sessions where id = '{sesion_de_cons1}';")
+        p.caso("N21 · sesión CERRADA con el pase sin expirar: se detiene",
+               *rechazo(r, "no es suya"))
+
+        # Pasada de `sesion_dias`: la organización la fija en 1 día y el pase
+        # dice que se entró con contraseña hace tres. El pase es el mismo,
+        # salvo esa hora: lo que la base mira es la hora de la entrada.
+        pase_viejo = json.loads(json.dumps(e.claims["cons1"]))
+        hace_tres_dias = int(time.time()) - 3 * 86_400
+        pase_viejo["amr"] = [{"method": "password", "timestamp": hace_tres_dias}]
+        r, _ = e.registrar(a1, pase_viejo,
+                           extra=f"update public.organizacion set sesion_dias = 1 "
+                                 f"where id = '{e.org['a']}';")
+        p.caso("N22 · sesión que pasó de sesion_dias con el pase sin expirar: se detiene",
                *rechazo(r, "no es suya"))
 
         r, _ = e.registrar(a1, None)

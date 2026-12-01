@@ -508,7 +508,10 @@ describe("recuperación tras una caída: es una ausencia, y se mide", () => {
 
     expect(r.organizaciones[0]).toMatchObject({ estado: "procesada", creados: 1 });
     // Lo que PRUEBA la recuperación: los minutos que se mandaron a la base son
-    // los acumulados desde el vencimiento, no los del último intervalo.
+    // los acumulados desde el INICIO COMPROMETIDO —10:30 menos 08:00, 150—, no
+    // los del último intervalo. Decía «desde el vencimiento», que daría 120 y
+    // contradecía la regla y la aserción de abajo (hallazgo 13 —MEDIO— de la
+    // ronda 1 de Thibaut sobre el tramo 8).
     const registro = pedidas.find((p) => p.nombre === "registrar_no_reportado");
     expect(registro?.argumentos.retraso).toBe(150);
     expect(registro?.argumentos.dia).toBe("2026-12-01");

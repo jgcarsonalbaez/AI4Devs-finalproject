@@ -28,9 +28,13 @@ ajena se cumpliría solo porque no hay filas en ninguna parte.
 `lib/no-reportado/orquestacion.ts` y se prueba en
 `tests/unit/orquestacion.test.ts`. Ni el cálculo, que es D-124 y vive en la
 regla. Ni dos llamadas de verdad simultáneas sobre el mismo turno: eso pide
-dos sesiones a la vez, y es `tests/base/prueba-candados-concurrencia.py`. Aquí
-el turno se ejercita en secuencia, que es lo que caza si caduca mal o si deja
-pasar a dos.
+dos sesiones a la vez, y son los casos P3, P4 y N2 de
+`tests/base/prueba-candados-concurrencia.py`. Aquí el turno se ejercita en
+secuencia, que es lo que caza si caduca mal o si deja pasar a dos.
+*Corregido el 01/12/2026: esta frase ya citaba aquel archivo cuando no tenía
+ningún caso del turno (hallazgo 3 —ALTO— de la ronda 1 de Thibaut sobre el
+tramo 8). Los casos se escribieron entonces y se vieron en rojo contra un turno
+que retomaba siempre.*
 
 **Nada queda escrito en la base.** Cada caso corre en una transacción que se
 deshace. Lo único que se crea de verdad son las cuentas del servicio de
@@ -102,7 +106,9 @@ class Escenario:
         for datos in self.gente.values():
             quitar_cuenta(datos["id"])
 
-    def _de_un_lado(self, lado: str, zona: str) -> list:
+    def _de_un_lado(self, lado: str, zona: str, zona_del_cliente: str = None) -> list:
+        """`zona_del_cliente` distinta de `zona` deja ver de qué tabla sale la zona."""
+        zona_del_cliente = zona_del_cliente or zona
         org, cli, asg = self.org[lado], self.cliente[lado], self.asignacion[lado]
         cons = self.gente[(lado, "cons1")]
         sup = self.gente[(lado, "sup1")]
@@ -116,7 +122,7 @@ class Escenario:
             "insert into public.usuario_rol (usuario_id, organizacion_id, rol) values "
             f"('{cons['id']}', '{org}', 'consultor'), ('{sup['id']}', '{org}', 'supervisor');",
             "insert into public.cliente (id, organizacion_id, alias, zona_horaria) values "
-            f"('{cli}', '{org}', 'Cliente de {lado.upper()}', '{zona}');",
+            f"('{cli}', '{org}', 'Cliente de {lado.upper()}', '{zona_del_cliente}');",
             "insert into public.asignacion (id, organizacion_id, consultor_id, supervisor_id, "
             "cliente_id, inicio, fin, hora_inicio, hora_fin) values "
             f"('{asg}', '{org}', '{cons['id']}', '{sup['id']}', '{cli}', current_date - 30, "
@@ -136,7 +142,11 @@ class Escenario:
         ]
 
     def setup(self, sin_parametros_en_b: bool = False) -> str:
-        lineas = self._de_un_lado("a", "America/Panama")
+        # El cliente de A en OTRA zona que su organización: sin eso P4 no podría
+        # distinguir la zona del cliente de la de la organización (hallazgo 11
+        # —MEDIO— de la ronda 1 de Thibaut sobre el tramo 8). Bogotá, como
+        # Panamá y Lima, no tiene cambio de hora.
+        lineas = self._de_un_lado("a", "America/Panama", "America/Bogota")
         lineas += self._de_un_lado("b", "America/Lima")
         if sin_parametros_en_b:
             lineas.append(f"delete from public.parametro where organizacion_id = '{self.org['b']}';")
@@ -221,14 +231,42 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
                 "select case when p.oid is null then '(no existe)' else "
                 "  p.provolatile::text"
                 "  || case when p.prosecdef then '|definer' else '|INVOKER' end"
-                "  || case when p.proisstrict then '|STRICT' else '|sin-strict' end end "
+                "  || case when p.proisstrict then '|STRICT' else '|sin-strict' end"
+                # El `search_path` fijado, que es la cuarta propiedad de una
+                # función DEFINER y faltaba (hallazgo 7 —ALTO— de la ronda 1
+                # del tramo 8): sin él, un nombre sin esquema del cuerpo podría
+                # resolverse a otro objeto con los privilegios del dueño.
+                "  || '|' || coalesce(array_to_string(p.proconfig, ','), 'sin search_path') end "
                 f"from (select to_regprocedure('{firma}') as oid) q "
                 "left join pg_proc p on p.oid = q.oid;")
-            esperado = ("v|definer|sin-strict" if "turno" in firma
-                        else "s|definer|sin-strict")
-            p.caso(f"P1.{firma} existe, con su volatilidad, DEFINER y sin STRICT",
+            esperado = ('v|definer|sin-strict|search_path=""' if "turno" in firma
+                        else 's|definer|sin-strict|search_path=""')
+            p.caso(f"P1.{firma} existe, con su volatilidad, DEFINER, sin STRICT y search_path vacío",
                    propiedades == esperado,
                    f"esperado {esperado} · encontrado {propiedades}")
+
+            # La matriz de quién la ejecuta, completa: las dos identidades de
+            # personas NO, la credencial del sistema SÍ. Estaba a medias —un
+            # rol en unas, ninguno en `soltar_turno`— (hallazgo 2 —ALTO— de la
+            # ronda 1 del tramo 8). Es una prueba de LÍMITE: lee el catálogo.
+            privilegios = catalogo(
+                f"select has_function_privilege('anon', '{firma}', 'execute')::text || '|' "
+                f"|| has_function_privilege('authenticated', '{firma}', 'execute')::text || '|' "
+                f"|| has_function_privilege('service_role', '{firma}', 'execute')::text;")
+            p.caso(f"N17.{firma} LÍMITE · no la ejecutan anon ni authenticated; sí la credencial "
+                   "del sistema", privilegios == "false|false|true",
+                   f"anon|authenticated|service_role = {privilegios}")
+
+        # Lo que devuelve la única operación sin filtro de organización, columna
+        # por columna: ninguna de persona (hallazgo 5 —ALTO— de la ronda 1 del
+        # tramo 8). P2 miraba tres columnas y habría pasado con una columna de
+        # persona añadida; esto la caza, sea cual sea su nombre.
+        devuelve = catalogo("select pg_get_function_result("
+                            "'public.organizaciones_de_la_ejecucion()'::regprocedure);")
+        esperado = ("TABLE(organizacion_id uuid, zona_horaria text, clave text, valor integer, "
+                    "vigente_desde date)")
+        p.caso("P13 LÍMITE · organizaciones_de_la_ejecucion devuelve exactamente cinco columnas, "
+               "y ninguna es de persona", devuelve == esperado, devuelve)
 
         # ==============================================================
         # 2. organizaciones_de_la_ejecucion: la única sin organización
@@ -279,11 +317,16 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         # ==============================================================
         # 3. asignaciones_de_la_organizacion: el positivo y el negativo
         # ==============================================================
+        # La zona se LEE: el caso lo prometía y su consulta no la miraba
+        # (hallazgo 11 —MEDIO— de la ronda 1 del tramo 8). Bogotá es la del
+        # cliente; Panamá, la de su organización: una operación que devolviera
+        # la de la organización da rojo aquí.
         r = e.correr(
             "select count(*)::text || '|' || coalesce(max(alias_del_cliente), '-') "
+            "|| '|' || coalesce(max(zona_horaria_del_cliente), '-') "
             f"from public.asignaciones_de_la_organizacion('{e.org['a']}');")
         p.caso("P4 ve la asignación de A, con el alias y la zona de su cliente",
-               r.returncode == 0 and r.stdout.strip() == "1|Cliente de A",
+               r.returncode == 0 and r.stdout.strip() == "1|Cliente de A|America/Bogota",
                r.stdout.strip() if r.returncode == 0 else primera(r.stderr))
 
         r = e.correr(

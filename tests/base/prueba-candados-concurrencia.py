@@ -8,6 +8,15 @@ sección «POR QUÉ LOS CANDADOS».
 Corregida en `H-5` (tramo 8), que cierra el hallazgo 5 de la revisión interna
 del paso 7 sobre el tramo 5 (docs/revisiones/ticket-deuda-revision-interna-tramo-5-20261130-v3.md).
 
+AMPLIADA el 01/12/2026 con dos experimentos más, por los hallazgos 3 y 9 de la
+ronda 1 de Thibaut sobre el tramo 8: el turno de la ejecución recurrente con
+dos llamadas a la vez (P3, P4, N2; requisito «Protección de la ejecución
+recurrente», punto 5) y dos peticiones de aviso a la vez de punta a punta (P5,
+P6, N3; escenario «dos peticiones a la vez» de aviso-inicio). N2 y N3 se
+vieron en rojo contra un turno que retomaba siempre y contra la operación del
+aviso sin su candado. El de los avisos CONFIRMA datos y se limpia con el
+superusuario de la base local: está dicho en `experimento_aviso`.
+
 QUÉ PRUEBA, Y POR QUÉ EXISTE
 
 Los dos disparadores —`comprobar_roles_de_asignacion` sobre `asignacion` y
@@ -97,6 +106,7 @@ un corte—, la fila queda: lo delata la corrida siguiente, no esta.
 Uso:  python3 tests/base/prueba-candados-concurrencia.py
 Sale con 0 si todos los casos dan lo esperado, y con 1 si alguno falla.
 """
+import json
 import queue
 import subprocess
 import sys
@@ -107,7 +117,9 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "scripts" / "base"))
-from base_local import contenedor, limpiar, limpieza_incompleta, psql, psql_ok  # noqa: E402
+from base_local import (  # noqa: E402
+    anotar_limpieza_fallida, contenedor, limpiar, limpieza_incompleta, psql, psql_ok)
+from api_local import contenido, crear_cuenta, entrar, quitar_cuenta  # noqa: E402
 
 # Cuánto se le da a una sesión para llegar a un estado definido: pasar el
 # candado o quedarse esperándolo. No es una espera fija —se sale en cuanto el
@@ -381,6 +393,179 @@ def experimento(modo: str, org: str) -> dict:
                 s.proceso.kill()
 
 
+def lo_que_respondio(sesion: Sesion, etiqueta: str) -> str:
+    """La línea que la sesión imprimió justo antes de su marca: la respuesta de
+    la sentencia que se mandó antes de pedirla. Vacío si no llegó."""
+    lineas = [l.strip() for l in sesion.dijo().splitlines()]
+    if etiqueta not in lineas:
+        return ""
+    i = lineas.index(etiqueta)
+    return lineas[i - 1] if i > 0 else ""
+
+
+def experimento_turno(org: str) -> dict:
+    """Dos llamadas de VERDAD simultáneas a `tomar_turno_de_la_organizacion`.
+
+    Hallazgo 3 —ALTO— de la ronda 1 de Thibaut sobre el tramo 8: la cabecera de
+    tests/base/prueba-lecturas-de-la-ejecucion.py decía que esta concurrencia
+    se probaba aquí, y aquí no había nada del turno. P8 de aquella suite llama
+    dos veces EN SECUENCIA, así que no ve una carrera entre la comprobación y
+    el `INSERT … ON CONFLICT`.
+
+    La primera toma el turno y NO confirma. La segunda pide el mismo turno: la
+    fila de la primera todavía no está confirmada, así que el índice único la
+    hace ESPERAR —eso prueba que las dos estaban a la vez dentro—. Cuando la
+    primera confirma, la segunda tiene que recibir «no»: el turno no ha
+    caducado. Una versión con ventana de carrera daría «sí» a las dos.
+    """
+    s1, s2 = Sesion("t1"), Sesion("t2")
+    try:
+        pids = [s1.pid(), s2.pid()]
+        del pids
+        llamada = f"select public.tomar_turno_de_la_organizacion('{org}', 15)::text;"
+        for s in (s1, s2):
+            s.manda("begin;")
+            s.manda("set local role service_role;")
+        s1.manda(llamada)
+        s1.marca("t1-turno")
+        primera = "paso" if s1.espera_marca("t1-turno", LIMITE) else "ninguna"
+
+        s2.manda(llamada)
+        s2.marca("t2-turno")
+        segunda = resolver(s2, "t2-turno")
+
+        # La primera confirma: su turno queda tomado de verdad, y la segunda
+        # deja de esperar y responde.
+        s1.manda("commit;")
+        s1.marca("t1-fin")
+        s1.espera_marca("t1-fin", LIMITE)
+        llego = segunda == "paso" or s2.espera_marca("t2-turno", LIMITE)
+        s2.manda("rollback;")
+        return {"primera": primera, "respuesta1": lo_que_respondio(s1, "t1-turno"),
+                "segunda": segunda, "respuesta2": lo_que_respondio(s2, "t2-turno") if llego else "",
+                "dijeron": f"{s1.cerrar()} | {s2.cerrar()}"}
+    finally:
+        for s in (s1, s2):
+            if s.viva():
+                s.proceso.kill()
+
+
+def experimento_aviso() -> dict:
+    """Dos peticiones de aviso de VERDAD simultáneas, de punta a punta.
+
+    Hallazgo 9 —ALTO— de la ronda 1 de Thibaut sobre el tramo 8: el escenario
+    «dos peticiones a la vez» de aviso-inicio pide que las dos respuestas
+    traigan el MISMO aviso, y solo había un reintento en secuencia. Sin el
+    candado de la operación, la segunda no esperaría: buscaría el aviso, no lo
+    vería —no está confirmado—, intentaría insertarlo y moriría por la unicidad
+    en vez de devolver el de la primera.
+
+    ⚠️ ESTE EXPERIMENTO CONFIRMA DATOS, Y POR ESO SE LIMPIA DISTINTO. Para que la
+    segunda vea el aviso, la primera tiene que confirmarlo, y un aviso
+    confirmado no se puede quitar: los disparadores de aviso_inicio lo impiden
+    a todo rol, incluido el dueño de la tabla. La limpieza la hace el
+    superusuario de la base LOCAL con `session_replication_role = replica`,
+    que no dispara los disparadores de modo `O` —los de aviso_inicio y
+    asignacion lo son, medido en pg_trigger el 01/12/2026—. Es el mismo uso de
+    ese rol que base_local.py admite: fabricar o retirar un estado de prueba,
+    nunca comprobar. En la integración continua la base nace vacía en cada
+    corrida.
+    """
+    org, cli, asg = (str(uuid.uuid4()) for _ in range(3))
+    zona = "America/Panama"
+    cuentas: dict = {}
+    resultado: dict = {"primera": "ninguna", "segunda": "ninguna", "respuesta1": "",
+                       "respuesta2": "", "dijeron": ""}
+    try:
+        for quien in ("cons", "sup"):
+            ident, correo, clave = crear_cuenta()
+            cuentas[quien] = {"id": ident, "correo": correo, "clave": clave}
+        claims = contenido(entrar(cuentas["cons"]["correo"], cuentas["cons"]["clave"]))
+
+        psql_ok("\n".join([
+            "begin;",
+            f"insert into public.organizacion (id, nombre, zona_horaria) "
+            f"values ('{org}', 'Avisos a la vez {org[:8]}', '{zona}');",
+            "insert into public.usuario (id, organizacion_id, nombre, correo, telefono) values "
+            + ", ".join(f"('{d['id']}', '{org}', '{q}', '{d['correo']}', '+507 6000-0000')"
+                        for q, d in cuentas.items()) + ";",
+            "insert into public.usuario_rol (usuario_id, organizacion_id, rol) values "
+            f"('{cuentas['cons']['id']}', '{org}', 'consultor'), "
+            f"('{cuentas['sup']['id']}', '{org}', 'supervisor');",
+            f"insert into public.cliente (id, organizacion_id, alias, zona_horaria) "
+            f"values ('{cli}', '{org}', 'Cliente a la vez', '{zona}');",
+            # Inicio a las 00:00 locales: el día del aviso es siempre el de hoy
+            # y el inicio comprometido siempre existe, a cualquier hora.
+            "insert into public.asignacion (id, organizacion_id, consultor_id, supervisor_id, "
+            "cliente_id, inicio, fin, hora_inicio, hora_fin, dias_laborables) values "
+            f"('{asg}', '{org}', '{cuentas['cons']['id']}', '{cuentas['sup']['id']}', '{cli}', "
+            "current_date - 30, null, '00:00', '23:59', '{1,2,3,4,5,6,7}');",
+            "commit;"]))
+        margen = psql_ok(f"select valor from public.parametro where organizacion_id = '{org}' "
+                         "and clave = 'margen_minutos' order by vigente_desde desc limit 1;").strip()
+
+        # Los argumentos, como los calcularía el servidor, con el instante de
+        # CADA llamada: cada una pasa por las comprobaciones de D-127 y D-128
+        # con el suyo. La zona no tiene cambio de hora, así que la dirección
+        # ambigua de la conversión da aquí lo mismo que la otra.
+        llamada = (
+            "with a as (select now() as recibido, (now() at time zone '%(z)s')::date as dia), "
+            "i as (select recibido, dia, (dia + time '00:00') at time zone '%(z)s' as inicio from a) "
+            "select r.ya_existia::text || '|' || r.aviso_recibido_en::text from i, "
+            "public.registrar_aviso_inicio('%(asg)s', i.dia, i.recibido, "
+            "case when i.recibido <= i.inicio + make_interval(mins => %(m)s) then null "
+            "else floor(extract(epoch from (i.recibido - i.inicio)) / 60)::integer end, "
+            "i.inicio) r;") % {"z": zona, "asg": asg, "m": margen}
+        pase = json.dumps(claims)
+
+        s1, s2 = Sesion("a1"), Sesion("a2")
+        try:
+            s1.pid(), s2.pid()
+            for s in (s1, s2):
+                s.manda("begin;")
+                s.manda("set local role authenticated;")
+                s.manda(f"set local request.jwt.claims = '{pase}';")
+            s1.manda(llamada)
+            s1.marca("a1-aviso")
+            resultado["primera"] = "paso" if s1.espera_marca("a1-aviso", LIMITE) else "ninguna"
+
+            s2.manda(llamada)
+            s2.marca("a2-aviso")
+            resultado["segunda"] = resolver(s2, "a2-aviso")
+
+            s1.manda("commit;")
+            s1.marca("a1-fin")
+            s1.espera_marca("a1-fin", LIMITE)
+            llego = resultado["segunda"] == "paso" or s2.espera_marca("a2-aviso", LIMITE)
+            s2.manda("rollback;")
+            resultado["respuesta1"] = lo_que_respondio(s1, "a1-aviso")
+            resultado["respuesta2"] = lo_que_respondio(s2, "a2-aviso") if llego else ""
+            resultado["dijeron"] = f"{s1.cerrar()} | {s2.cerrar()}"
+        finally:
+            for s in (s1, s2):
+                if s.viva():
+                    s.proceso.kill()
+        return resultado
+    finally:
+        limpia = psql("\n".join([
+            "begin;",
+            "set local session_replication_role = replica;",
+            f"delete from public.aviso_inicio where asignacion_id = '{asg}';",
+            f"delete from public.asignacion where id = '{asg}';",
+            f"delete from public.cliente where id = '{cli}';",
+            f"delete from public.usuario_rol where organizacion_id = '{org}';",
+            f"delete from public.usuario where organizacion_id = '{org}';",
+            f"delete from public.parametro where organizacion_id = '{org}';",
+            f"delete from public.organizacion where id = '{org}';",
+            "commit;"]), usuario="supabase_admin")
+        if limpia.returncode != 0:
+            anotar_limpieza_fallida(f"datos del experimento de avisos a la vez ({org})")
+            print(f"✗ LIMPIEZA FALLIDA (avisos a la vez): {limpia.stderr.strip()[:200]}")
+        for quien, d in cuentas.items():
+            if not quitar_cuenta(d["id"]):
+                anotar_limpieza_fallida(f"cuenta de prueba «{quien}» del experimento de avisos")
+
+
 def main() -> int:
     p = Prueba("prueba-candados-concurrencia")
     org = str(uuid.uuid4())
@@ -407,7 +592,38 @@ def main() -> int:
                "y las dos a la vez dan bloqueo cruzado (40P01)",
                e["s1"] == "espera" and e["codigo"],
                f"la primera: {e['s1']} · 40P01: {e['codigo']} · {e['dijeron'][:160]}")
+
+        # --- El turno de la ejecución recurrente (hallazgo 3 de la ronda 1 del tramo 8) ---
+        t = experimento_turno(org)
+        p.caso("P3 el turno: la primera llamada lo toma",
+               t["primera"] == "paso" and t["respuesta1"] == "true",
+               f"{t['primera']} · respondió «{t['respuesta1']}»")
+        p.caso("P4 el turno: la segunda, a la vez, ESPERA a la primera (estaban las dos dentro)",
+               t["segunda"] == "espera", f"la segunda: {t['segunda']}")
+        p.caso("N2 el turno: cuando la primera confirma, la segunda recibe «no» — una "
+               "organización no se procesa dos veces a la vez",
+               t["respuesta2"] == "false",
+               f"respondió «{t['respuesta2']}» · {t['dijeron'][-160:]}")
+
+        # --- Dos avisos a la vez, de punta a punta (hallazgo 9 de la ronda 1 del tramo 8) ---
+        a = experimento_aviso()
+        r1, r2 = a["respuesta1"].split("|"), a["respuesta2"].split("|")
+        p.caso("P5 los avisos: la primera petición registra el aviso",
+               a["primera"] == "paso" and len(r1) == 2 and r1[0] == "false",
+               f"{a['primera']} · respondió «{a['respuesta1']}»")
+        # «ESPERA a la primera», no «espera su candado»: sin el candado de la
+        # operación la segunda espera igual —en el índice único— y muere
+        # después; lo que distingue los dos casos es N3, no este (medido el
+        # 01/12/2026 contra el mutante sin FOR NO KEY UPDATE).
+        p.caso("P6 los avisos: la segunda, a la vez, ESPERA a la primera",
+               a["segunda"] == "espera", f"la segunda: {a['segunda']}")
+        p.caso("N3 los avisos: al confirmar la primera, la segunda devuelve EL MISMO aviso "
+               "—con su hora— y no muere por la unicidad",
+               len(r2) == 2 and r2[0] == "true" and len(r1) == 2 and r2[1] == r1[1],
+               f"primera «{a['respuesta1']}» · segunda «{a['respuesta2']}» · {a['dijeron'][-200:]}")
     finally:
+        limpiar(f"delete from public.turno_de_ejecucion where organizacion_id = '{org}';",
+                "turno de la organización de prueba")
         # Los parámetros que el disparador de HU-07.1 le crea a toda
         # organización, antes de la organización: la llave foránea la retiene.
         limpiar(f"delete from public.parametro where organizacion_id = '{org}';",

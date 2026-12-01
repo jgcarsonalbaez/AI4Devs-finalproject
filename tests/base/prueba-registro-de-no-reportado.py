@@ -201,8 +201,12 @@ def rechazo(r, motivo: str = None):
 def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturaleza
     p = Prueba("Registro del no reportado (HU-07.3)")
     e = Escenario()
-    e.crear_cuentas()
+    # `crear_cuentas` DENTRO del `try`: si una creación falla a medias, el
+    # `finally` quita las que sí se crearon (`gente` se llena de a una). Estaba
+    # fuera, y un fallo parcial dejaba cuentas residuales (hallazgo 12 —MEDIO—
+    # de la ronda 1 de Thibaut sobre el tramo 8).
     try:
+        e.crear_cuentas()
         a = f"'{e.asignacion}'::uuid"
 
         # ---- 1. Lo que escribe --------------------------------------------

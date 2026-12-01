@@ -410,6 +410,10 @@ describe("registrarAviso: la única llamada a la operación de registro", () => 
     dia: "2026-12-01",
     recibidoEn: new Date("2026-12-01T13:30:00.000Z"),
     minutosRetraso: null,
+    // El inicio comprometido viaja con la petición desde D-128: la base lo
+    // comprueba contra el día y la hora de inicio de la asignación, y con él
+    // comprueba la clasificación.
+    inicioComprometido: new Date("2026-12-01T13:00:00.000Z"),
   };
 
   it("P4 pasa los cuatro argumentos con los nombres de la operación y devuelve el aviso", async () => {
@@ -430,6 +434,7 @@ describe("registrarAviso: la única llamada a la operación de registro", () => 
       dia: "2026-12-01",
       recibido: "2026-12-01T13:30:00.000Z",
       retraso: null,
+      inicio: "2026-12-01T13:00:00.000Z",
     });
     expect(r).toEqual({
       estado: "registrado",

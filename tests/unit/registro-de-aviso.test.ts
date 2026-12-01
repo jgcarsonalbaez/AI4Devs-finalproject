@@ -74,6 +74,9 @@ const DIA = "2026-12-01";
 const DENTRO = en("2026-12-01T13:30:00.000Z"); // 08:30 local, puntual
 const VENCE = en("2026-12-01T14:00:00.000Z");  // 09:00 local, el instante justo
 const TARDE = en("2026-12-01T14:02:00.000Z");  // 09:02 local, llegada tardía
+// El inicio comprometido de ese día: las 08:00 de Panamá. Viaja con la decisión
+// desde D-128, para que la base pueda comprobar la clasificación sin calcularla.
+const INICIO = en("2026-12-01T13:00:00.000Z");
 
 describe("la petición que SÍ se registra", () => {
   it("P1 la que toca, el día en curso y dentro del margen: se registra como puntual", () => {
@@ -84,6 +87,7 @@ describe("la petición que SÍ se registra", () => {
     );
     expect(d).toEqual({
       accion: "registrar", asignacionId: "a1", dia: DIA, recibidoEn: DENTRO, minutosRetraso: null,
+      inicioComprometido: INICIO,
     });
   });
 

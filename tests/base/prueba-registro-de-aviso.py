@@ -133,6 +133,44 @@ ASIGNACIONES = {
     "ab": ("otra_org", "sup_b", "cb"),
 }
 
+# El margen vigente NO lo siembra esta suite: lo siembra el producto. Crear una
+# organización dispara `organizacion_parametros_de_arranque`, que inserta
+# `margen_minutos = 60` con `vigente_desde` = hoy en la zona de la organización.
+#
+# Sembrar aquí una fila propia fue un error que costó una corrida: con
+# `vigente_desde = current_date - 365` perdía contra la del disparador en el
+# `ORDER BY vigente_desde DESC` de la operación, así que el margen real seguía
+# siendo 60 y los casos tardíos de 20 minutos salían «puntual». Medido el
+# 01/12/2026. Con la misma fecha habría empatado, que es peor: el desempate
+# no está definido.
+MARGEN_SEMBRADO_POR_EL_PRODUCTO = 60
+
+# El atraso de los casos tardíos. Tiene que pasar del margen de arriba para que
+# la clasificación sea «llegada tardía» y no «puntual».
+ATRASO_TARDIO = 90
+
+# LA ZONA DE LOS CLIENTES SE ELIGE EN CADA CORRIDA, Y NO ES DECORATIVO.
+#
+# El inicio comprometido se siembra como «la hora local de ahora menos N
+# minutos», que es la única forma de tener un atraso de valor CONOCIDO cuando
+# el instante del aviso ya no se puede elegir (D-127 lo clava al reloj de la
+# base). Con una zona fija eso se rompe durante los primeros N minutos del día
+# local: `(hora local - 20 min)::time` da 23:4x, y el inicio comprometido
+# —día de hoy más esa hora— se va al FINAL del día en vez de 20 minutos atrás.
+# La suite daría rojo una vez al día, por el reloj y no por el código.
+#
+# Eligiendo la zona para que la hora local sea ~12:00 el problema desaparece:
+# no hay ventana. `Etc/GMT±N` invierte el signo (POSIX): `Etc/GMT-3` es UTC+3.
+# Medido contra el motor el 01/12/2026 a las 22:00 UTC: la expresión dio
+# `Etc/GMT+10`, hora local 12:18, fecha local IGUAL a `current_date`, e inicio
+# sembrado a las 11:58. Que las dos fechas coincidan es lo que deja intactos
+# los casos que pasan `dia = current_date`.
+ZONA_DEL_CLIENTE = """(select case
+        when 12 - u = 0 then 'UTC'
+        when 12 - u > 0 then 'Etc/GMT-' || (12 - u)
+        else 'Etc/GMT+' || (u - 12) end
+      from (select extract(hour from now() at time zone 'UTC')::integer as u) h)"""
+
 
 class Prueba:
     """Lleva la cuenta de los casos, como las demás pruebas de tests/base/."""
@@ -184,7 +222,7 @@ class Escenario:
     # ---- el escenario, como SQL ----
 
     def setup(self, con_rol_de_exrol: bool = False, aviso_en_a1: bool = False,
-              no_reportado_en_a1: bool = False) -> str:
+              no_reportado_en_a1: bool = False, atraso_en_minutos: int = 0) -> str:
         """El SQL que crea los datos.
 
         `con_rol_de_exrol` le deja a «exrol» su rol de consultor. **La
@@ -220,17 +258,28 @@ class Escenario:
                       + ", ".join(roles) + ";")
         lineas.append(
             "insert into public.cliente (id, organizacion_id, alias, zona_horaria) values "
-            f"('{self.cliente['c1']}', '{self.org['a']}', 'Cliente c1', 'America/Panama'), "
-            f"('{self.cliente['c2']}', '{self.org['a']}', 'Cliente c2', 'America/Panama'), "
-            f"('{self.cliente['c3']}', '{self.org['a']}', 'Cliente c3', 'America/Panama'), "
-            f"('{self.cliente['cb']}', '{self.org['b']}', 'Cliente cb', 'America/Lima');")
+            f"('{self.cliente['c1']}', '{self.org['a']}', 'Cliente c1', {ZONA_DEL_CLIENTE}), "
+            f"('{self.cliente['c2']}', '{self.org['a']}', 'Cliente c2', {ZONA_DEL_CLIENTE}), "
+            f"('{self.cliente['c3']}', '{self.org['a']}', 'Cliente c3', {ZONA_DEL_CLIENTE}), "
+            f"('{self.cliente['cb']}', '{self.org['b']}', 'Cliente cb', {ZONA_DEL_CLIENTE});")
+        # El margen no se siembra aquí: lo pone el disparador de arranque al
+        # crear cada organización. Ver MARGEN_SEMBRADO_POR_EL_PRODUCTO.
         asignaciones = []
         for nombre, (consultor, supervisor, cliente) in ASIGNACIONES.items():
             org = self.org[self.de(consultor)]
             asignaciones.append(
                 f"('{self.asignacion[nombre]}', '{org}', '{self.gente[consultor]['id']}', "
                 f"'{self.gente[supervisor]['id']}', '{self.cliente[cliente]}', current_date - 30, null, "
-                "'08:00', '17:00')")
+                # La hora de inicio se siembra HACIA ATRÁS desde la hora local
+                # de ahora, para que el atraso real valga exactamente
+                # `atraso_en_minutos`. Con 0 el inicio es ahora mismo, así que
+                # el aviso es puntual (0 <= el margen). La hora de fin se deja
+                # muy adelante: esta operación no comprueba vigencia ni fin de
+                # jornada —eso lo decide el servidor— pero el modelo exige
+                # fin > inicio.
+                f"((now() at time zone {ZONA_DEL_CLIENTE}) "
+                f"- make_interval(mins => {atraso_en_minutos}))::time, "
+                "'23:59')")
         lineas.append("insert into public.asignacion (id, organizacion_id, consultor_id, supervisor_id, "
                       "cliente_id, inicio, fin, hora_inicio, hora_fin) values "
                       + ", ".join(asignaciones) + ";")
@@ -266,8 +315,24 @@ class Escenario:
             return "set local role service_role;\n"
         return self.como(quien)
 
+    @staticmethod
+    def inicio_de(asignacion: str, dia: str = "current_date") -> str:
+        """El inicio comprometido, como lo calcularía el servidor.
+
+        La prueba lo compone con la dirección AMBIGUA de `AT TIME ZONE` —de
+        hora local a instante—, que es la que el producto hace en TypeScript y
+        la que la base NO usa. Aquí es correcto justamente porque la zona que
+        siembra esta suite es de desplazamiento fijo (`Etc/GMT±N`): sin cambio
+        de hora, las dos direcciones coinciden exactamente, y el ida y vuelta
+        que comprueba la base da la hora de inicio sin holgura.
+        """
+        return (f"(select (({dia}) + a.hora_inicio) at time zone c.zona_horaria "
+                "from public.asignacion a join public.cliente c on c.id = a.cliente_id "
+                f"where a.id = {asignacion})")
+
     def registrar(self, asignacion: str, quien, dia: str = "current_date",
-                  recibido: str = "now()", minutos: str = "null", verboso: bool = False, **kw):
+                  recibido: str = "now()", minutos: str = "null", inicio: str = None,
+                  verboso: bool = False, **kw):
         """Llama la operación y devuelve (proceso, SQL) para poder leer el error.
 
         `verboso` pide a psql el detalle del error, que es lo ÚNICO que trae el
@@ -275,10 +340,13 @@ class Escenario:
         mensaje, así que un caso que compruebe el código de error sin esto da
         rojo teniendo el código bien puesto. Medido el 01/12/2026 con N1b.
         """
+        if inicio is None:
+            inicio = self.inicio_de(asignacion, dia)
         llamada = (f"select coalesce(ya_existia::text, 'nulo') || '|' "
                    f"|| coalesce(aviso_minutos_retraso::text, '-') || '|' "
                    f"|| (aviso_fecha = current_date)::text "
-                   f"from public.registrar_aviso_inicio({asignacion}, {dia}, {recibido}, {minutos});")
+                   f"from public.registrar_aviso_inicio({asignacion}, {dia}, {recibido}, "
+                   f"{minutos}, {inicio});")
         detalle = "\\set VERBOSITY verbose\n" if verboso else ""
         sql = f"{detalle}begin;\n{self.setup(**kw)}\n{self.piel(quien)}\n{llamada}\nrollback;\n"
         return psql(sql), llamada
@@ -287,7 +355,8 @@ class Escenario:
         """Como `registrar`, pero además cuenta las filas de la asignación al final."""
         llamada = (f"select coalesce(ya_existia::text, 'nulo') || '|' "
                    f"|| coalesce(aviso_minutos_retraso::text, '-') "
-                   f"from public.registrar_aviso_inicio({asignacion}, current_date, now(), {minutos});")
+                   f"from public.registrar_aviso_inicio({asignacion}, current_date, now(), "
+                   f"{minutos}, {self.inicio_de(asignacion)});")
         cuenta = ("reset role;\nselect count(*)::text from public.aviso_inicio "
                   f"where asignacion_id = {asignacion};")
         sql = f"begin;\n{self.setup(**kw)}\n{self.piel(quien)}\n{llamada}\n{cuenta}\nrollback;\n"
@@ -304,7 +373,8 @@ class Escenario:
         comprobación que no mira el efecto prohibido no prueba el criterio.
         """
         llamada = (f"select coalesce(aviso_minutos_retraso::text, '-') "
-                   f"from public.registrar_aviso_inicio({asignacion}, current_date, now(), {minutos});")
+                   f"from public.registrar_aviso_inicio({asignacion}, current_date, now(), "
+                   f"{minutos}, {self.inicio_de(asignacion)});")
         cuenta = ("reset role;\nselect count(*)::text from public.no_reportado "
                   f"where asignacion_id = {asignacion} and fecha = current_date;")
         sql = f"begin;\n{self.setup(**kw)}\n{self.piel(quien)}\n{llamada}\n{cuenta}\nrollback;\n"
@@ -362,9 +432,15 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
                r.returncode == 0 and r.stdout.strip() == "false|-|true",
                r.stdout.strip() if r.returncode == 0 else primera(r.stderr))
 
-        r, _ = e.registrar(a1, "cons1", minutos="62")
+        # Los minutos ya NO son un literal libre: la siembra pone el inicio
+        # comprometido `ATRASO_TARDIO` minutos atrás, así que ese es el único
+        # valor que la operación acepta (D-128). Antes este caso decía 62 con
+        # un atraso real cualquiera, y pasaba: era una prueba que afirmaba lo
+        # que no medía.
+        r, _ = e.registrar(a1, "cons1", minutos=str(ATRASO_TARDIO),
+                           atraso_en_minutos=ATRASO_TARDIO)
         p.caso("P2 · registra una llegada tardía con sus minutos",
-               r.returncode == 0 and r.stdout.strip() == "false|62|true",
+               r.returncode == 0 and r.stdout.strip() == f"false|{ATRASO_TARDIO}|true",
                r.stdout.strip() if r.returncode == 0 else primera(r.stderr))
 
         r = e.registrar_y_contar(a1, "cons1", minutos="null", aviso_en_a1=True)
@@ -373,16 +449,19 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
                r.returncode == 0 and lineas == ["true|7", "1"],
                lineas if r.returncode == 0 else primera(r.stderr))
 
-        r, _ = e.registrar(a1, "cons1", minutos="65", no_reportado_en_a1=True)
+        r, _ = e.registrar(a1, "cons1", minutos=str(ATRASO_TARDIO),
+                           atraso_en_minutos=ATRASO_TARDIO, no_reportado_en_a1=True)
         p.caso("P4 · tardío con el no reportado del día ya puesto: se registra",
-               r.returncode == 0 and r.stdout.strip() == "false|65|true",
+               r.returncode == 0 and r.stdout.strip() == f"false|{ATRASO_TARDIO}|true",
                r.stdout.strip() if r.returncode == 0 else primera(r.stderr))
 
         # La otra mitad de HU-06.CA-7: «mi registro en el reporte no se borra».
-        r = e.registrar_y_ver_el_reporte(a1, "cons1", minutos="65", no_reportado_en_a1=True)
+        r = e.registrar_y_ver_el_reporte(a1, "cons1", minutos=str(ATRASO_TARDIO),
+                                         atraso_en_minutos=ATRASO_TARDIO,
+                                         no_reportado_en_a1=True)
         lineas = r.stdout.strip().splitlines()
         p.caso("P4b · y el no reportado de ese día SIGUE ahí (HU-06.CA-7)",
-               r.returncode == 0 and lineas == ["65", "1"],
+               r.returncode == 0 and lineas == [str(ATRASO_TARDIO), "1"],
                lineas if r.returncode == 0 else primera(r.stderr))
 
         # ---- 2. La comprobación nueva de D-124 ----------------------------
@@ -472,6 +551,35 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         p.caso("N14 · minutos de retraso negativos: se detiene con mensaje propio",
                *rechazo(r, "minutos"))
 
+        # ---- 4b. Quien llama NO es el servidor: la base recomprueba -------
+        # La operación está concedida a `authenticated`, así que un consultor
+        # con sesión puede llamarla DIRECTAMENTE por REST y no pasar por el
+        # servidor. Si la base cree lo que le mandan, puede registrar el aviso
+        # de mañana —y mañana la clasificación verá «ya avisó» y no creará el
+        # no reportado— o declarar puntual una llegada tardía.
+        # Hallazgo 1 (CRÍTICO) de la ronda 1 del tramo 8. Estos casos se
+        # escribieron ANTES de la corrección y se vieron en rojo contra la
+        # función que no recomprobaba nada: es el paso 5 del control G6.
+        r, _ = e.registrar(a1, "cons1", recibido="now() - interval '3 hours'")
+        p.caso("N15 · instante que no es el del servidor: se detiene",
+               *rechazo(r, "instante"))
+
+        r, _ = e.registrar(a1, "cons1", dia="current_date + 1")
+        p.caso("N16 · día que no es el del cliente en ese instante: se detiene",
+               *rechazo(r, "día"))
+
+        # Y la clasificación tampoco se cree (D-128). Con el inicio sembrado
+        # `ATRASO_TARDIO` minutos atrás y el margen del producto en
+        # `MARGEN_SEMBRADO_POR_EL_PRODUCTO`, el único valor cierto es
+        # `ATRASO_TARDIO`: ni «puntual» ni otro número.
+        r, _ = e.registrar(a1, "cons1", minutos="null", atraso_en_minutos=ATRASO_TARDIO)
+        p.caso("N17 · «puntual» con el margen ya vencido: se detiene",
+               *rechazo(r, "clasificación"))
+
+        r, _ = e.registrar(a1, "cons1", minutos="1", atraso_en_minutos=ATRASO_TARDIO)
+        p.caso("N18 · minutos que no son los que da el inicio comprometido: se detiene",
+               *rechazo(r, "clasificación"))
+
         # ---- 5. Las propiedades del objeto (paso 6 del control G6) --------
         # Estas tres son pruebas de LÍMITE, no de corrección: no se pueden
         # poner en rojo revirtiendo código, porque describen cómo está
@@ -480,7 +588,7 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         propiedades = catalogo(
             "select proisstrict::text || '|' || provolatile::text || '|' || prosecdef::text "
             "|| '|' || coalesce(array_to_string(proconfig, ','), 'sin search_path') "
-            "from pg_proc where oid = 'public.registrar_aviso_inicio(uuid,date,timestamptz,integer)'"
+            "from pg_proc where oid = 'public.registrar_aviso_inicio(uuid,date,timestamptz,integer,timestamptz)'"
             "::regprocedure;").strip()
         p.caso("P7 · LÍMITE · no es STRICT, es VOLATILE, es SECURITY DEFINER y fija search_path",
                # El catálogo guarda la cadena vacía ENTRE COMILLAS:
@@ -496,18 +604,18 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
 
         privilegios = catalogo(
             "select has_function_privilege('authenticated',"
-            "'public.registrar_aviso_inicio(uuid,date,timestamptz,integer)', 'execute')::text || '|' "
+            "'public.registrar_aviso_inicio(uuid,date,timestamptz,integer,timestamptz)', 'execute')::text || '|' "
             "|| has_function_privilege('anon', "
-            "'public.registrar_aviso_inicio(uuid,date,timestamptz,integer)', 'execute')::text || '|' "
+            "'public.registrar_aviso_inicio(uuid,date,timestamptz,integer,timestamptz)', 'execute')::text || '|' "
             "|| has_function_privilege('service_role', "
-            "'public.registrar_aviso_inicio(uuid,date,timestamptz,integer)', 'execute')::text;").strip()
+            "'public.registrar_aviso_inicio(uuid,date,timestamptz,integer,timestamptz)', 'execute')::text;").strip()
         p.caso("P8 · LÍMITE · la ejecuta quien tiene sesión; no anon ni la credencial del sistema",
                privilegios == "true|false|false",
                f"authenticated|anon|service_role = {privilegios}")
 
         cuerpo = catalogo(
             "select case when pg_get_functiondef("
-            "'public.registrar_aviso_inicio(uuid,date,timestamptz,integer)'::regprocedure) "
+            "'public.registrar_aviso_inicio(uuid,date,timestamptz,integer,timestamptz)'::regprocedure) "
             # `~*`, no `~`: el cuerpo lo escribe en mayúsculas. Con el operador
             # sensible a mayúsculas este caso dio «SIN CANDADO» teniendo el
             # candado puesto (medido el 01/12/2026) — un falso rojo, que en un

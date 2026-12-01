@@ -2,6 +2,21 @@
 -- VALIDACIÓN 1 A 1, DE SOLO LECTURA — 20261201093000_registro_de_aviso.sql
 -- D-124 (01/12/2026). HU-06.3, tramo 8.
 --
+-- ⚠️ LA FIRMA QUE VALIDA ES LA DE CINCO ARGUMENTOS, Y NO ES UN DESCUIDO.
+--   Esta validación nació con la operación de CUATRO argumentos que creó su
+--   migración. La migración 20261201222500_aviso_con_inicio la eliminó y creó
+--   la de CINCO, agregando `inicio` (D-127 y D-128), así que las trece filas
+--   se movieron a la firma viva: una validación es una afirmación sobre la
+--   base de AHORA, no el registro de lo que un día se creó. La migración, que
+--   sí es registro, no se reescribió — y no podría, porque está empujada.
+--   Lo que esta validación comprueba sigue siendo lo de D-124: identidad,
+--   rol, organización, candado, no reportado, dominio, SQLSTATE y privilegios.
+--   Las comprobaciones que D-127 y D-128 agregaron se validan en su propio
+--   fichero, supabase/validaciones/20261201222500_aviso_con_inicio.sql.
+--   Es el mismo caso que el 30/11/2026, cuando D-126 quitó un `SELECT` que la
+--   validación anterior seguía exigiendo: el texto viejo de un control
+--   ejecutable da rojo, y el rojo es correcto hasta que se corrige.
+--
 -- Una fila por comprobación: objeto · esperado · encontrado · estado.
 -- No cambia nada. Se corre con scripts/base/correr-validaciones.py, que falla
 -- si alguna fila no dice OK o si el fichero no devuelve ninguna fila.
@@ -48,11 +63,11 @@ with
 fn as (
   select pg_get_functiondef(oid) as def, provolatile, prosecdef, proisstrict, proconfig
     from pg_proc
-   where oid = to_regprocedure('public.registrar_aviso_inicio(uuid,date,timestamptz,integer)')
+   where oid = to_regprocedure('public.registrar_aviso_inicio(uuid,date,timestamptz,integer,timestamptz)')
 ),
 filas as (
   select 1 as orden,
-         'public.registrar_aviso_inicio(uuid,date,timestamptz,integer) existe' as objeto,
+         'public.registrar_aviso_inicio(uuid,date,timestamptz,integer,timestamptz) existe' as objeto,
          'existe' as esperado,
          case when exists (select 1 from fn) then 'existe' else '(no existe)' end as encontrado
   union all
@@ -73,13 +88,13 @@ filas as (
   union all
   select 4, 'la ejecuta quien tiene sesión y no quien no entró',
          'authenticated sí · anon no',
-         case when to_regprocedure('public.registrar_aviso_inicio(uuid,date,timestamptz,integer)') is null
+         case when to_regprocedure('public.registrar_aviso_inicio(uuid,date,timestamptz,integer,timestamptz)') is null
                 then '(no existe)'
               else case when has_function_privilege('authenticated',
-                          'public.registrar_aviso_inicio(uuid,date,timestamptz,integer)', 'execute')
+                          'public.registrar_aviso_inicio(uuid,date,timestamptz,integer,timestamptz)', 'execute')
                           then 'authenticated sí' else 'authenticated NO' end
                    || case when has_function_privilege('anon',
-                          'public.registrar_aviso_inicio(uuid,date,timestamptz,integer)', 'execute')
+                          'public.registrar_aviso_inicio(uuid,date,timestamptz,integer,timestamptz)', 'execute')
                           then ' · anon SÍ' else ' · anon no' end
          end
   union all
@@ -88,10 +103,10 @@ filas as (
   -- aviso que evite un no reportado.
   select 5, 'la credencial del sistema NO la puede ejecutar',
          'service_role no',
-         case when to_regprocedure('public.registrar_aviso_inicio(uuid,date,timestamptz,integer)') is null
+         case when to_regprocedure('public.registrar_aviso_inicio(uuid,date,timestamptz,integer,timestamptz)') is null
                 then '(no existe)'
               when has_function_privilege('service_role',
-                     'public.registrar_aviso_inicio(uuid,date,timestamptz,integer)', 'execute')
+                     'public.registrar_aviso_inicio(uuid,date,timestamptz,integer,timestamptz)', 'execute')
                 then 'service_role SÍ'
               else 'service_role no' end
   union all

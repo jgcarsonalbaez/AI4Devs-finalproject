@@ -38,7 +38,9 @@
 import { NO_EXISTE } from "@/lib/datos/separacion";
 
 import type { Asignacion, AvisoDelDia, Motivo } from "./regla";
-import { clasificar, cualToca, diaBienEscrito, diaDeLaAsignacion } from "./regla";
+import {
+  clasificar, cualToca, diaBienEscrito, diaDeLaAsignacion, inicioComprometido,
+} from "./regla";
 
 /** Lo que la pantalla nombra, y nada más (HU-06.CA-10). */
 export interface Peticion {
@@ -66,6 +68,18 @@ export type Decision =
       recibidoEn: Date;
       /** Nulo es puntual; un número, los minutos de la llegada tardía. */
       minutosRetraso: number | null;
+      /**
+       * El inicio comprometido con el que se clasificó (D-128).
+       *
+       * Viaja con la decisión porque la base lo COMPRUEBA: la operación
+       * verifica que ese instante, leído como hora local del cliente, sea el
+       * día del aviso a la hora de inicio de la asignación, y que los minutos
+       * cuadren con él y con el margen vigente. Así la base puede negarse a
+       * creer una clasificación falsa sin calcularla ella —que es lo que
+       * D-124 prohíbe, porque `AT TIME ZONE` y la especificación discrepan el
+       * día de un cambio de hora—.
+       */
+      inicioComprometido: Date;
     }
   | { accion: "ya-avisado"; aviso: AvisoDelDia }
   | { accion: "pantalla-vieja"; mensaje: string }
@@ -144,5 +158,16 @@ export function queHacerConLaPeticion(
   }
 
   const { minutosRetraso } = clasificar(recibidoEn, suya, datos.margenEnMinutos);
-  return { accion: "registrar", asignacionId: suya.id, dia, recibidoEn, minutosRetraso };
+  // El mismo inicio comprometido que `clasificar` usó por dentro. Se llama a
+  // la regla otra vez en vez de devolverlo desde `clasificar`: así `clasificar`
+  // sigue teniendo una sola responsabilidad, y las dos llamadas parten del
+  // MISMO instante, así que no pueden discrepar.
+  return {
+    accion: "registrar",
+    asignacionId: suya.id,
+    dia,
+    recibidoEn,
+    minutosRetraso,
+    inicioComprometido: inicioComprometido(suya, recibidoEn),
+  };
 }

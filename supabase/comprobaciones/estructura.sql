@@ -112,7 +112,13 @@ funciones_permitidas(firma) AS (VALUES
   -- consultor con su rol y el candado: dentro de una función DEFINER cuyo
   -- dueño tiene rolbypassrls las reglas de la base no corren, así que sus
   -- comprobaciones son la única capa (D-124).
-  ('public.registrar_aviso_inicio(uuid,date,timestamp with time zone,integer)'),
+  -- El quinto argumento es `inicio`, el inicio comprometido que calculó el
+  -- servidor: la operación lo comprueba contra el día y la hora de inicio de
+  -- la asignación, y con él comprueba la clasificación (D-127 y D-128). La
+  -- firma de CUATRO argumentos se eliminó a propósito y no vuelve a esta
+  -- lista: mientras existiera, quien llama podría elegirla y saltarse las
+  -- cuatro comprobaciones.
+  ('public.registrar_aviso_inicio(uuid,date,timestamp with time zone,integer,timestamp with time zone)'),
   -- HU-07.3: la operación que escribe el no reportado. Es DEFINER porque la
   -- credencial del sistema NO tiene SELECT en asignacion ni en aviso_inicio
   -- (medido el 01/12/2026), y la operación necesita leer las dos: la

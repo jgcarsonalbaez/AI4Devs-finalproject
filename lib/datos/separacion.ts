@@ -752,7 +752,14 @@ const PUNTUAL_CON_NO_REPORTADO = "CT001";
  */
 export async function registrarAviso(
   cliente: ClienteDeOperaciones,
-  datos: { asignacionId: string; dia: string; recibidoEn: Date; minutosRetraso: number | null },
+  datos: {
+    asignacionId: string;
+    dia: string;
+    recibidoEn: Date;
+    minutosRetraso: number | null;
+    /** El inicio comprometido con que se clasificó, que la base comprueba (D-128). */
+    inicioComprometido: Date;
+  },
 ): Promise<ResultadoDelRegistro> {
   const ms = datos.recibidoEn?.getTime?.();
   if (typeof ms !== "number" || !Number.isFinite(ms)) {
@@ -767,12 +774,29 @@ export async function registrarAviso(
       + `«${String(datos.minutosRetraso)}». No se envía a la base.`,
     );
   }
+  // Mismo dominio y mismo trato que el instante del toque: si no se puede
+  // leer, se detiene ANTES de llamar. No se rellena con el instante del toque
+  // ni con nada: rellenarlo sería decidir la clasificación con un dato que no
+  // entendemos, y la base lo rechazaría de todos modos.
+  // VA AL FINAL de las tres comprobaciones a propósito. Puesto antes de la de
+  // los minutos se adelantaba a ella, y N7 —que manda un retraso que no es
+  // entero— recibía el mensaje del inicio en vez del suyo. Medido el
+  // 01/12/2026: el orden de las comprobaciones es parte de lo que cada caso
+  // afirma, no un detalle de escritura.
+  const msInicio = datos.inicioComprometido?.getTime?.();
+  if (typeof msInicio !== "number" || !Number.isFinite(msInicio)) {
+    throw new Error(
+      `El inicio comprometido del aviso no se puede leer: «${String(datos.inicioComprometido)}». `
+      + "No se envía a la base.",
+    );
+  }
 
   const { data, error } = await cliente.rpc("registrar_aviso_inicio", {
     asignacion: datos.asignacionId,
     dia: datos.dia,
     recibido: new Date(ms).toISOString(),
     retraso: datos.minutosRetraso,
+    inicio: new Date(msInicio).toISOString(),
   });
 
   if (error) {

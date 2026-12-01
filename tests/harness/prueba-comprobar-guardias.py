@@ -27,6 +27,8 @@ Sale con 0 si todos los casos dan lo esperado, y con 1 si alguno falla.
 No necesita la base ni la aplicación levantadas.
 """
 import importlib.util
+import re
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -56,12 +58,34 @@ def caso(nombre: str, ok: bool, detalle: str) -> None:
 def informe(*casos) -> dict:
     """Un informe con la forma que `vitest --reporter=json` produce.
 
-    Cada par es (estado, nombre completo). La forma —`testResults` con
-    `assertionResults`, y en cada uno `status` y `fullName`— se leyó de una
-    corrida real el 30/11/2026, no de la documentación.
+    Cada par es (estado, nombre completo). El bloque de primer nivel se deduce
+    del nombre completo con `bloque_de()`, salvo que el par traiga un tercer
+    elemento con el bloque explícito.
+
+    LA FORMA, COMPLETA (corregido el 30/11/2026, hallazgo 1 —ALTO— de la ronda
+    3 de Thibaut). La versión anterior emitía SOLO `status` y `fullName`, y su
+    cabecera decía que la forma «se leyó de una corrida real»: se leyó, pero
+    solo las dos claves que el control usaba. Un caso real trae
+    `['ancestorTitles', 'duration', 'failureMessages', 'fullName', 'meta',
+    'status', 'title']` —leído de una corrida de `vitest` 3.2.7 el 30/11/2026—
+    y `ancestorTitles[0]` es el `describe` de primer nivel. Faltando esa clave,
+    **ningún caso de esta batería podía ver el defecto que el control tenía**:
+    el doble daba por cierta la premisa de que el nombre completo bastaba.
     """
-    return {"testResults": [{"assertionResults": [
-        {"status": estado, "fullName": nombre} for estado, nombre in casos]}]}
+    def entrada(c):
+        estado, nombre = c[0], c[1]
+        bloque = c[2] if len(c) > 2 else bloque_de(nombre)
+        return {"status": estado, "fullName": nombre, "ancestorTitles": [bloque],
+                "title": nombre[len(bloque):].strip()}
+    return {"testResults": [{"assertionResults": [entrada(c) for c in casos]}]}
+
+
+def bloque_de(nombre: str) -> str:
+    """El bloque de primer nivel de un nombre completo de los que usa esta
+    batería: todo menos el identificador del caso y su texto, que empiezan en
+    el primer « I» o « G» seguido de dígito. Solo para armar dobles."""
+    m = re.search(r" (?=[IG]\d)", nombre)
+    return nombre[:m.start()] if m else nombre
 
 
 def main() -> int:
@@ -94,6 +118,37 @@ def main() -> int:
          control.guardia_fallada(informe(("passed", f"{GUARDIA} I7 la base está declarada")),
                                  GUARDIA) is False,
          "no la cuenta")
+
+    # N10 y N11 son el hallazgo 1 (ALTO) de la ronda 3 de Thibaut, 30/11/2026.
+    # `guardia_fallada()` preguntaba si el nombre completo EMPEZABA por el de la
+    # guardia, y eso no demuestra pertenencia: cualquier bloque cuyo nombre sea
+    # el de la guardia más algo contaba como la guardia. Combinado con el límite
+    # declarado de la comprobación de forma —que acepta una guardia en código
+    # muerto sin indentar, caso P3—, una suite con la guardia inalcanzable y un
+    # bloque hermano de nombre parecido que falla por otra razón pasaba el
+    # control. La corrección mira `ancestorTitles[0]`, que es pertenencia exacta
+    # al bloque de primer nivel.
+    caso("N10 un bloque cuyo nombre EMPIEZA por el de la guardia no es la guardia",
+         control.guardia_fallada(
+             informe(("failed", f"{GUARDIA} auxiliar I1 falla por otra razón",
+                      f"{GUARDIA} auxiliar")),
+             GUARDIA) is False,
+         "no la cuenta: pertenece a otro bloque")
+
+    # N11 mide el LÍMITE declarado, no un deseo. La primera versión de este caso
+    # se llamaba «el fallo del que no es la guardia no cuenta» y pasaba ya con el
+    # control defectuoso, porque el nombre que le daba al bloque ajeno no
+    # empezaba por el de la guardia: no discriminaba nada y su nombre afirmaba
+    # que sí. Es el defecto H1 otra vez, así que el caso dice ahora lo que de
+    # verdad ocurre: con dos bloques de primer nivel del MISMO nombre, el
+    # informe no los distingue y el fallo de cualquiera cuenta. Está declarado
+    # en la cabecera de `guardia_fallada()` y no es alcanzable sin escribir dos
+    # veces el mismo `describe`.
+    caso("N11 LÍMITE: dos bloques de primer nivel con el mismo nombre no se distinguen",
+         control.guardia_fallada(
+             informe(("failed", f"{GUARDIA} I1 falla por otra razón", GUARDIA)),
+             GUARDIA) is True,
+         "cuenta, y el límite está escrito")
 
     # ---------------------------------------------------------------------
     # nombre_de_la_guardia(): de dónde sale el nombre que se busca arriba, y
@@ -177,6 +232,24 @@ def main() -> int:
              "no pase EN VACÍO",
              control.suites() == [],
              "vacía, y main() sale con 1 ante eso")
+
+    # ---------------------------------------------------------------------
+    # Los argumentos. Va en subproceso porque `--raiz` se analiza al IMPORTAR
+    # el módulo, así que desde aquí —que ya lo importó— no se puede ejercitar.
+    # Es justo el hueco que el hallazgo 6 (MEDIO) de la ronda 3 de Thibaut
+    # nombró el 30/11/2026: «ninguno de los 13 casos lo detecta», y era cierto
+    # porque esta batería importaba el módulo sin probar su análisis de
+    # argumentos.
+    # ---------------------------------------------------------------------
+    for bandera, etiqueta in ((["--raiz"], "N12 «--raiz» sin nada detrás"),
+                              (["--raiz", "--otra"], "N13 «--raiz» seguido de otra bandera")):
+        p = subprocess.run([sys.executable, str(CONTROL), *bandera],
+                           capture_output=True, text=True, cwd=RAIZ)
+        salida = p.stdout + p.stderr
+        caso(f"{etiqueta} se detiene con NUESTRO mensaje, no con un traceback",
+             p.returncode == 1 and "ERROR: «--raiz» necesita una ruta" in salida
+             and "Traceback" not in salida,
+             f"código {p.returncode} y mensaje propio")
 
     malos = resultados.count(False)
     print(f"\nprueba-comprobar-guardias: {len(resultados) - malos} de {len(resultados)} "

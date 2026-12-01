@@ -63,9 +63,21 @@ from pathlib import Path
 #  nadie audita. Por omisión es el repositorio. `tests/harness/` lo apunta a
 #  árboles de prueba para ejercitar la búsqueda de suites y la lectura de la
 #  guardia sin levantar `vitest`.
+#  Y SU AUSENCIA DE VALOR SE DICE CON NUESTRO MENSAJE (hallazgo 6 —MEDIO— de la
+#  ronda 3 de Thibaut, 30/11/2026). Antes esto era
+#  `sys.argv[sys.argv.index("--raiz") + 1]` a secas, así que `--raiz` sin valor
+#  terminaba con un `IndexError: list index out of range` **antes de `main()`**
+#  — un traceback del intérprete en un fichero cuya cabecera promete que todos
+#  los mensajes, de éxito y de error, son nuestros. El código de salida era 1,
+#  que es el correcto; lo que faltaba era decir qué pasó.
 RAIZ = Path(__file__).resolve().parents[1]
 if "--raiz" in sys.argv:
-    RAIZ = Path(sys.argv[sys.argv.index("--raiz") + 1]).resolve()
+    _i = sys.argv.index("--raiz") + 1
+    if _i >= len(sys.argv) or sys.argv[_i].startswith("--"):
+        sys.exit("ERROR: «--raiz» necesita una ruta detrás. Sin ella no sé dónde buscar las "
+                 "suites, y no voy a mirar el repositorio por omisión cuando me pediste otro "
+                 "árbol: eso mediría algo distinto de lo que se pidió.")
+    RAIZ = Path(sys.argv[_i]).resolve()
 CARPETA = RAIZ / "tests" / "integration"
 
 # El bloque de la guardia, tal como lo exige la comprobación de forma: al
@@ -130,7 +142,28 @@ def guardia_fallada(informe: dict, nombre: str) -> bool:
     """
     for fichero in informe.get("testResults", []):
         for caso in fichero.get("assertionResults", []):
-            if caso.get("status") == "failed" and (caso.get("fullName") or "").startswith(nombre):
+            # PERTENENCIA, no prefijo (hallazgo 1 —ALTO— de la ronda 3 de
+            # Thibaut, 30/11/2026). Antes esto era
+            # `fullName.startswith(nombre)`, y un prefijo no demuestra
+            # pertenencia: un bloque llamado «<guardia> auxiliar» que fallara
+            # por cualquier otra razón contaba como la guardia. Junto con el
+            # límite declarado de la comprobación de forma —que acepta una
+            # guardia en código muerto sin indentar— eso daba verde a una suite
+            # cuya guardia nunca se ejecutó, que es exactamente el contraejemplo
+            # que este control persigue.
+            #
+            # `ancestorTitles[0]` es el `describe` de primer nivel del caso.
+            # Leído de una corrida real de `vitest` 3.2.7 el 30/11/2026: las
+            # claves de un caso son `ancestorTitles`, `duration`,
+            # `failureMessages`, `fullName`, `meta`, `status` y `title`.
+            #
+            # LÍMITE DECLARADO: si una suite tuviera DOS bloques de primer nivel
+            # con el mismo nombre, el informe no los distingue y el fallo de
+            # cualquiera de los dos cuenta. No es alcanzable sin escribir dos
+            # veces el mismo `describe` a propósito, y la comprobación de forma
+            # exige que el de la guardia sea `describe.runIf(EXIGIDA)`. Caso N11.
+            ancestros = caso.get("ancestorTitles") or []
+            if caso.get("status") == "failed" and ancestros and ancestros[0] == nombre:
                 return True
     return False
 

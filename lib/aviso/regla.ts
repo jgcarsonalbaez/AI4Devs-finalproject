@@ -163,14 +163,25 @@ export function diaDeLaAsignacion(asignacion: Asignacion, ahora: Date): string {
 const DIAS_POR_MES = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 /**
- * El año más bajo que `diaBienEscrito` acepta.
+ * El año más bajo que `diaParaCalculo` acepta — **y solo esa**, no
+ * `diaBienEscrito`.
  *
  * No es una regla de dominio: es el borde exacto donde `Date.UTC` deja de
  * reinterpretar el año. Con 0 a 99 lo lee como 1900 a 1999; con 100 lo lee como
  * 100. La razón entera, con la medición contra el motor, está en la cabecera de
- * `diaBienEscrito`.
+ * `diaParaCalculo`.
  */
-const ANIO_MINIMO = 100;
+const ANIO_MINIMO_CALCULO = 100;
+
+/**
+ * Una fecha cuyo año **no cabe en cuatro dígitos**, que es distinto de estar
+ * mal escrita: el tipo `date` de PostgreSQL llega mucho más arriba de 9999
+ * —`DATE '10000-01-01'` y `DATE '32767-12-31'` son válidos, medido contra
+ * PostgreSQL 17.6 el 30/11/2026— y los serializa con cinco dígitos. Se
+ * reconocen para poder rechazarlos **con nuestro mensaje** en vez de con el
+ * error de forma, que diría algo falso. Ver la cabecera de `diaBienEscrito`.
+ */
+const FECHA_ANIO_LARGO = /^(\d{5,})-(\d{2})-(\d{2})$/;
 
 /**
  * Si un año es bisiesto. Aritmética pura sobre el año proléptico gregoriano:
@@ -219,69 +230,67 @@ function esBisiesto(anio: number): boolean {
  * `Date.UTC(2026, 1, 31)` devuelve el 3 de marzo. Reparar es decidir con un
  * dato que no entendemos.
  *
- * Y EL AÑO TIENE PISO, 0100 (30/11/2026, sospecha de la ronda 2 de Thibaut
- * sobre el tramo 7, confirmada contra el motor). `FECHA_VALIDA` admite `\d{4}`,
- * así que `0000-02-29` pasaba la forma Y el calendario —el año 0 es bisiesto en
- * el proléptico gregoriano, y `esBisiesto` lo dice bien—, y después
- * `diaDeLaSemana` lo entregaba a `Date.UTC(0, 1, 29)`. **JavaScript mapea los
- * años 0 a 99 a 1900-1999**, de modo que eso devuelve `1900-03-01`: mueve el
- * año un milenio y además repara el día, porque 1900 no es bisiesto. Medido con
- * Node `v26.5.0` el 30/11/2026: `Date.UTC(0,1,29)` → `1900-03-01T00:00:00.000Z`,
- * `Date.UTC(99,11,31)` → `1999-12-31`, `Date.UTC(100,0,1)` → `0100-01-01`. El
- * corte es exacto en 100, así que el piso es el límite del motor y no una regla
- * de dominio inventada.
+ * **Y EL AÑO TIENE TECHO: CUATRO DÍGITOS** (hallazgo 3 —ALTO— de la ronda 3 de
+ * Thibaut sobre el tramo 7, 30/11/2026). Al poner el piso del año en la ronda 2
+ * se miró el borde de abajo y nadie preguntó por el de arriba, teniendo el
+ * `\d{4}` de `FECHA_VALIDA` delante. El tipo `date` llega mucho más alto que
+ * 9999: `DATE '10000-01-01'` y `DATE '32767-12-31'` son válidos y se serializan
+ * con cinco dígitos (medido contra PostgreSQL 17.6 el 30/11/2026), y ningún
+ * CHECK de estas tablas acota el año. Y es PEOR que el borde de abajo, por una
+ * razón que el hallazgo no nombra: **el orden textual se rompe**.
+ * `'10000-01-01' < '2026-01-01'` es `true` en JavaScript, cuando el año 10000 es
+ * posterior; así que ampliar la forma a cinco dígitos daría una respuesta
+ * EQUIVOCADA EN SILENCIO en las siete comparaciones de texto, que es el defecto
+ * que este módulo existe para evitar. Por eso se rechaza, y con mensaje propio:
+ * antes caía en el error genérico de forma, que le dice a quien lo lea que su
+ * dato está mal escrito cuando lo que pasa es que no cabe en cuatro dígitos, y
+ * lo manda a buscar al sitio equivocado. Caso **N33**, con `9999-12-31` como
+ * control del borde que sí vale.
  *
- * **Se rechaza aquí, en la puerta única**, y no en cada función que usa
- * `Date.UTC`. Si cada una se defendiera por su cuenta volveríamos al defecto
- * que cerró el hallazgo 2 de la ronda 1: una garantía que una función hermana se
- * salta no es una garantía. Las comparaciones de texto (`vigenciaEn`,
- * `avisoDeHoy` y las tres de `lib/no-reportado/regla.ts`) no necesitarían el
- * piso, pero un solo contrato para todos los llamadores vale más que un piso
- * ajustado por función.
- *
- * **LO QUE EL PISO NO CUBRE, Y HAY QUE DECIRLO** (hallazgo H4 de la revisión
- * interna del paso 7, 30/11/2026; la versión anterior de este párrafo decía
- * «las dos funciones que usan `Date.UTC`» y son **tres**). Las que reciben una
- * cadena —`diaDeLaSemana` e `instanteDe`— pasan por aquí. **`comoSiFueraUTC`
- * no**: toma su año de `partesEnZona`, es decir de `Intl`, no de una cadena, y
- * por ahí no hay puerta que cruzar. En el borde que este piso declara seguro eso
- * se nota: `instanteDe` sondea `deseado ± 1 día`, y para `0100-01-01` el sondeo
- * de `0099-12-31` da un desfase de **999 302 081,87 minutos** —unos 1900 años—
- * porque `Date.UTC(99, …)` se lee como 1999. **El resultado observable sale
- * bien**, porque el filtro de igualdad exacta descarta ese candidato y siempre
- * queda un sondeo limpio (medido el 30/11/2026: `inicioComprometido` con inicio
- * `0100-01-01` da `0100-01-01T05:18:08.000Z`), pero es un cálculo que **adivina
- * en silencio** dentro de un módulo que promete detenerse, y eso es lo que el
- * control F4 del charter prohíbe. Queda declarado, no corregido: la corrección
- * mínima de esta ronda es el piso, y arreglar `comoSiFueraUTC` es un cambio de
- * otro tamaño.
+ * **EL PISO DEL AÑO NO ESTÁ AQUÍ** (hallazgo 2 —ALTO— de la misma ronda). Vive
+ * en `diaParaCalculo`, que es la puerta de las dos funciones que calculan con
+ * `Date.UTC`. Esta cabecera decía «se rechaza aquí, en la puerta única», y era
+ * cierto hasta esa ronda: el piso se aplicaba a los nueve puntos de llamada,
+ * incluidos los siete que solo comparan texto, y a esos un año bajo no les hace
+ * nada. La razón entera, con la medición y con por qué esto NO es «cada función
+ * se defiende por su cuenta», está en la cabecera de `diaParaCalculo`.
  *
  * DOMINIO COMPLETO, por si sirve de contrato: con cualquier `string` esta
- * función o devuelve esa misma cadena —forma correcta, año ≥ 0100 y día que
- * existe— o lanza, con el mensaje nombrando la fecha y el campo. No hay tercera
- * salida y no devuelve nada reparado. Como `FECHA_VALIDA` ya acota el mes a
- * 01-12 y el día a 01-31, la tabla se indexa siempre dentro de rango y el día es
- * siempre ≥ 1: lo que queda por comprobar es el piso del año y el techo del mes.
+ * función o devuelve esa misma cadena —año de cuatro dígitos, mes 01-12, día
+ * 01-31 y día que existe en el calendario— o lanza, con el mensaje nombrando la
+ * fecha y el campo. No hay tercera salida y no devuelve nada reparado. **El año
+ * no tiene piso aquí**: `0001-01-01` y `0099-12-31` son respuestas válidas de
+ * esta función, y lo fija N32. Como `FECHA_VALIDA` ya acota el mes y el día, la
+ * tabla se indexa siempre dentro de rango: lo que queda por comprobar es el
+ * techo del mes.
  *
- * RADIO DEL FALLO: el mismo que ya declara D-110 —detiene el cálculo de toda la
- * pantalla, no solo de la asignación que trae el dato—. **Y el piso SÍ lo
- * ensancha** (hallazgo H5 de la misma revisión; aquí decía que no lo ensanchaba
- * «porque las fechas vienen de columnas `date`», y era falso). PostgreSQL acepta
- * esos años sin problema —`'0099-12-31'::date` y `'0001-01-01'::date` son
- * válidos, comprobado contra el motor el 30/11/2026— y ninguno de los CHECK de
- * las tablas implicadas acota el año: los que hay son `asignacion_fin_check`,
+ * RADIO DEL FALLO: el que declara D-110 —detiene el cálculo de toda la pantalla,
+ * no solo de la asignación que trae el dato—, y lo alcanza con un dato que la
+ * base SÍ puede producir: un año de cinco dígitos. PostgreSQL no acota el año en
+ * estas tablas —los CHECK que hay son `asignacion_fin_check`,
  * `asignacion_horario_check`, `parametro_vigente_desde_finita_check` y
- * `no_reportado_fecha_finita_check`, y `isfinite` no mira el año. Así que una
- * columna `date` **puede** traer un año menor que 0100, y entonces este piso
- * detiene la pantalla entera. Se acepta dentro de D-110, que ya acepta ese radio
- * para una fecha imposible: lo que cambia es que ahora también lo tiene una
- * fecha que existe pero que el motor de JavaScript no sabe leer. Cerrarlo de
+ * `no_reportado_fecha_finita_check`, y `isfinite` no mira el año—. Se acepta
+ * dentro de D-110, que ya acepta ese radio para una fecha imposible. Cerrarlo de
  * verdad es la misma pieza que D-110 deja para versiones futuras —un tipo de
  * fecha que no se pueda construir mal— y, mientras no exista, un CHECK de año
  * en las columnas lo haría imposible de traer; no se añade aquí por corrección
  * mínima.
  */
 export function diaBienEscrito(fecha: string, cual: string): string {
+  // El año largo se reconoce ANTES de la forma, porque si no cae en el error de
+  // forma y ese mensaje sería falso: `10000-01-01` existe en el calendario y la
+  // base la produce. Se mira el año, no la longitud de la cadena, para que el
+  // rechazo no dependa de cuántos caracteres tenga el resto.
+  const largo = FECHA_ANIO_LARGO.exec(fecha);
+  if (largo) {
+    throw new Error(
+      `La fecha «${fecha}» ${cual} tiene el año ${largo[1]}, que no cabe en cuatro dígitos. `
+      + `No se acepta aunque el calendario la admita y la base pueda guardarla: estas fechas se `
+      + `comparan como texto, y en texto «${fecha}» resulta ANTERIOR a una fecha de cuatro `
+      + `dígitos, cuando es posterior. Responder con ese orden sería dar una respuesta `
+      + `equivocada en silencio. No se repara: se detiene.`,
+    );
+  }
   const partes = FECHA_VALIDA.exec(fecha);
   if (!partes) {
     throw new Error(`La fecha «${fecha}» ${cual} no tiene la forma AAAA-MM-DD.`);
@@ -289,32 +298,93 @@ export function diaBienEscrito(fecha: string, cual: string): string {
   const anio = Number(partes[1]);
   const mes = Number(partes[2]);
   const dia = Number(partes[3]);
-  if (anio < ANIO_MINIMO) {
-    throw new Error(
-      // El piso se escribe con los cuatro dígitos, como el año que se rechaza:
-      // un «menor que 100» junto a un año escrito «0000» se lee como otra cosa.
-      // Se rellena aquí, desde la constante, para no tener el mismo número
-      // escrito dos veces y que una copia se quede atrás.
-      // Y la razón se enuncia como lo que es —el piso de ESTA comprobación, una
-      // sola para todos los llamadores—, no como si el peligro alcanzara a
-      // todos. No alcanza: de aquí salen tanto los cálculos que pasan por
-      // `Date.UTC` como las comparaciones de texto, y a estas últimas un año
-      // bajo no les hace nada. Decirles a ellas que «devolvería el día de otra
-      // fecha» sería falso, y era lo que decía este mensaje (hallazgo H7 de la
-      // revisión interna del paso 7, 30/11/2026).
-      `La fecha «${fecha}» ${cual} tiene el año ${partes[1]}, menor que `
-      + `${String(ANIO_MINIMO).padStart(4, "0")}, que es el piso de esta comprobación. `
-      + `El piso existe porque «Date.UTC» lee los años 0 a 99 como 1900 a 1999, y por aquí `
-      + `pasan los cálculos que lo usan: con un año así devolverían el día de otra fecha. `
-      + `Se exige a todos los campos por igual, para no tener dos contratos. `
-      + `No se repara: se detiene.`,
-    );
-  }
   const diasDelMes = mes === 2 && esBisiesto(anio) ? 29 : DIAS_POR_MES[mes - 1];
   if (dia > diasDelMes) {
     throw new Error(
       `La fecha «${fecha}» ${cual} no existe en el calendario: el mes ${partes[2]} de ${anio} `
       + `tiene ${diasDelMes} días. No se repara: se detiene.`,
+    );
+  }
+  return fecha;
+}
+
+/**
+ * Lo mismo que `diaBienEscrito` **y además** el piso del año, para las fechas
+ * que van a entrar en un cálculo con `Date.UTC`. Es la puerta de `diaDeLaSemana`
+ * y de `instanteDe`, las dos únicas que reciben una cadena y la calculan.
+ *
+ * POR QUÉ SON DOS PUERTAS Y NO UNA (hallazgo 2 —ALTO— de la ronda 3 de Thibaut
+ * sobre el tramo 7, 30/11/2026). La ronda 2 puso el piso en `diaBienEscrito`
+ * con el argumento de que «un solo contrato para todos los llamadores vale más
+ * que un piso ajustado por función». Era un argumento sobre la forma del
+ * código, y el precio lo pagaba el requisito: de los nueve puntos de llamada,
+ * **siete solo comparan texto** —las dos vigencias y el día del aviso de este
+ * módulo, y las tres de `lib/no-reportado/regla.ts`—, y a esos un año bajo no
+ * les hace nada. El requisito «Parámetro vigente» de la spec de `no-reportados`
+ * manda usar el valor de la `vigente_desde` más reciente que no pase de hoy, y
+ * **no excluye ningún año que la base pueda producir**. `DATE '0099-12-31'` es
+ * válido en PostgreSQL 17.6 y ningún CHECK de `parametro` acota el año (medido
+ * contra el motor el 30/11/2026), así que una organización con ese parámetro se
+ * quedaba sin margen: lanzaba. El caso es **P30** de `no-reportado.test.ts`.
+ *
+ * **Y no es «cada función se defiende por su cuenta»**, que es el defecto que
+ * cerró el hallazgo 2 de la ronda 1 y la razón de aquella decisión. Sigue
+ * habiendo UNA sola comprobación del piso, en un solo sitio, y las dos
+ * funciones que calculan entran por ella. Lo que se separó no son las defensas:
+ * es **a quién se le exige qué**, que es lo que el requisito distingue.
+ *
+ * EL PISO, con su medición. `Date.UTC` lee los años 0 a 99 como 1900 a 1999, de
+ * modo que `0000-02-29` —que pasa la forma y el calendario, porque el año 0 es
+ * bisiesto en el proléptico gregoriano— se convertía en `1900-03-01`: movía el
+ * año un milenio y además reparaba el día. Medido con Node `v26.5.0` el
+ * 30/11/2026: `Date.UTC(0,1,29)` → `1900-03-01`, `Date.UTC(99,11,31)` →
+ * `1999-12-31`, `Date.UTC(100,0,1)` → `0100-01-01`. El corte es exacto en 100,
+ * así que el piso es el límite del motor y no una regla de dominio inventada.
+ * Casos **N32** y **P29**.
+ *
+ * DOMINIO COMPLETO: con cualquier `string`, o devuelve esa misma cadena —todo
+ * lo que `diaBienEscrito` exige, y año entre 0100 y 9999— o lanza. No hay
+ * tercera salida y no devuelve nada reparado.
+ *
+ * RADIO DEL FALLO: el de `diaBienEscrito` más el del piso. El del piso es
+ * **más estrecho que antes de esta ronda**, porque ya no alcanza a los siete
+ * llamadores de texto: un año menor que 0100 en una `vigente_desde` o en la
+ * fecha de un no reportado ya no detiene nada. Donde sigue deteniendo la
+ * pantalla entera es en el `inicio`, el `fin` y el día evaluado que llegan a
+ * `diaDeLaSemana` o a `instanteDe`, y eso está dentro de D-110.
+ *
+ * LO QUE EL PISO NO CUBRE, Y HAY QUE DECIRLO (hallazgo H4 de la revisión
+ * interna del paso 7, 30/11/2026). Las que reciben una cadena —`diaDeLaSemana`
+ * e `instanteDe`— pasan por aquí. **`comoSiFueraUTC` no**: toma su año de
+ * `partesEnZona`, es decir de `Intl`, no de una cadena, y por ahí no hay puerta
+ * que cruzar. En el borde que este piso declara seguro eso se nota: `instanteDe`
+ * sondea `deseado ± 1 día`, y para `0100-01-01` el sondeo de `0099-12-31` da un
+ * desfase de **999 302 081,87 minutos** porque `Date.UTC(99, …)` se lee como
+ * 1999. El resultado observable sale bien —el filtro de igualdad exacta
+ * descarta ese candidato—, pero es un cálculo que adivina en silencio dentro de
+ * un módulo que promete detenerse, y eso es lo que el control F4 del charter
+ * prohíbe. Queda declarado, no corregido: arreglar `comoSiFueraUTC` es un
+ * cambio de otro tamaño.
+ */
+export function diaParaCalculo(fecha: string, cual: string): string {
+  // Se vuelve a leer el año de la cadena que `diaBienEscrito` ya aceptó. No se
+  // usa un `as` sobre el `exec`: un `as` afirma algo que el tipo no sabe, y si
+  // un día la forma cambiara, el `as` mentiría en silencio. Esta resta es
+  // aritmética sobre los cuatro primeros caracteres, que `diaBienEscrito`
+  // garantiza que son dígitos.
+  const anio = Number(diaBienEscrito(fecha, cual).slice(0, 4));
+  if (anio < ANIO_MINIMO_CALCULO) {
+    throw new Error(
+      // El piso se escribe con los cuatro dígitos, como el año que se rechaza:
+      // un «menor que 100» junto a un año escrito «0000» se lee como otra cosa.
+      // Se rellena desde la constante para no tener el número escrito dos veces.
+      // Y ahora el mensaje es cierto para TODOS los que lo reciben, porque solo
+      // lo reciben los que calculan: era el hallazgo H7 de la revisión interna
+      // del paso 7, que esta ronda cierra de raíz en vez de reformulando.
+      `La fecha «${fecha}» ${cual} tiene el año ${String(anio).padStart(4, "0")}, menor que `
+      + `${String(ANIO_MINIMO_CALCULO).padStart(4, "0")}, que es el piso de los cálculos de fecha. `
+      + `«Date.UTC» lee los años 0 a 99 como 1900 a 1999, así que con un año así este cálculo `
+      + `devolvería el día de otra fecha. No se repara: se detiene.`,
     );
   }
   return fecha;
@@ -328,7 +398,7 @@ function diaDeLaSemana(fecha: string): number {
   // Una respuesta equivocada es peor que un fallo, y una garantía que una
   // función hermana se salta no es una garantía (caso N31; hallazgo 2 de la
   // ronda 1 de Thibaut sobre el tramo 7, 30/11/2026).
-  const m = FECHA_VALIDA.exec(diaBienEscrito(fecha, "del día de la semana"));
+  const m = FECHA_VALIDA.exec(diaParaCalculo(fecha, "del día de la semana"));
   if (!m) throw new Error(`La fecha «${fecha}» no tiene la forma AAAA-MM-DD.`);
   const domingoCero = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).getUTCDay();
   return domingoCero === 0 ? 7 : domingoCero;
@@ -378,7 +448,7 @@ export function esDiaLaborable(asignacion: Asignacion, dia: string): boolean {
 function instanteDe(fecha: string, hora: string, zona: string): Date {
   // Igual que `diaDeLaSemana`: por `diaBienEscrito`, porque el `Date.UTC` de
   // abajo repararía el día imposible y daría el instante de otro día.
-  const f = FECHA_VALIDA.exec(diaBienEscrito(fecha, "del instante pedido"));
+  const f = FECHA_VALIDA.exec(diaParaCalculo(fecha, "del instante pedido"));
   if (!f) throw new Error(`La fecha «${fecha}» no tiene la forma AAAA-MM-DD.`);
   const h = HORA_VALIDA.exec(hora);
   if (!h) throw new Error(`La hora «${hora}» no tiene la forma HH:MM o HH:MM:SS.`);

@@ -210,6 +210,26 @@ describe("el parámetro vigente es el de la fecha más reciente que no pasa de h
     expect(parametroVigente(organizacion(), otras, "margen_minutos", MIERCOLES_0905)).toEqual(esperado);
   });
 
+  // P30 cierra el hallazgo 2 (ALTO) de la ronda 3 de Thibaut sobre el tramo 7,
+  // 30/11/2026. El piso del año de la ronda 2 se puso en `diaBienEscrito`, que
+  // es la puerta de TODOS los llamadores, incluidos los siete que solo comparan
+  // texto. Pero el piso existe por `Date.UTC`, y aquí no se usa `Date.UTC`: la
+  // comparación es de cadenas. El efecto era que una organización cuyo único
+  // parámetro vigente tuviera un año menor que 0100 se quedaba SIN parámetro
+  // —lanzaba— cuando el requisito «Parámetro vigente» dice que debe usarse el
+  // de la `vigente_desde` más reciente que no pase de hoy, y no excluye ningún
+  // año que la base pueda producir.
+  //
+  // Y la base puede producirlo: `DATE '0099-12-31'` es válido en PostgreSQL
+  // 17.6 y ningún CHECK de `parametro` acota el año (medido contra el motor el
+  // 30/11/2026). El orden textual también es correcto para esos años:
+  // `'0099-12-31' < '2026-01-01'` es `true`.
+  it("P30 una vigente_desde con año menor que 0100 rige igual: el piso es de los cálculos, no del texto", () => {
+    const parametros = [parametro({ valor: 45, vigenteDesde: "0099-12-31" })];
+    const vigente = parametroVigente(organizacion(), parametros, "margen_minutos", MIERCOLES_0905);
+    expect(vigente).toEqual({ hay: true, valor: 45, vigenteDesde: "0099-12-31" });
+  });
+
   // N22 es el escenario EXACTO del hallazgo 2 (ALTO) de la ronda 1 de Thibaut
   // sobre el tramo 7, 30/11/2026, y es el que prueba que el contrato de
   // `parametroVigente` ya se cumple: «una `vigente_desde` imposible sí lanza».

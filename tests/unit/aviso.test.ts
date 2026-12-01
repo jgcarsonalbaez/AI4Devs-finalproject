@@ -30,6 +30,7 @@ import {
   cualToca,
   diaBienEscrito,
   diaDeLaAsignacion,
+  diaParaCalculo,
   esDiaLaborable,
   estaPendiente,
   finDeHoy,
@@ -158,15 +159,26 @@ describe("una fecha imposible no pasa la comprobación de escritura", () => {
   // Sospecha de la ronda 2 de Thibaut, que él no pudo confirmar porque
   // `FECHA_VALIDA` no estaba en el diff; confirmada contra el motor el
   // 30/11/2026 y corregida con el piso del año.
-  it("N32 un año menor que 0100 se detiene: Date.UTC lo leería como 1900-1999", () => {
-    expect(() => diaBienEscrito("0000-02-29", "de prueba")).toThrow(/0000-02-29/);
-    expect(() => diaBienEscrito("0000-02-29", "de prueba")).toThrow(/0100/);
-    expect(() => diaBienEscrito("0099-12-31", "de prueba")).toThrow(/0099-12-31/);
-    expect(() => diaBienEscrito("0001-01-01", "del inicio")).toThrow(/del inicio/);
+  // N32 cambió de puerta en la ronda 3 (hallazgo 2, ALTO): el piso del año vive
+  // ahora en `diaParaCalculo` y NO en `diaBienEscrito`, porque solo los dos
+  // llamadores que usan `Date.UTC` lo necesitan. Las aserciones de antes iban
+  // contra `diaBienEscrito` y describían el contrato viejo; dejarlas habría sido
+  // medir una regla que ya no existe.
+  it("N32 un año menor que 0100 se detiene en la puerta del cálculo: Date.UTC lo leería como 1900-1999", () => {
+    expect(() => diaParaCalculo("0000-02-29", "de prueba")).toThrow(/0000-02-29/);
+    expect(() => diaParaCalculo("0000-02-29", "de prueba")).toThrow(/0100/);
+    expect(() => diaParaCalculo("0099-12-31", "de prueba")).toThrow(/0099-12-31/);
+    expect(() => diaParaCalculo("0001-01-01", "del inicio")).toThrow(/del inicio/);
     // Y por la puerta que importaba: el día de la semana ya no responde por otra
     // fecha. Sin el piso, esto devolvía el día del 1 de marzo de 1900.
     const a = asignacion({ diasLaborables: [1, 2, 3, 4, 5] });
     expect(() => esDiaLaborable(a, "0000-02-29")).toThrow(/0000-02-29/);
+    // La otra mitad del contrato nuevo, y es la que hace de este caso un
+    // control de la separación: por la puerta de TEXTO el mismo año pasa. Si
+    // alguien devolviera el piso a `diaBienEscrito` —deshaciendo la corrección
+    // del hallazgo 2—, esta línea falla.
+    expect(diaBienEscrito("0099-12-31", "de prueba")).toBe("0099-12-31");
+    expect(diaBienEscrito("0001-01-01", "del inicio")).toBe("0001-01-01");
   });
 
   // Control de N32, y TIENE QUE PODER FALLAR: la primera versión de este caso
@@ -183,7 +195,10 @@ describe("una fecha imposible no pasa la comprobación de escritura", () => {
   // únicamente si el año llegó intacto, y con solo el lunes es `false`
   // únicamente por lo mismo: las dos caras se rompen si el año se mueve.
   it("P29 control de N32: el borde de abajo que sí vale, 0100, pasa y llega sin reinterpretarse", () => {
-    expect(diaBienEscrito("0100-01-01", "de prueba")).toBe("0100-01-01");
+    // Por la puerta del CÁLCULO, que es la que tiene el piso. Con
+    // `diaBienEscrito` esta línea pasaría aunque el piso no existiera —ya no lo
+    // aplica—, así que medirlo ahí sería una aserción que no controla nada.
+    expect(diaParaCalculo("0100-01-01", "de prueba")).toBe("0100-01-01");
 
     // 0100-01-01 es viernes. Si se leyera como 1900 —lunes—, esto daría false.
     expect(esDiaLaborable(asignacion({ diasLaborables: [5] }), "0100-01-01")).toBe(true);
@@ -197,6 +212,38 @@ describe("una fecha imposible no pasa la comprobación de escritura", () => {
     // elegir otra fecha.
     expect(esDiaLaborable(asignacion({ diasLaborables: [1] }), "1900-01-01")).toBe(true);
     expect(esDiaLaborable(asignacion({ diasLaborables: [5] }), "1900-01-01")).toBe(false);
+  });
+
+  // N33 cierra el hallazgo 3 (ALTO) de la ronda 3 de Thibaut sobre el tramo 7,
+  // 30/11/2026. Al poner el piso del año miramos el borde de ABAJO y nadie
+  // preguntó por el de ARRIBA, teniendo el `\d{4}` de `FECHA_VALIDA` delante.
+  //
+  // El año de cinco dígitos es alcanzable desde la base: `DATE '10000-01-01'`
+  // y `DATE '32767-12-31'` son válidos en PostgreSQL 17.6 y se serializan con
+  // cinco dígitos; ningún CHECK acota el año (medido contra el motor el
+  // 30/11/2026). Y es PEOR que el borde de abajo, por una razón que el
+  // hallazgo no nombra y sí mide esta prueba: **el orden textual se rompe**.
+  // `'10000-01-01' < '2026-01-01'` es `true` en JavaScript, cuando el año
+  // 10000 es POSTERIOR. Así que si se ampliara la forma a cinco dígitos, las
+  // siete comparaciones de texto darían una respuesta EQUIVOCADA en silencio
+  // en vez de detenerse — justo el defecto que este módulo existe para evitar.
+  //
+  // Por eso se rechaza, y con mensaje propio: antes caía en el error genérico
+  // de forma, que dice «no tiene la forma AAAA-MM-DD» de una fecha que el
+  // motor sí produce y que existe en el calendario. Decirle a quien lo lea que
+  // su dato está mal escrito, cuando lo que pasa es que no cabe en cuatro
+  // dígitos, es mandarlo a buscar al sitio equivocado.
+  it("N33 un año de cinco o más dígitos se detiene con mensaje propio, no con el de forma", () => {
+    expect(() => diaBienEscrito("10000-01-01", "del inicio")).toThrow(/10000-01-01/);
+    expect(() => diaBienEscrito("10000-01-01", "del inicio")).toThrow(/del inicio/);
+    // Lo que distingue este caso del error de forma: nombra los cuatro dígitos
+    // y NO afirma que la fecha esté mal escrita.
+    expect(() => diaBienEscrito("10000-01-01", "del inicio")).toThrow(/cuatro dígitos/);
+    expect(() => diaBienEscrito("10000-01-01", "del inicio")).not.toThrow(/forma AAAA-MM-DD/);
+    // El borde de arriba que sí vale pasa, y es el control de este caso: si el
+    // rechazo se escribiera por longitud de la cadena en vez de por dígitos del
+    // año, esto también fallaría.
+    expect(diaBienEscrito("9999-12-31", "del fin")).toBe("9999-12-31");
   });
 });
 

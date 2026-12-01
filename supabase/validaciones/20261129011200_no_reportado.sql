@@ -233,10 +233,15 @@ filas(orden, objeto, esperado, encontrado) as (
   --    no_reportado: la dirección, o quien TIENE EL ROL SUPERVISOR y además es
   --    el supervisor de la asignación. El consultor no aparece a propósito: no
   --    los ve, tampoco los suyos (D-62). Por eso la condición no usa
-  --    public.puedo_ver_asignacion, que diría sí también al consultor.
+  --    public.puedo_ver_asignacion, que dice sí también al consultor de la
+  --    asignación —al que CONSERVA su rol consultor, desde D-118 (migración
+  --    20261201070000_rol_en_la_asignacion); antes lo decía a cualquiera que
+  --    figurara en el vínculo, con rol o sin él—. En las dos redacciones la
+  --    razón de no usarla es la misma: aquí el consultor no ve nada.
   --    Y el rol se exige además del vínculo: sin eso, quien dejara de ser
   --    supervisor al terminar la asignación seguiría viendo los históricos con
   --    solo rol consultor (ronda 1 del tramo 6, hallazgo 1 de la corrida 2).
+  --    Esa misma forma vivía en otros dos sitios hasta D-118, que la cerró.
   select 21, 'regla permisiva no_reportado_por_rol',
          'permisiva · SELECT · authenticated · (public.tengo_rol(''direccion''::text) OR '
          '(public.tengo_rol(''supervisor''::text) AND (EXISTS ( SELECT 1 '

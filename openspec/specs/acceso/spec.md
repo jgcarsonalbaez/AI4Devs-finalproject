@@ -523,16 +523,20 @@ Dos correcciones de la ronda 1 de ese tramo, las dos comprobadas contra el motor
     demuestra `tests/base/prueba-candados-concurrencia.py` con dos sesiones a la vez (casos P1
     y N1).
   - **Entre los dos disparadores:** dos `FOR NO KEY UPDATE` sobre la misma fila entran en conflicto,
-    y ese conflicto es la exclusión que hace falta. Esto se apoya en la **matriz de compatibilidad
-    de candados de fila del motor**, no en nuestra prueba: P2 comprueba que la secuencia no aborta,
-    y **no observa que la segunda sesión espere** —`bloqueadas()` se mide una sola vez, tras la
-    primera petición—. Queda declarado así y no afirmado de más.
+    y ese conflicto es la exclusión que hace falta. Lo demuestra **P2 de esa misma prueba**, que
+    desde `H-5` (tramo 8) **sí observa que la segunda sesión espere**: mide la espera solo sobre los
+    `pid` de sus dos sesiones, así que una espera de candado ajena ya no la confunde. La matriz de
+    compatibilidad de candados de fila del motor sigue siendo la razón por la que el conflicto
+    existe; lo que cambia es que ahora también hay una prueba que lo observa.
 
   *Historia de estas dos frases, porque es instructiva:* primero decían «no hay espera ni aborto **y**
   la exclusión se conserva», juntando las dos parejas en algo que no puede ser cierto a la vez
   (hallazgo 2 de la revisión interna). Al separarlas, la mitad nueva pasó a afirmar que la prueba
-  observaba la espera, que no la observa — y eso lo cazó la revisión del paso 7 **siguiente**. Dos
-  rondas internas sobre la misma frase: corregir abre huecos, que es la razón de ser del control.
+  observaba la espera, que entonces no observaba — y eso lo cazó la revisión del paso 7
+  **siguiente**; de ahí salió el texto que decía «se apoya en la matriz del motor, no en nuestra
+  prueba», cierto hasta el 01/12/2026. `H-5` arregló el contador y la afirmación volvió a ser
+  verdad, esta vez con la prueba detrás: **tres redacciones de la misma frase, y solo la tercera
+  tiene su medición.** Corregir abre huecos, que es la razón de ser del control.
 
   **Qué fija el modo, que no es la prueba.** La prueba toma los candados a mano: no lee el cuerpo de
   las funciones ni dispara los disparadores, así que **no falla si alguien vuelve a poner
@@ -754,7 +758,7 @@ El sistema DEBE limitar en la base, además de por organización, qué filas ve 
 | `usuario` | La propia · las de los consultores que supervisa · todas las de su organización si es dirección | Nadie, en esta entrega |
 | `usuario_rol` | Las propias · todas las de su organización si es dirección | Nadie |
 | `cliente` | Los de las asignaciones que puede ver · todos los de su organización si es dirección | Nadie |
-| `asignacion` | Las que tiene como consultor · las que supervisa · todas las de su organización si es dirección | Nadie |
+| `asignacion` | Las que tiene como consultor **mientras conserve el rol consultor** · las que supervisa **mientras conserve el rol supervisor** · todas las de su organización si es dirección (D-118) | Nadie |
 | `aviso_inicio` | Los de las asignaciones que puede ver | Nadie lo inserta directamente, tampoco el consultor dueño: lo crea la operación de registro de la base, llamada con su sesión, después de aplicar la regla (especificación `aviso-inicio`). Nadie edita ni quita |
 | `parametro` | Los de su organización, si es dirección | Nadie |
 | `no_reportado` | Los de las asignaciones que supervisa **quien tiene el rol supervisor** · todos los de su organización si es dirección. **El consultor no los ve, tampoco los suyos** | Nadie; los crea el sistema |
@@ -787,9 +791,28 @@ reporte»** y la parte de `parametro` del escenario **«un consultor y los datos
 que hasta hoy no tenían caso, y la parte de no reportados de los escenarios «un supervisor frente a
 los supervisados de otro», «la dirección ve su organización» y «supervisor con asignación propia»,
 que antes solo se podía comprobar sobre avisos y asignaciones. La regla de `no_reportado` **no usa
-`puedo_ver_asignacion`**: esa función diría sí también al consultor, y aquí el consultor no ve
-nada; la condición pregunta por el supervisor de la asignación, escrita en la propia regla, así que
-la lista cerrada de funciones con los privilegios de su dueño no crece.
+`puedo_ver_asignacion`**: esa función dice sí también al consultor de la asignación, y aquí el
+consultor no ve nada; la condición pregunta por el supervisor de la asignación, escrita en la
+propia regla, así que la lista cerrada de funciones con los privilegios de su dueño no crece.
+
+*Construido en HU-06.3 (01/12/2026, ajuste D-118):* en las dos condiciones de `asignacion` el
+**rol se exige además del vínculo**. Hasta hoy las dos decían `auth.uid() IN (consultor_id,
+supervisor_id)` sin pedir ningún rol de aplicación, de modo que un antiguo supervisor —asignaciones
+terminadas y el rol quitado— seguía viendo lo que supervisó y sus avisos: el candado que impide
+quitar el rol solo rige **mientras** la asignación no ha terminado, y al terminar el vínculo
+histórico queda en la fila. Es la misma forma que la ronda 1 del tramo 6 corrigió en
+`no_reportado_por_rol`; con esto los tres sitios tienen un solo criterio. Se recrean la regla
+`asignacion_por_rol` y la función `puedo_ver_asignacion(uuid)`, de la que cuelga
+`aviso_inicio_por_rol` sin tocarla (migración `20261201070000_rol_en_la_asignacion`, con su
+validación 1 a 1; `tests/base/prueba-usuario-rol.py`, casos N31, P26, N32 y P27, cada negativo con
+su control para que no pase por una razón distinta de la que mide). **La dirección no cambia** y la
+restrictiva de separación sigue mandando por encima.
+
+**Lo que ese ajuste NO alcanza, y queda dicho:** `supervisa_a(uuid)` y `puedo_ver_cliente(uuid)`
+siguen autorizando por el vínculo sin pedir rol, con la misma forma. D-118 nombra dos objetos y se
+corrigieron esos dos —corrección mínima, paso 4 del control G6—; los otros dos quedan anotados como
+candidato para la Dirección, con su medición: N31 y N32 dejan ver en su detalle que el **cliente**
+sigue viéndose.
 
 «Nadie» quiere decir ninguna persona con su sesión. La **ejecución recurrente** usa la credencial
 del sistema, que no pasa por estas reglas y vive solo en el servidor. Los **datos de arranque** no la
@@ -865,6 +888,21 @@ reporte.
 - **DADO** dos consultores de la misma organización
 - **CUANDO** uno consulta directamente las tablas `usuario`, `usuario_rol` y `parametro`, e intenta cambiar una fila de `usuario`, `asignacion` o `parametro`
 - **ENTONCES** de `usuario` y `usuario_rol` recibe solo las suyas, de `parametro` ninguna, y la base rechaza todo cambio
+
+#### Scenario: el antiguo supervisor
+- **DADO** quien supervisó asignaciones ya terminadas, a quien se le quitó el rol supervisor y que conserva el rol consultor
+- **CUANDO** consulta directamente las asignaciones y los avisos
+- **ENTONCES** no recibe ninguna de las que supervisó ni sus avisos
+
+#### Scenario: el antiguo consultor
+- **DADO** quien fue consultor de una asignación ya terminada, a quien se le quitó el rol consultor y que conserva el rol supervisor
+- **CUANDO** consulta directamente las asignaciones y los avisos
+- **ENTONCES** no recibe la que fue suya ni su aviso
+
+#### Scenario: el rol intacto con la asignación terminada
+- **DADO** quien conserva su rol y cuyas asignaciones ya terminaron
+- **CUANDO** consulta directamente las asignaciones y los avisos
+- **ENTONCES** las sigue recibiendo: lo que cierra el acceso es la falta del rol, no el fin de la asignación
 
 ### Requirement: Autorización en el código
 

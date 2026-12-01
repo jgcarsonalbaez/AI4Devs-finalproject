@@ -155,8 +155,32 @@ filas(orden, objeto, esperado, encontrado) as (
          coalesce((select clase || ' · ' || orden || ' · ' || roles || ' · ' || usando || ' · ' || al_escribir
                    from pol where tabla = 'cliente' and polname = 'cliente_por_rol'), '(no existe)')
   union all
+  -- EL ESPERADO DE ESTA FILA CAMBIÓ CON D-118 (01/12/2026), y hay que decir de
+  -- dónde sale el texto nuevo. La condición ya no autoriza por el vínculo
+  -- solo: pide el rol de cada lado, y la recrea la migración
+  -- 20261201070000_rol_en_la_asignacion. Esta fila se mantiene fijando el
+  -- TEXTO COMPLETO, como las otras cuatro de este bloque, y no se estrecha a
+  -- propiedades: el caso N16 de tests/base/prueba-validacion-usuario-rol.py es
+  -- un desvío que afloja esta regla para que deje ver las de los compañeros, y
+  -- lo que lo caza es justo la comparación del texto. Estrecharla habría
+  -- movido esa cobertura a otro fichero, que cuesta más de lo que aclara.
+  --   CÓMO SE OBTUVO EL ESPERADO, sin copiarlo de la salida de lo que se
+  --   valida: el motor reescribe lo que se le da —añade paréntesis en cada
+  --   comparación— y con `search_path = pg_catalog`, el de esta validación,
+  --   cualifica las funciones con su esquema. Las dos reglas se comprobaron el
+  --   01/12/2026 creando una política de la MISMA forma sobre una tabla de
+  --   ensayo APARTE, dentro de una transacción deshecha, y leyendo su
+  --   rendering. Si algún día el motor normalizara de otro modo, esta fila
+  --   diría FALLA: es el aviso correcto, porque significa que el texto ya no es
+  --   el que se revisó.
+  --   Las propiedades que D-118 exige además —que la forma vieja ya NO esté y
+  --   que haya tres roles y dos lados— las fija la validación de su propia
+  --   migración, con cuatro filas. Las dos esperan el mismo estado: si
+  --   discreparan, una se pondría roja, que es la señal y no el defecto.
   select 10, 'regla permisiva asignacion_por_rol',
-         'permisiva · SELECT · authenticated · (((( SELECT auth.uid() AS uid) = consultor_id) OR (( SELECT auth.uid() AS uid) = supervisor_id)) OR public.tengo_rol(''direccion''::text)) · (nada)',
+         'permisiva · SELECT · authenticated · (public.tengo_rol(''direccion''::text) OR '
+         '(public.tengo_rol(''consultor''::text) AND (consultor_id = ( SELECT auth.uid() AS uid))) OR '
+         '(public.tengo_rol(''supervisor''::text) AND (supervisor_id = ( SELECT auth.uid() AS uid)))) · (nada)',
          coalesce((select clase || ' · ' || orden || ' · ' || roles || ' · ' || usando || ' · ' || al_escribir
                    from pol where tabla = 'asignacion' and polname = 'asignacion_por_rol'), '(no existe)')
   union all

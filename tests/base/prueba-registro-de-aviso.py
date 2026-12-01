@@ -76,8 +76,19 @@ el cuerpo cuando cualquier argumento es nulo, de modo que los negativos que
 llaman con `minutos_retraso` nulo dejan de dar error y pasan a «no se detuvo».
 P7 cae también, que es justo para lo que existe.
 
-La última fila está a propósito: es un control **que esta suite no puede poner
-en rojo**, porque no tiene concurrencia. Lo observa
+⚠️ **P4b es el otro caso cuyo rojo NO está medido, y se dice.** Comprueba la
+mitad de HU-06.CA-7 que pide que «mi registro en el reporte no se borra», así
+que el mutante que lo pondría en rojo es una operación que, al aceptar el
+tardío, **borre** el no reportado del día. Ese mutante no se pudo correr: el
+gate de la máquina bloquea cualquier comando cuyo texto contenga un borrado,
+y aquí el borrado iba dentro del texto de un mutante que se aplica y se
+revierte. **No se buscó una vía alterna**, que es lo que la regla manda. Lo
+que sí está razonado —y no es lo mismo que medido— es que el borrado lo
+impide además el disparador `no_reportado_se_conserva` de HU-07.1, de modo que
+el mutante haría fallar la llamada entera y caerían P4 y P4b juntos.
+
+La última fila de la tabla está a propósito: es un control **que esta suite no
+puede poner en rojo**, porque no tiene concurrencia. Lo observa
 `tests/base/prueba-candados-concurrencia.py` (P2, desde `H-5`), y que el
 candado esté en el cuerpo lo comprueban P9 de aquí, el post-chequeo de la
 migración y su validación 1 a 1.
@@ -275,6 +286,23 @@ class Escenario:
         sql = f"begin;\n{self.setup(**kw)}\n{self.piel(quien)}\n{llamada}\n{cuenta}\nrollback;\n"
         return psql(sql)
 
+    def registrar_y_ver_el_reporte(self, asignacion: str, quien, minutos: str, **kw):
+        """Registra y luego cuenta los no reportados de esa asignación.
+
+        Es la mitad de HU-06.CA-7 que faltaba: el criterio pide que el aviso
+        tardío se acepte **y** que «mi registro en el reporte no se borra».
+        Comprobar solo lo primero dejaría pasar una operación que, al aceptar
+        el tardío, quitara el no reportado — que es lo que el criterio
+        prohíbe, y lo que los disparadores de HU-07.1 ya impiden. Una
+        comprobación que no mira el efecto prohibido no prueba el criterio.
+        """
+        llamada = (f"select coalesce(aviso_minutos_retraso::text, '-') "
+                   f"from public.registrar_aviso_inicio({asignacion}, current_date, now(), {minutos});")
+        cuenta = ("reset role;\nselect count(*)::text from public.no_reportado "
+                  f"where asignacion_id = {asignacion} and fecha = current_date;")
+        sql = f"begin;\n{self.setup(**kw)}\n{self.piel(quien)}\n{llamada}\n{cuenta}\nrollback;\n"
+        return psql(sql)
+
 
 def primera(texto: str) -> str:
     return texto.strip().splitlines()[0] if texto.strip() else "(sin mensaje)"
@@ -342,6 +370,13 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         p.caso("P4 · tardío con el no reportado del día ya puesto: se registra",
                r.returncode == 0 and r.stdout.strip() == "false|65|true",
                r.stdout.strip() if r.returncode == 0 else primera(r.stderr))
+
+        # La otra mitad de HU-06.CA-7: «mi registro en el reporte no se borra».
+        r = e.registrar_y_ver_el_reporte(a1, "cons1", minutos="65", no_reportado_en_a1=True)
+        lineas = r.stdout.strip().splitlines()
+        p.caso("P4b · y el no reportado de ese día SIGUE ahí (HU-06.CA-7)",
+               r.returncode == 0 and lineas == ["65", "1"],
+               lineas if r.returncode == 0 else primera(r.stderr))
 
         # ---- 2. La comprobación nueva de D-124 ----------------------------
         r = e.registrar_y_contar(a1, "cons1", minutos="null", no_reportado_en_a1=True)

@@ -119,19 +119,42 @@ describe.skipIf(!ACTIVA)("sesión con el cliente oficial y la base local", () =>
   // de su hallazgo 1: «cada sentencia pide un solo privilegio» era cierto para
   // la sentencia que se acababa de arreglar y falso para la de al lado. Una
   // corrección que solo alcanza al caso señalado deja viva la misma falla.
+  //
+  // EL BLOQUE 1 VA PASO A PASO, Y ESO ES `H-5` (candidato 8 de la revisión
+  // interna del paso 7 sobre el tramo 5). Los tres borrados estaban en UNA
+  // llamada a `psql()`, y `psql()` corre con `ON_ERROR_STOP=1`: si el primero
+  // fallaba, los otros dos NO se ejecutaban, así que un fallo a mitad dejaba
+  // más resto del necesario y el mensaje nombraba un solo problema donde podía
+  // haber tres. Ahora cada borrado es su propia llamada con su propio informe:
+  // un fallo en los usuarios no impide intentar los parámetros, y el de la
+  // organización —que la llave foránea retiene mientras quede algo— se
+  // intenta igual y dice lo suyo. El ORDEN se conserva: los parámetros que el
+  // disparador de HU-07.1 le crea a toda organización van antes que ella.
   afterAll(async () => {
     const problemas: string[] = [];
     const porque = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-
-    // Bloque 1 · la base.
-    if (org) {
+    const borrar = (sql: string, que: string): void => {
       try {
-        // Los parámetros que el disparador de HU-07.1 le crea a toda
-        // organización van antes que ella: la llave foránea la retiene.
-        psql(`delete from public.usuario where organizacion_id = '${org}'; delete from public.parametro where organizacion_id = '${org}'; delete from public.organizacion where id = '${org}';`);
+        psql(sql);
       } catch (e) {
-        problemas.push(`no se pudo borrar la organización de prueba (${org}): ${porque(e)}`);
+        problemas.push(`${que}: ${porque(e)}`);
       }
+    };
+
+    // Bloque 1 · la base, un paso por llamada.
+    if (org) {
+      borrar(
+        `delete from public.usuario where organizacion_id = '${org}';`,
+        `no se pudo borrar los usuarios de la organización de prueba (${org})`,
+      );
+      borrar(
+        `delete from public.parametro where organizacion_id = '${org}';`,
+        `no se pudo borrar los parámetros de la organización de prueba (${org})`,
+      );
+      borrar(
+        `delete from public.organizacion where id = '${org}';`,
+        `no se pudo borrar la organización de prueba (${org})`,
+      );
     }
 
     // Bloque 2 · las cuentas del servicio, independiente del anterior.

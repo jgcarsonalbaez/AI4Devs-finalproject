@@ -5,7 +5,7 @@ import re
 import sys
 
 ENTRAN = {
-    "H-1", "H-2", "H-3", "H-4", "H-5", "H-6",
+    "H-1", "H-2", "H-3", "H-4", "H-5",
     "HU-01.1", "HU-01.2", "HU-01.3", "HU-01.6",
     "HU-02.1", "HU-02.2", "HU-02.4",
     "HU-03.1", "HU-03.2", "HU-03.3",
@@ -13,7 +13,7 @@ ENTRAN = {
     "HU-07.1", "HU-07.2", "HU-07.3", "HU-07.4", "HU-07.5",
 }
 
-# Ajustes declarados en la sección 3 del recorte v6: mueven criterios aunque el ticket entre
+# Ajustes declarados en la sección 3 del recorte v5: mueven criterios aunque el ticket entre
 AJUSTE_FUERA = {"HU-01.CA-11", "HU-07.CA-20"}
 AJUSTE_PARTE = {"HU-07.CA-10", "HU-07.CA-15"}
 

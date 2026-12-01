@@ -61,9 +61,9 @@ si:
 
 ## Qué cambió frente al original
 
-De los **83** archivos, **48** son copia exacta de su origen, **28** están neutralizados, **1** es
-derivado y **6 se escribieron aquí**. La columna «Estado» de la tabla dice cuál es cuál, y la suma
-se comprueba contándola: 48 + 28 + 1 + 6 = 83.
+De los **84** archivos, **48** son copia exacta de su origen, **28** están neutralizados, **1** es
+derivado y **7 se escribieron aquí**. La columna «Estado» de la tabla dice cuál es cuál, y la suma
+se comprueba contándola: 48 + 28 + 1 + 7 = 84.
 
 > **Corrección del 30/11/2026, y es del propio índice.** El **recorte v5** estaba marcado «idéntica»
 > y **no existe en el espacio de trabajo privado**, que llega hasta la v4: comprobado ese día
@@ -74,7 +74,8 @@ se comprueba contándola: 48 + 28 + 1 + 6 = 83.
 
 - **«Escrita en el repositorio»** es un estado nuevo del 30/11/2026, y dice justo lo que parece: el
   archivo **no viene del espacio de trabajo privado**, se redactó en el repositorio. Son el PRD v9,
-  los tickets v5 y v6, los recortes v5 y v6, y el cruce del recorte. Se marca así en vez de
+  los tickets v5 y v6, los recortes v5 y v6, y las **dos** versiones del cruce del recorte: la que
+  verificó los tickets v5 y la v6, que es la que entiende `H-6`. Se marca así en vez de
   «idéntica» porque «idéntica» afirma
   que coincide con un origen, y aquí no hay tal origen: ponerlo sería afirmar una identidad
   inexistente. Si alguna vez se lleva al espacio de trabajo, la fila pasa a «idéntica».
@@ -153,7 +154,8 @@ seguimiento diario de trabajo. El avance del día se ve en los commits y en los 
 | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v4.md` | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261118-v4.md` | `837c1d666419` | idéntica |
 | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261130-v5.md` | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261130-v5.md` | `dd38693b420f` | **escrita en el repositorio** |
 | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261130-v6.md` | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261130-v6.md` | `f1722689bab3` | **escrita en el repositorio** |
-| `05-Tickets/verificar-cruce-recorte.py` | `05-Tickets/verificar-cruce-recorte.py` | `6406a7dd7989` | **escrita en el repositorio** |
+| `05-Tickets/verificar-cruce-recorte-20261130-v6.py` | `05-Tickets/verificar-cruce-recorte-20261130-v6.py` | `c094c997bfff` | **escrita en el repositorio** |
+| `05-Tickets/verificar-cruce-recorte.py` | `05-Tickets/verificar-cruce-recorte.py` | `8af0cd0c2689` | **escrita en el repositorio** |
 | `05-Tickets/verificar-tickets.py` | `05-Tickets/verificar-tickets.py` | `518dd23458e4` | idéntica |
 | `06-Spec-viva/HU-01.6-comprobacion-documental-20261118-v1.md` | `06-Spec-viva/HU-01.6-comprobacion-documental-20261118-v1.md` | `72a8c654e207` | idéntica |
 | `06-Spec-viva/HU-01.6-prueba-local-20261118-v1.md` | `06-Spec-viva/HU-01.6-prueba-local-20261118-v1.md` | `300e2df41965` | idéntica |

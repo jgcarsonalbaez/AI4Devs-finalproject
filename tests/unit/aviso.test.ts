@@ -17,11 +17,21 @@
 // HU-07.1 (tramo 6). Quién lo lee y con qué fecha rige lo decide HU-07.2, y se
 // prueba en `tests/unit/no-reportado.test.ts`.
 //
-// ESTOS 58 CASOS SON ADEMÁS LA RED DE UN REFACTOR: en HU-07.2 el módulo pasó a
-// exportar cuatro primitivas de fecha —`diaEnZona`, `diaBienEscrito`,
+// LOS 58 CASOS QUE HABÍA EN HU-07.2 FUERON LA RED DE UN REFACTOR: el módulo
+// pasó a exportar cuatro primitivas de fecha —`diaEnZona`, `diaBienEscrito`,
 // `vigenciaEn` y `esDiaLaborable`— y `diaDeLaAsignacion` y `motivoDe` quedaron
-// escritas sobre ellas. Ninguno de estos casos cambió, a propósito: que sigan
-// en verde es lo que prueba que el comportamiento no se movió.
+// escritas sobre ellas. Ninguno de esos 58 cambió entonces, a propósito: que
+// siguieran en verde es lo que probó que el comportamiento no se movió.
+//
+// HOY SON 66, Y DOS DE ELLOS SÍ CAMBIARON (hallazgos 7 y 8 —MEDIO— de la
+// revisión interna del paso 7, 30/11/2026). Esta cabecera decía «ESTOS 58
+// CASOS» y «ninguno de estos casos cambió» en el commit que reescribió **N32 y
+// P29** para mover el piso del año a su propia puerta; el 58 se corrigió en el
+// readme y en dos sitios de la especificación, y se quedó justo aquí, en el
+// fichero que se estaba editando. Y la cuenta de primitivas exportadas es
+// **cinco** desde esa misma ronda: la quinta es `diaParaCalculo`, y su único
+// consumidor de fuera del módulo es este fichero de pruebas — está dicho en la
+// cabecera de `lib/aviso/regla.ts`, con por qué se deja así.
 import { describe, expect, it } from "vitest";
 import {
   type Asignacion,
@@ -224,8 +234,9 @@ describe("una fecha imposible no pasa la comprobación de escritura", () => {
   // tablas ya no llega**: D-122 puso un CHECK de rango de año en las cinco
   // columnas `date` el 30/11/2026, así que este caso prueba la defensa en
   // profundidad —la entrada que no venga de la base— y no un dato traíble.
-  // Mientras ese CHECK no existió, sí era traíble. Y es PEOR que el borde de abajo, por una razón que el
-  // hallazgo no nombra y sí mide esta prueba: **el orden textual se rompe**.
+  // Mientras ese CHECK no existió, sí era traíble. Y es PEOR que el borde de
+  // abajo, por una razón que el hallazgo no nombra y sí mide esta prueba:
+  // **el orden textual se rompe**.
   // `'10000-01-01' < '2026-01-01'` es `true` en JavaScript, cuando el año
   // 10000 es POSTERIOR. Así que si se ampliara la forma a cinco dígitos, las
   // siete comparaciones de texto darían una respuesta EQUIVOCADA en silencio
@@ -243,9 +254,16 @@ describe("una fecha imposible no pasa la comprobación de escritura", () => {
     // y NO afirma que la fecha esté mal escrita.
     expect(() => diaBienEscrito("10000-01-01", "del inicio")).toThrow(/cuatro dígitos/);
     expect(() => diaBienEscrito("10000-01-01", "del inicio")).not.toThrow(/forma AAAA-MM-DD/);
-    // El borde de arriba que sí vale pasa, y es el control de este caso: si el
-    // rechazo se escribiera por longitud de la cadena en vez de por dígitos del
-    // año, esto también fallaría.
+    // El borde de arriba que sí vale pasa. Es el control del BORDE —que el
+    // techo no se coma el último año válido—, y nada más.
+    //
+    // ESTA LÍNEA DECÍA MÁS DE LO QUE HACE (hallazgo 9 —MEDIO— de la revisión
+    // interna del paso 7, 30/11/2026): afirmaba que «si el rechazo se
+    // escribiera por longitud de la cadena en vez de por dígitos del año, esto
+    // también fallaría», y no es cierto. `9999-12-31` tiene DIEZ caracteres y
+    // `10000-01-01` tiene ONCE, así que un rechazo por longitud separa las dos
+    // exactamente igual que el rechazo por año: este caso pasaría con los dos
+    // criterios y no distingue ninguno. La aserción vale; la razón no valía.
     expect(diaBienEscrito("9999-12-31", "del fin")).toBe("9999-12-31");
   });
 });

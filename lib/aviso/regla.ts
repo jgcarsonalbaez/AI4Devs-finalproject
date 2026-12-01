@@ -21,12 +21,28 @@
 //     Quién lo lee y con qué fecha rige lo decide HU-07.2, en
 //     `lib/no-reportado/regla.ts`.
 //
-// CUATRO PIEZAS SE EXPORTAN PARA HU-07.2, y no es conveniencia: su regla de
+// CINCO PIEZAS SE EXPORTAN, Y LA QUINTA NO ES COMO LAS OTRAS CUATRO.
+//
+// Las cuatro primeras van para HU-07.2, y no es conveniencia: su regla de
 // clasificación tiene las mismas condiciones de fecha que esta —el día en una
 // zona, la vigencia, el día laborable, la fecha comprobada antes de compararla
 // como texto— y escribirlas dos veces sería tener la regla en dos sitios, que
 // es justo lo que la cabecera de arriba promete que no pasa. Son `diaEnZona`,
-// `diaBienEscrito`, `vigenciaEn` y `esDiaLaborable`. Si aparece un tercer
+// `diaBienEscrito`, `vigenciaEn` y `esDiaLaborable`.
+//
+// LA QUINTA ES `diaParaCalculo`, Y SU ÚNICO CONSUMIDOR DE FUERA SON LAS
+// PRUEBAS (hallazgo 8 —MEDIO— de la revisión interna del paso 7, 30/11/2026;
+// comprobado el 30/11/2026: solo la importa `tests/unit/aviso.test.ts`, ningún
+// módulo de `lib/` ni de `app/`). Se exportó en la ronda 3 para poder fijar el
+// piso del año con los casos N32 y P29 directamente sobre su puerta, y eso es
+// **ensanchar la superficie pública para poder probar**: queda dicho, porque un
+// `export` que solo usan las pruebas se lee como parte del contrato del módulo
+// y no lo es. Se deja así por corrección mínima —probarla a través de
+// `diaDeLaSemana` e `instanteDe` perdería las dos mutaciones distintas que N32
+// y P29 discriminan—, y la salida, si aparece un tercer consumidor de verdad,
+// es la misma que para las otras: su propio módulo de fechas.
+//
+// Si aparece un tercer
 // consumidor, estas primitivas se ganan su propio módulo de fechas; con dos,
 // moverlas costaría más que lo que aclara.
 //
@@ -290,14 +306,32 @@ function esBisiesto(anio: number): boolean {
  */
 export function diaBienEscrito(fecha: string, cual: string): string {
   // El año largo se reconoce ANTES de la forma, porque si no cae en el error de
-  // forma y ese mensaje sería falso: `10000-01-01` existe en el calendario y la
-  // base la produce. Se mira el año, no la longitud de la cadena, para que el
-  // rechazo no dependa de cuántos caracteres tenga el resto.
+  // forma y ese mensaje sería falso: `10000-01-01` existe en el calendario y
+  // hasta D-122 la base la producía. Se mira el año y no la longitud de la
+  // cadena, porque la longitud no distingue nada: `9999-12-31` también tiene
+  // diez caracteres.
+  //
+  // LÍMITE DE ESTE RECONOCIMIENTO, Y HAY QUE DECIRLO (hallazgo 10 —MEDIO— de la
+  // revisión interna del paso 7, 30/11/2026). `FECHA_ANIO_LARGO` exige `\d{2}`
+  // en mes y día, así que **solo llegan aquí los años largos BIEN PUNTUADOS**:
+  // `10000-1-1` no casa y cae en el error genérico de forma, con su mensaje
+  // —medido el 30/11/2026—. El comentario anterior decía que el rechazo «no
+  // depende de cuántos caracteres tenga el resto», y sí depende: del mes y del
+  // día con dos dígitos. Se acepta así porque el relleno de ceros es
+  // obligatorio en todo este módulo y una fecha sin él ya está mal escrita, de
+  // modo que «no tiene la forma AAAA-MM-DD» es cierto para ella; lo que no
+  // valía era la frase que prometía más.
   const largo = FECHA_ANIO_LARGO.exec(fecha);
   if (largo) {
     throw new Error(
+      // NO se afirma que el calendario la admita: aquí solo se ha mirado el
+      // año. `10000-13-45` llega a este mensaje y el calendario NO la admite
+      // —mes 13, día 45—, así que decir «aunque el calendario la admita» sería
+      // afirmar de ese dato algo falso (hallazgo 14 —MEDIO— de la revisión
+      // interna del paso 7). El año basta para detenerse, y el resto no se
+      // comprueba porque ya no hace falta.
       `La fecha «${fecha}» ${cual} tiene el año ${largo[1]}, que no cabe en cuatro dígitos. `
-      + `No se acepta aunque el calendario la admita y la base pueda guardarla: estas fechas se `
+      + `Con eso se detiene, sin comprobar si además el mes y el día existen: estas fechas se `
       + `comparan como texto, y en texto «${fecha}» resulta ANTERIOR a una fecha de cuatro `
       + `dígitos, cuando es posterior. Responder con ese orden sería dar una respuesta `
       + `equivocada en silencio. No se repara: se detiene.`,
@@ -412,12 +446,19 @@ export function diaParaCalculo(fecha: string, cual: string): string {
 
 /** Día de la semana de una fecha, de 1 (lunes) a 7 (domingo). No depende de ninguna zona. */
 function diaDeLaSemana(fecha: string): number {
-  // Pasa por `diaBienEscrito` y no por `FECHA_VALIDA` a secas: `Date.UTC`
+  // Pasa por `diaParaCalculo` y no por `FECHA_VALIDA` a secas: `Date.UTC`
   // REPARA el día imposible —«2026-02-31» se vuelve el 3 de marzo— y esta
   // función devolvía entonces el día de la semana de OTRA fecha, sin avisar.
   // Una respuesta equivocada es peor que un fallo, y una garantía que una
   // función hermana se salta no es una garantía (caso N31; hallazgo 2 de la
   // ronda 1 de Thibaut sobre el tramo 7, 30/11/2026).
+  //
+  // Es `diaParaCalculo` —`diaBienEscrito` MÁS el piso del año— porque esta es
+  // una de las dos que calculan con `Date.UTC`, y ese piso es suyo y no de las
+  // siete que comparan texto. *Este comentario decía `diaBienEscrito` y seguía
+  // diciéndolo en el commit que puso aquí la otra puerta, a una línea de la
+  // llamada que cambió: hallazgo 1 —ALTO— de la revisión interna del paso 7,
+  // 30/11/2026.*
   const m = FECHA_VALIDA.exec(diaParaCalculo(fecha, "del día de la semana"));
   if (!m) throw new Error(`La fecha «${fecha}» no tiene la forma AAAA-MM-DD.`);
   const domingoCero = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).getUTCDay();
@@ -466,8 +507,10 @@ export function esDiaLaborable(asignacion: Asignacion, dia: string): boolean {
  * primera. Así cada asignación tiene cada día un solo inicio y un solo fin.
  */
 function instanteDe(fecha: string, hora: string, zona: string): Date {
-  // Igual que `diaDeLaSemana`: por `diaBienEscrito`, porque el `Date.UTC` de
-  // abajo repararía el día imposible y daría el instante de otro día.
+  // Igual que `diaDeLaSemana`: por `diaParaCalculo` —la puerta de las dos que
+  // calculan, con el piso del año—, porque el `Date.UTC` de abajo repararía el
+  // día imposible y daría el instante de otro día. *También decía
+  // `diaBienEscrito`; mismo hallazgo 1 que el de `diaDeLaSemana`.*
   const f = FECHA_VALIDA.exec(diaParaCalculo(fecha, "del instante pedido"));
   if (!f) throw new Error(`La fecha «${fecha}» no tiene la forma AAAA-MM-DD.`);
   const h = HORA_VALIDA.exec(hora);
@@ -576,10 +619,16 @@ function avisoDeHoy(asignacion: Asignacion, avisos: AvisoDelDia[], ahora: Date):
  * inicio: no hay condición de «ya empezó».
  *
  * NO SIEMPRE DEVUELVE UN BOOLEANO: lanza, con mensaje propio y nombrando el
- * campo, si el inicio, el fin o la fecha de un aviso de esa asignación no
- * tienen la forma AAAA-MM-DD. Está en la cabecera de `diaBienEscrito`, con su
- * radio declarado; se dice también aquí porque esta es la función exportada y
- * quien la llame no lee las privadas. Casos N23, N24, N25 y N26.
+ * campo, si el inicio, el fin o la fecha de un aviso de esa asignación **no
+ * pasan `diaBienEscrito`**, y eso son TRES motivos con tres mensajes: el año no
+ * cabe en cuatro dígitos, la cadena no tiene la forma AAAA-MM-DD, o la tiene y
+ * el día no existe en el calendario. *Decía solo «no tienen la forma
+ * AAAA-MM-DD», que es uno de los tres: el calendario entró en la ronda 1 y el
+ * techo del año en la ronda 3, y esta cabecera no los recogió —hallazgo 13
+ * —MEDIO— de la revisión interna del paso 7, 30/11/2026—.* Está en la cabecera
+ * de `diaBienEscrito`, con su radio declarado; se dice también aquí porque esta
+ * es la función exportada y quien la llame no lee las privadas. Casos N23, N24,
+ * N25, N26 y N33, y P28 a N31 para el calendario.
  */
 export function estaPendiente(asignacion: Asignacion, avisos: AvisoDelDia[], ahora: Date): boolean {
   return motivoDe(asignacion, avisos, ahora) === null;

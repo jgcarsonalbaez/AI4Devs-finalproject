@@ -232,14 +232,26 @@ export function parametroVigente(
  * motivo, el suyo, y no la lista de todo lo que se cumpla por ahí.
  *
  * NO SIEMPRE DEVUELVE UNA CLASIFICACIÓN: lanza, con mensaje propio y nombrando
- * el campo, en SEIS casos. Los tres primeros los declaraba ya; los otros tres
- * FALTABAN, y los añadió la revisión interna del tramo 7 (30/11/2026) —una
- * cabecera que dice «qué devuelve en todo su dominio» y se queda corta es peor
- * que no tenerla, porque se lee como completa:
+ * el campo, en SEIS FAMILIAS de caso —y las tres primeras se descomponen en
+ * tres motivos cada una, con mensaje distinto, así que «seis» cuenta por dónde
+ * entra el dato y no por cuántos mensajes hay—. Las tres primeras familias las
+ * declaraba ya; las otras tres FALTABAN, y las añadió la revisión interna del
+ * tramo 7 (30/11/2026) —una cabecera que dice «qué devuelve en todo su dominio»
+ * y se queda corta es peor que no tenerla, porque se lee como completa:
  *
- *   1. El inicio o el fin de la asignación no tienen la forma AAAA-MM-DD.
- *   2. La fecha de uno de sus avisos no tiene esa forma.
- *   3. La fecha de uno de sus no reportados tampoco.
+ *   1. El inicio o el fin de la asignación **no pasan `diaBienEscrito`**, que
+ *      son TRES motivos distintos y con tres mensajes distintos, no uno:
+ *      *(a)* el año no cabe en cuatro dígitos —el techo—, *(b)* la cadena no
+ *      tiene la forma AAAA-MM-DD, o *(c)* la tiene pero el día **no existe en
+ *      el calendario** (el 31 de febrero). *Este punto decía solo «no tienen la
+ *      forma AAAA-MM-DD», y con eso se quedaba corto en los otros dos: el
+ *      techo entró en la ronda 3 y el calendario en la ronda 1, y la
+ *      enumeración no los recogió — hallazgo 13 —MEDIO— de la revisión interna
+ *      del paso 7, que nombró el techo; el calendario faltaba desde antes y
+ *      sale al corregirlo. El piso del año NO entra aquí: vive en
+ *      `diaParaCalculo`, y esta regla solo compara texto.*
+ *   2. La fecha de uno de sus avisos, por los mismos tres motivos.
+ *   3. La fecha de uno de sus no reportados, por los mismos tres.
  *   4. `horaInicio` u `horaFin` no tienen la forma HH:MM o HH:MM:SS.
  *   5. `zonaHorariaDelCliente` no es un nombre de zona que el entorno conozca,
  *      o `ahora` no es una fecha válida — dos mensajes distintos desde la

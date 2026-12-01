@@ -155,6 +155,11 @@ quién lo lee lo decide HU-07.2, en `lib/no-reportado/regla.ts`. Pruebas:
 exportan —`diaEnZona`, `diaBienEscrito`, `vigenciaEn` y `esDiaLaborable`— porque la regla de
 clasificación de `no-reportados` tiene las mismas condiciones de fecha y escribirlas dos veces
 sería tener la regla en dos sitios, que es justo lo que este requisito promete que no pasa.
+*Y una quinta, `diaParaCalculo`, se exporta desde la ronda 3 **solo para las pruebas**: ningún
+módulo de `lib/` ni de `app/` la importa, únicamente `tests/unit/aviso.test.ts` (comprobado el
+30/11/2026). Ensanchar la superficie pública para poder probar queda **dicho y no escondido**
+—hallazgo 8 —MEDIO— de la revisión interna del paso 7—, con su razón y su salida en la cabecera de
+`lib/aviso/regla.ts`.*
 `diaDeLaAsignacion` y `motivoDe` quedaron escritas sobre ellas. La regla del aviso sigue siendo la
 única que decide lo suyo: lo compartido son las primitivas de fecha, no las decisiones.
 

@@ -28,9 +28,17 @@ quedaron cortas:
 De ahí las dos cosas que este script hace y que el bash no hacía:
 
   · **Mira POR QUÉ falló**, no si falló. Lee el informe JSON de `vitest` y
-    exige un caso en estado `failed` cuyo nombre completo empiece por el del
-    bloque de la guardia. Un fallo de carga no produce ese caso, así que ya no
+    exige un caso en estado `failed` que **PERTENEZCA** al bloque de la guardia
+    —su `ancestorTitles[0]`, el `describe` de primer nivel, es exactamente el
+    nombre de la guardia—. Un fallo de carga no produce ese caso, así que ya no
     cuenta como prueba de nada.
+    *Decía «cuyo nombre completo empiece por el del bloque de la guardia», que
+    es la semántica del DEFECTO que cerró el hallazgo 1 —ALTO— de la ronda 3 de
+    Thibaut el 30/11/2026: un prefijo no demuestra pertenencia, y un bloque
+    llamado «<guardia> auxiliar» que fallara por cualquier otra razón contaba
+    como la guardia. La frase sobrevivió a la corrección, a cien líneas del
+    comentario nuevo que ya decía «PERTENENCIA, no prefijo» (hallazgo 5 —ALTO—
+    de la revisión interna del paso 7). Caso N10.*
   · **Encuentra las suites RECURSIVAMENTE.** El glob `tests/integration/*.test.ts`
     era de un solo nivel, y `vitest.config.ts` declara
     `tests/integration/**/*.test.ts`: una suite en un subdirectorio la corría
@@ -39,7 +47,15 @@ De ahí las dos cosas que este script hace y que el bash no hacía:
 
 Qué recibe y qué devuelve
 -------------------------
-No toma argumentos. Lee las suites de `tests/integration/` y las corre una a
+Acepta **un** argumento, opcional: `--raiz <ruta>` o `--raiz=<ruta>`, el árbol
+donde buscar las suites; por omisión, el repositorio. Existe para que este
+control se pueda probar (ver el comentario de `RAIZ`). Cualquier otro argumento
+detiene el control con nuestro mensaje, en vez de ignorarse.
+*Esta línea decía «No toma argumentos», y lo decía en el mismo commit que
+convirtió `--raiz` en un argumento validado — hallazgo 5 —ALTO— de la revisión
+interna del paso 7, 30/11/2026.*
+
+Lee las suites de `tests/integration/` y las corre una a
 una con `CT_INTEGRACION_EXIGIDA=1` y **sin** `CT_BASE_LOCAL`, que es el estado
 en el que toda guardia tiene que hacer fallar a su suite.
 
@@ -70,14 +86,45 @@ from pathlib import Path
 #  — un traceback del intérprete en un fichero cuya cabecera promete que todos
 #  los mensajes, de éxito y de error, son nuestros. El código de salida era 1,
 #  que es el correcto; lo que faltaba era decir qué pasó.
+#
+#  Y LA CORRECCIÓN DE ESO DEJÓ UN DEFECTO PEOR, que cerró el hallazgo 6 —MEDIO—
+#  de la revisión interna del paso 7 (30/11/2026): preguntaba
+#  `if "--raiz" in sys.argv`, que reconoce la bandera SEPARADA y nada más, así
+#  que `--raiz=/ruta` no se reconocía y el control **salía con 0 midiendo el
+#  repositorio**. Es peor que el `IndexError`, porque un traceback se ve y un
+#  cero no, y porque el mensaje de arriba prometía justo lo contrario: «no voy a
+#  mirar el repositorio por omisión cuando me pediste otro árbol».
+#
+#  LA CAUSA NO ERA LA FORMA CON `=`: ERA IGNORAR EN SILENCIO LO QUE NO SE
+#  ENTIENDE. Añadir solo esa forma dejaría que un `--raíz` con tilde o un
+#  `-raiz` volvieran a medir el árbol equivocado sin decirlo — la misma familia,
+#  esperando. Por eso el análisis es exhaustivo: se aceptan las dos formas de
+#  `--raiz` y **cualquier otro argumento detiene el control**. Es el control F4
+#  del charter aplicado a los argumentos: ante un dato que no entiende, una
+#  operación se detiene, no adivina. Casos N12 a N16 y P5.
 RAIZ = Path(__file__).resolve().parents[1]
-if "--raiz" in sys.argv:
-    _i = sys.argv.index("--raiz") + 1
-    if _i >= len(sys.argv) or sys.argv[_i].startswith("--"):
-        sys.exit("ERROR: «--raiz» necesita una ruta detrás. Sin ella no sé dónde buscar las "
-                 "suites, y no voy a mirar el repositorio por omisión cuando me pediste otro "
-                 "árbol: eso mediría algo distinto de lo que se pidió.")
-    RAIZ = Path(sys.argv[_i]).resolve()
+_FALTA_RUTA = ("ERROR: «--raiz» necesita una ruta detrás. Sin ella no sé dónde buscar las "
+               "suites, y no voy a mirar el repositorio por omisión cuando me pediste otro "
+               "árbol: eso mediría algo distinto de lo que se pidió.")
+_pendientes = sys.argv[1:]
+while _pendientes:
+    _arg = _pendientes.pop(0)
+    if _arg == "--raiz":
+        # El valor no puede ser otra bandera: `--raiz --otra` es una ruta que
+        # falta, no una ruta llamada «--otra».
+        if not _pendientes or _pendientes[0].startswith("-"):
+            sys.exit(_FALTA_RUTA)
+        RAIZ = Path(_pendientes.pop(0)).resolve()
+    elif _arg.startswith("--raiz="):
+        _valor = _arg[len("--raiz="):]
+        if not _valor:
+            sys.exit(_FALTA_RUTA)
+        RAIZ = Path(_valor).resolve()
+    else:
+        sys.exit(f"ERROR: no entiendo el argumento «{_arg}». Este control solo acepta «--raiz "
+                 "<ruta>» o «--raiz=<ruta>». No sigo adelante ignorándolo: si lo ignorara "
+                 "mediría el repositorio mientras tú crees que mediste otro árbol, y ese es "
+                 "exactamente el fallo que esta comprobación existe para no cometer.")
 CARPETA = RAIZ / "tests" / "integration"
 
 # El bloque de la guardia, tal como lo exige la comprobación de forma: al

@@ -62,15 +62,24 @@ def informe(*casos) -> dict:
     del nombre completo con `bloque_de()`, salvo que el par traiga un tercer
     elemento con el bloque explícito.
 
-    LA FORMA, COMPLETA (corregido el 30/11/2026, hallazgo 1 —ALTO— de la ronda
-    3 de Thibaut). La versión anterior emitía SOLO `status` y `fullName`, y su
-    cabecera decía que la forma «se leyó de una corrida real»: se leyó, pero
-    solo las dos claves que el control usaba. Un caso real trae
-    `['ancestorTitles', 'duration', 'failureMessages', 'fullName', 'meta',
-    'status', 'title']` —leído de una corrida de `vitest` 3.2.7 el 30/11/2026—
-    y `ancestorTitles[0]` es el `describe` de primer nivel. Faltando esa clave,
-    **ningún caso de esta batería podía ver el defecto que el control tenía**:
-    el doble daba por cierta la premisa de que el nombre completo bastaba.
+    LAS CLAVES QUE EL CONTROL LEE, NO LA FORMA COMPLETA. Este doble emite
+    CUATRO: `status`, `fullName`, `ancestorTitles` y `title`. Un caso real de
+    `vitest` 3.2.7 trae siete —`['ancestorTitles', 'duration',
+    'failureMessages', 'fullName', 'meta', 'status', 'title']`, leído de una
+    corrida real el 30/11/2026— y uno en estado `skipped` trae seis. Las tres
+    que faltan (`duration`, `failureMessages`, `meta`) **no las mira
+    `guardia_fallada()`**, así que emitirlas no añadiría poder de detección y su
+    ausencia no esconde nada: eso es el límite de este doble, dicho.
+
+    *Esta cabecera se titulaba «LA FORMA, COMPLETA» y la forma no era completa
+    —hallazgo 12 —MEDIO— de la revisión interna del paso 7, 30/11/2026—: una
+    frase universal que es falsa dentro del mismo JSON del que se leyó. El
+    título venía de corregir un defecto real: hasta la ronda 3 el doble emitía
+    SOLO `status` y `fullName`, y por eso **ningún caso de esta batería podía
+    ver el defecto que el control tenía** —daba por cierta la premisa de que el
+    nombre completo bastaba—. Lo que se añadió fue `ancestorTitles`, que es la
+    clave que el control nuevo lee; llamar «completa» a esa forma fue decir más
+    de lo hecho.*
     """
     def entrada(c):
         estado, nombre = c[0], c[1]
@@ -271,6 +280,45 @@ def main() -> int:
              p.returncode == 1 and "ERROR: «--raiz» necesita una ruta" in salida
              and "Traceback" not in salida,
              f"código {p.returncode} y mensaje propio")
+
+    # N14 a N16 y P5 son el hallazgo 6 (MEDIO) de la revisión interna del paso
+    # 7, 30/11/2026, y la causa de fondo es PEOR que el caso que lo destapó: el
+    # análisis preguntaba `if "--raiz" in sys.argv`, que solo reconoce la
+    # bandera SEPARADA, así que `--raiz=/ruta` no se reconocía y el control
+    # **salía con 0 midiendo el repositorio** — peor que el `IndexError` que
+    # N12 y N13 cerraron, porque el traceback al menos se veía. Y la causa que
+    # lo permitía es que el script IGNORABA EN SILENCIO lo que no entendía: con
+    # solo añadir la forma con `=`, un `--raíz` con tilde o un `-raiz`
+    # volverían a medir el árbol equivocado sin decirlo. Por eso ahora todo
+    # argumento que no se entienda detiene el control (control F4 del charter:
+    # una operación que ante un dato que no entiende adivina, en vez de
+    # detenerse, no es aceptable).
+    for bandera, etiqueta, fragmento in (
+        (["--raiz=/tmp/ct-no-existe-jamas"], "N14 «--raiz=ruta» se RECONOCE y mide ese árbol",
+         "no existe"),
+        (["--raiz="], "N15 «--raiz=» sin valor detrás", "ERROR: «--raiz» necesita una ruta"),
+        (["--arbol", "/tmp"], "N16 un argumento que no se entiende", "ERROR: no entiendo"),
+    ):
+        p = subprocess.run([sys.executable, str(CONTROL), *bandera],
+                           capture_output=True, text=True, cwd=RAIZ)
+        salida = p.stdout + p.stderr
+        caso(f"{etiqueta} se detiene con NUESTRO mensaje, no en silencio ni con un traceback",
+             p.returncode == 1 and fragmento in salida and "Traceback" not in salida,
+             f"código {p.returncode} y mensaje propio")
+
+    # P5 es el control de N14, y el que de verdad prueba que la forma con `=`
+    # SE USA: un árbol con `tests/integration/` VACÍO. El control tiene que
+    # decir que ahí no hay ninguna suite —su mensaje de «no paso en vacío»—, y
+    # eso solo puede decirlo si miró ese árbol: el repositorio sí tiene suites,
+    # así que con la bandera ignorada esta salida sería otra.
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "tests" / "integration").mkdir(parents=True)
+        p = subprocess.run([sys.executable, str(CONTROL), f"--raiz={tmp}"],
+                           capture_output=True, text=True, cwd=RAIZ)
+        salida = p.stdout + p.stderr
+        caso("P5 «--raiz=ruta» con un árbol válido mide ESE árbol y no el repositorio",
+             p.returncode == 1 and "no trae ninguna suite" in salida and "Traceback" not in salida,
+             f"código {p.returncode}: vio el árbol vacío que se le pidió")
 
     malos = resultados.count(False)
     print(f"\nprueba-comprobar-guardias: {len(resultados) - malos} de {len(resultados)} "

@@ -98,3 +98,26 @@ python3 tests/harness/prueba-verificar-referencias.py
 ```bash
 python3 tests/harness/prueba-comprobar-guardias.py
 ```
+
+## 9. Cómo se entrega el proyecto final
+
+Esto no es una regla nuestra: es la mecánica que fija el curso en su Lección 3, y **se escribe aquí
+porque hasta el 01/12/2026 vivía solo en la memoria de la sesión**. Un dato de entrega que no está
+en el repositorio no existe el día que haga falta.
+
+- **La entrega oficial es una rama, no un pull request.** La rama se llama
+  `final-project-JC` — el formato exacto que pide el curso es `final-project-[INICIALES]`.
+  ⚠️ **No se abre pull request para entregar.** La regla de la sección 6 —un pull request por
+  tramo— rige la construcción dentro del fork; la entrega al curso no pasa por ahí.
+- **Sin el formulario la entrega no existe.** Se consolida al enviar el formulario de Typeform del
+  curso con la URL directa a esa rama y **el mismo correo del calendario de formación**. La rama
+  empujada, por sí sola, no entrega nada.
+- **El despliegue es OPCIONAL.** Basta una de tres: una URL en funcionamiento, un video de 2 a 3
+  minutos, o acceso al repositorio con credenciales.
+- **No hay que dar accesos:** el fork es público.
+- **Prórroga de hasta 2 semanas**, pedida al TA por WhatsApp **con anticipación**, no después del
+  vencimiento.
+
+**Lo que esto NO decide todavía, y hay que decidir antes de entregar:** de qué punto de
+`feature/entrega-1-JC` sale `final-project-JC` y quién la crea; y la URL del formulario, que no
+está en este repositorio.

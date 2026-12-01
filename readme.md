@@ -40,7 +40,9 @@ Pendiente. La aplicación se despliega en el último tramo, con el ticket H-4, q
 
 ### 0.5. URL o archivo comprimido del repositorio
 
-https://github.com/jgcarsonalbaez/AI4Devs-finalproject — fork del repositorio oficial; rama de la entrega: `feature/entrega-1-JC`. Desde el tramo 2, cada tramo llega a esa rama por su propio pull request (D-90).
+https://github.com/jgcarsonalbaez/AI4Devs-finalproject — fork del repositorio oficial.
+
+**Dos ramas, y no son la misma:** `feature/entrega-1-JC` es la rama donde se construye, y desde el tramo 2 cada tramo llega a ella por su propio pull request (D-90). **La rama que se entrega al curso es `final-project-JC`**, y la entrega se consolida al enviar el formulario de Typeform con su URL: **no se abre pull request para entregar**. La mecánica completa está en `CLAUDE.md`, sección 9.
 
 ---
 

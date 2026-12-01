@@ -1,0 +1,436 @@
+#!/usr/bin/env python3
+"""
+Prueba con datos de la operación de registro del aviso (HU-06.3, tramo 8).
+Origen: openspec/specs/aviso-inicio/spec.md, requisito «Registrar el aviso»
+(HU-06.CA-2, HU-06.CA-13, D-55, D-86, D-118 y **D-124**).
+
+**Qué se prueba aquí, y por qué está partido así.** D-124 dejó el cálculo
+—qué asignación toca, la fecha, la hora y la clasificación— en
+`lib/aviso/regla.ts`, y dejó en la base lo que no es cálculo. Esta prueba
+cubre **solo lo de la base**, que es lo que la operación hace cumplir ella
+misma:
+
+1. Que registre el aviso que le mandan registrar, puntual o tardío.
+2. Que una petición repetida devuelva el aviso ya hecho y no cree otro.
+3. Que rechace un «puntual» cuando ya existe el no reportado de esa
+   asignación y ese día — la comprobación nueva de D-124, la que conserva la
+   garantía de HU-07.CA-20 ahora que el instante se toma antes del candado.
+4. Que solo registre el consultor de la asignación **que conserva el rol**
+   (D-118), con usuario activo y sesión vigente, y nadie más.
+5. Que ante un argumento que no entiende **se detenga con mensaje propio**, en
+   vez de rellenarlo o interpretarlo (control F4).
+
+El cálculo en sí —cuál toca, los seis motivos, los minutos de retraso— se
+prueba en `tests/unit/aviso.test.ts`, que es donde vive. Aquí no se repite.
+
+**Por qué la operación tiene que comprobarlo ella misma, medido.** La función
+es `SECURITY DEFINER` y su dueño es `postgres`, que en esta plataforma tiene
+`rolbypassrls` **verdadero** (medido el 01/12/2026 en la base local: `postgres`
+y `service_role` lo tienen, `authenticated` no). Es decir: **dentro de la
+función las reglas de la base no se aplican**, así que sus propias
+comprobaciones son la ÚNICA capa. Por eso los casos de identidad de la
+sección 3 no son redundantes con las reglas por rol: son lo único que hay.
+Y es también la razón de que la función exista: `authenticated` tiene solo
+`SELECT` en `public.aviso_inicio` y no hay regla permisiva de `INSERT`, así
+que ninguna persona puede insertar un aviso por fuera (medido el mismo día).
+
+**ROJO PRIMERO.** Esta suite se escribió antes de la migración, con la función
+sin existir: **0 de 23** (medido el 01/12/2026), con «function
+public.registrar_aviso_inicio does not exist» en los veinte de comportamiento y
+el catálogo vacío en los tres de límite. Son 9 positivos (P1 a P9) y 14
+negativos (N1 a N14). Eso prueba que la suite llega a la función, no que distinga
+sus comportamientos, así que después de la migración cada control se rompe por
+separado y se declara antes qué caso tiene que caer. La tabla 1 a 1 está al
+final de este comentario.
+
+| Control que se rompe | Casos que deben caer |
+|---|---|
+| Quitar la comprobación del no reportado con «puntual» | N1 |
+| Quitar `consultor_id = auth.uid()` | N2, N3 |
+| Quitar `tengo_rol('consultor')` | N4 |
+| Quitar `es_mi_organizacion(...)` | N5, N6 |
+| Quitar la comprobación de `asignacion` nula | N9 |
+| Quitar la comprobación de `dia` | N11 |
+| Quitar la comprobación de `recibido_en` | N12, N13 |
+| Quitar la comprobación de `minutos_retraso` | N14 |
+| Declarar la función `STRICT` | P1, P4 (y P5 lo dice de frente) |
+| Quitar el `FOR NO KEY UPDATE` | ninguno: esta suite no tiene concurrencia (lo observa tests/base/prueba-candados-concurrencia.py) |
+
+La última fila está a propósito: es un control **que esta suite no puede
+poner en rojo**, y decirlo es parte de la medición. La validación 1 a 1 de la
+migración sí comprueba que el candado esté en el cuerpo.
+
+**Nada queda escrito en la base.** Cada caso corre en una transacción que se
+deshace; es obligatorio aquí, porque un aviso no se puede borrar por diseño
+(HU-06.CA-13). Lo único que se crea de verdad son las cuentas del servicio de
+autenticación, y se quitan al terminar.
+
+Uso:  python3 tests/base/prueba-registro-de-aviso.py
+Sale con 0 si todos los casos dan lo esperado, y con 1 si alguno falla.
+"""
+import json
+import sys
+import uuid
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(RAIZ / "scripts" / "base"))
+from base_local import psql  # noqa: E402
+from api_local import contenido, crear_cuenta, entrar, quitar_cuenta  # noqa: E402
+
+# Quién es quién:
+#   cons1    consultor de a1, con su rol. Es quien registra en los positivos.
+#   cons2    consultor con rol, SIN asignación: el vínculo es lo que le falta.
+#   sup1     supervisor de las tres asignaciones. Ve el aviso, no lo registra.
+#   exrol    consultor de a2 que PERDIÓ el rol: tiene el vínculo y nada más (D-118).
+#   inactivo consultor de a3 con su rol, pero su usuario no está activo.
+#   otra_org consultor con rol y asignación en la otra organización.
+PERSONAS = ("cons1", "cons2", "sup1", "exrol", "inactivo", "otra_org", "sup_b")
+ROLES = {
+    "cons1": ["consultor"], "cons2": ["consultor"], "sup1": ["supervisor"],
+    "inactivo": ["consultor"], "otra_org": ["consultor"], "sup_b": ["supervisor"],
+    # «exrol» no aparece: su rol se inserta aparte, para poder no insertarlo.
+}
+INACTIVOS = ("inactivo",)
+# nombre: (consultor, supervisor, cliente)
+ASIGNACIONES = {
+    "a1": ("cons1", "sup1", "c1"),
+    "a2": ("exrol", "sup1", "c2"),
+    "a3": ("inactivo", "sup1", "c3"),
+    "ab": ("otra_org", "sup_b", "cb"),
+}
+
+
+class Prueba:
+    """Lleva la cuenta de los casos, como las demás pruebas de tests/base/."""
+
+    def __init__(self, titulo: str):
+        self.titulo = titulo
+        self.resultados = []
+
+    def caso(self, nombre: str, ok: bool, detalle) -> None:
+        self.resultados.append(bool(ok))
+        print(f"{'✓' if ok else '✗'} {nombre}: {detalle}")
+
+    def cierre(self) -> int:
+        total, bien = len(self.resultados), sum(self.resultados)
+        print(f"{self.titulo}: {bien} de {total} casos dieron lo esperado.")
+        return 0 if bien == total else 1
+
+
+class Escenario:
+    """Los datos de prueba y la forma de llamar la operación como cada persona.
+
+    El escenario no existe en la base: es el texto SQL que lo crea, y que cada
+    caso vuelve a correr dentro de su propia transacción, que se deshace.
+    """
+
+    def __init__(self):
+        self.org = {"a": str(uuid.uuid4()), "b": str(uuid.uuid4())}
+        self.cliente = {n: str(uuid.uuid4()) for n in ("c1", "c2", "c3", "cb")}
+        self.asignacion = {n: str(uuid.uuid4()) for n in ASIGNACIONES}
+        self.gente = {}
+        self.claims = {}
+
+    # ---- preparación (lo único que se escribe de verdad: las cuentas) ----
+
+    def crear_cuentas(self) -> None:
+        for quien in PERSONAS:
+            ident, correo, clave = crear_cuenta()
+            self.gente[quien] = {"id": ident, "correo": correo, "clave": clave}
+        for quien, datos in self.gente.items():
+            self.claims[quien] = contenido(entrar(datos["correo"], datos["clave"]))
+
+    def quitar_cuentas(self) -> None:
+        for datos in self.gente.values():
+            quitar_cuenta(datos["id"])
+
+    def de(self, quien: str) -> str:
+        return "b" if quien in ("otra_org", "sup_b") else "a"
+
+    # ---- el escenario, como SQL ----
+
+    def setup(self, con_rol_de_exrol: bool = False, aviso_en_a1: bool = False,
+              no_reportado_en_a1: bool = False) -> str:
+        """El SQL que crea los datos.
+
+        `con_rol_de_exrol` le deja a «exrol» su rol de consultor. **La
+        asignación a2 se termina SIEMPRE**, con rol o sin él, y esa es la razón
+        de que el interruptor exista: el disparador de HU-02.1 no deja quitar
+        un rol en uso, así que para tener el vínculo sin el rol hay que
+        terminar la asignación primero. Si solo la termináramos en la rama sin
+        rol, N4 y su control P5 diferirían en DOS cosas —el rol y el fin— y
+        ninguno diría qué lo cortó. Terminándola en las dos, la única
+        diferencia es el rol, que es lo que D-118 afirma.
+
+        Que una asignación terminada SÍ registre no es un descuido: la base no
+        comprueba vigencia, a propósito. Quién está pendiente lo decide el
+        servidor (los seis motivos del requisito); la base comprueba identidad,
+        rol, organización, unicidad y el no reportado.
+        """
+        lineas = [
+            "insert into public.organizacion (id, nombre, zona_horaria) values "
+            f"('{self.org['a']}', 'Organización A {self.org['a']}', 'America/Panama'), "
+            f"('{self.org['b']}', 'Organización B {self.org['b']}', 'America/Lima');",
+            "insert into public.usuario (id, organizacion_id, nombre, correo, telefono, activo) values "
+            + ", ".join(
+                f"('{d['id']}', '{self.org[self.de(q)]}', '{q}', '{d['correo']}', '+507 6000-0000', "
+                f"{'false' if q in INACTIVOS else 'true'})"
+                for q, d in self.gente.items()) + ";",
+        ]
+        # «exrol» entra con su rol SIEMPRE: sin él el disparador de HU-02.1 no
+        # deja crear su asignación. Si el caso lo pide, se le quita después.
+        roles = [f"('{self.gente[q]['id']}', '{self.org[self.de(q)]}', '{rol}')"
+                 for q, lista in ROLES.items() for rol in lista]
+        roles.append(f"('{self.gente['exrol']['id']}', '{self.org['a']}', 'consultor')")
+        lineas.append("insert into public.usuario_rol (usuario_id, organizacion_id, rol) values "
+                      + ", ".join(roles) + ";")
+        lineas.append(
+            "insert into public.cliente (id, organizacion_id, alias, zona_horaria) values "
+            f"('{self.cliente['c1']}', '{self.org['a']}', 'Cliente c1', 'America/Panama'), "
+            f"('{self.cliente['c2']}', '{self.org['a']}', 'Cliente c2', 'America/Panama'), "
+            f"('{self.cliente['c3']}', '{self.org['a']}', 'Cliente c3', 'America/Panama'), "
+            f"('{self.cliente['cb']}', '{self.org['b']}', 'Cliente cb', 'America/Lima');")
+        asignaciones = []
+        for nombre, (consultor, supervisor, cliente) in ASIGNACIONES.items():
+            org = self.org[self.de(consultor)]
+            asignaciones.append(
+                f"('{self.asignacion[nombre]}', '{org}', '{self.gente[consultor]['id']}', "
+                f"'{self.gente[supervisor]['id']}', '{self.cliente[cliente]}', current_date - 30, null, "
+                "'08:00', '17:00')")
+        lineas.append("insert into public.asignacion (id, organizacion_id, consultor_id, supervisor_id, "
+                      "cliente_id, inicio, fin, hora_inicio, hora_fin) values "
+                      + ", ".join(asignaciones) + ";")
+        # a2 se termina en las dos ramas: ver la explicación de arriba.
+        lineas.append("update public.asignacion set fin = current_date - 1 "
+                      f"where id = '{self.asignacion['a2']}';")
+        if not con_rol_de_exrol:
+            lineas.append("delete from public.usuario_rol where usuario_id = "
+                          f"'{self.gente['exrol']['id']}' and rol = 'consultor';")
+        if aviso_en_a1:
+            lineas.append(
+                "insert into public.aviso_inicio (organizacion_id, asignacion_id, fecha, recibido_en, "
+                "minutos_retraso) select organizacion_id, id, current_date, now() - interval '1 hour', 7 "
+                f"from public.asignacion where id = '{self.asignacion['a1']}';")
+        if no_reportado_en_a1:
+            lineas.append(
+                "insert into public.no_reportado (organizacion_id, asignacion_id, fecha, detectado_en, "
+                "minutos_retraso) select organizacion_id, id, current_date, now(), 65 "
+                f"from public.asignacion where id = '{self.asignacion['a1']}';")
+        return "\n".join(x for x in lineas if x)
+
+    # ---- llamar la operación ----
+
+    def como(self, quien: str) -> str:
+        """Ponerse en la piel de una persona: su rol de la base y lo que dice su pase."""
+        return ("set local role authenticated;\n"
+                f"set local request.jwt.claims = '{json.dumps(self.claims[quien])}';\n")
+
+    def piel(self, quien) -> str:
+        if quien is None:
+            return "set local role anon;\n"
+        if quien == "sistema":
+            return "set local role service_role;\n"
+        return self.como(quien)
+
+    def registrar(self, asignacion: str, quien, dia: str = "current_date",
+                  recibido: str = "now()", minutos: str = "null", **kw):
+        """Llama la operación y devuelve (proceso, SQL) para poder leer el error."""
+        llamada = (f"select coalesce(ya_existia::text, 'nulo') || '|' "
+                   f"|| coalesce(aviso_minutos_retraso::text, '-') || '|' "
+                   f"|| (aviso_fecha = current_date)::text "
+                   f"from public.registrar_aviso_inicio({asignacion}, {dia}, {recibido}, {minutos});")
+        sql = f"begin;\n{self.setup(**kw)}\n{self.piel(quien)}\n{llamada}\nrollback;\n"
+        return psql(sql), llamada
+
+    def registrar_y_contar(self, asignacion: str, quien, minutos: str = "null", **kw):
+        """Como `registrar`, pero además cuenta las filas de la asignación al final."""
+        llamada = (f"select coalesce(ya_existia::text, 'nulo') || '|' "
+                   f"|| coalesce(aviso_minutos_retraso::text, '-') "
+                   f"from public.registrar_aviso_inicio({asignacion}, current_date, now(), {minutos});")
+        cuenta = ("reset role;\nselect count(*)::text from public.aviso_inicio "
+                  f"where asignacion_id = {asignacion};")
+        sql = f"begin;\n{self.setup(**kw)}\n{self.piel(quien)}\n{llamada}\n{cuenta}\nrollback;\n"
+        return psql(sql)
+
+
+def primera(texto: str) -> str:
+    return texto.strip().splitlines()[0] if texto.strip() else "(sin mensaje)"
+
+
+def catalogo(consulta: str) -> str:
+    """Una consulta al catálogo que NO tumba la suite si falla.
+
+    Los tres casos de límite preguntan por propiedades de la función, así que
+    si la función no existe la consulta da error. Con `psql_ok` eso aborta el
+    guión y la suite no reporta nada — ni siquiera los casos que ya corrieron.
+    Visto al correr el rojo de esta suite el 01/12/2026: los 20 primeros casos
+    salieron y el cierre no, porque P7 levantó la excepción.
+    """
+    r = psql(consulta, detener_en_error=False)
+    if r.returncode != 0 or not r.stdout.strip():
+        return f"no se pudo leer el catálogo: {primera(r.stderr)}"
+    return r.stdout.strip()
+
+
+def rechazo(r, motivo: str = None):
+    """¿La llamada se detuvo? Y, si se pide, ¿lo dijo con nuestras palabras?
+
+    Un rechazo aquí es siempre un error del motor: la operación escribe, así
+    que «no pasó nada en silencio» no es una respuesta posible — o inserta, o
+    se detiene. Por eso no hace falta la rama de «el dato siguió igual» que sí
+    necesita tests/base/prueba-usuario-rol.py.
+    """
+    if r.returncode == 0:
+        return False, f"la operación NO se detuvo: devolvió «{r.stdout.strip()}»"
+    error = primera(r.stderr)
+    if motivo and motivo.lower() not in error.lower():
+        return False, f"se detuvo, pero no por «{motivo}»: {error}"
+    return True, error
+
+
+def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturaleza
+    p = Prueba("Registro del aviso (HU-06.3)")
+    e = Escenario()
+    e.crear_cuentas()
+    try:
+        a1 = f"'{e.asignacion['a1']}'::uuid"
+        a2 = f"'{e.asignacion['a2']}'::uuid"
+        a3 = f"'{e.asignacion['a3']}'::uuid"
+        ab = f"'{e.asignacion['ab']}'::uuid"
+
+        # ---- 1. Lo que registra -------------------------------------------
+        r, _ = e.registrar(a1, "cons1", minutos="null")
+        p.caso("P1 · el consultor registra su aviso puntual",
+               r.returncode == 0 and r.stdout.strip() == "false|-|true",
+               r.stdout.strip() if r.returncode == 0 else primera(r.stderr))
+
+        r, _ = e.registrar(a1, "cons1", minutos="62")
+        p.caso("P2 · registra una llegada tardía con sus minutos",
+               r.returncode == 0 and r.stdout.strip() == "false|62|true",
+               r.stdout.strip() if r.returncode == 0 else primera(r.stderr))
+
+        r = e.registrar_y_contar(a1, "cons1", minutos="null", aviso_en_a1=True)
+        lineas = r.stdout.strip().splitlines()
+        p.caso("P3 · petición repetida: devuelve el aviso de antes y no crea otro",
+               r.returncode == 0 and lineas == ["true|7", "1"],
+               lineas if r.returncode == 0 else primera(r.stderr))
+
+        r, _ = e.registrar(a1, "cons1", minutos="65", no_reportado_en_a1=True)
+        p.caso("P4 · tardío con el no reportado del día ya puesto: se registra",
+               r.returncode == 0 and r.stdout.strip() == "false|65|true",
+               r.stdout.strip() if r.returncode == 0 else primera(r.stderr))
+
+        # ---- 2. La comprobación nueva de D-124 ----------------------------
+        r = e.registrar_y_contar(a1, "cons1", minutos="null", no_reportado_en_a1=True)
+        ok, detalle = rechazo(r, "no reportado")
+        p.caso("N1 · «puntual» con el no reportado del día: se detiene y no crea nada",
+               ok, detalle)
+
+        # ---- 3. Quién puede registrar -------------------------------------
+        r, _ = e.registrar(a1, "cons2")
+        p.caso("N2 · otro consultor de la misma organización: se detiene",
+               *rechazo(r, "no es suya"))
+
+        r, _ = e.registrar(a1, "sup1")
+        p.caso("N3 · el supervisor de esa asignación: se detiene",
+               *rechazo(r, "no es suya"))
+
+        r, _ = e.registrar(a2, "exrol")
+        p.caso("N4 · conserva el vínculo pero perdió el rol consultor (D-118): se detiene",
+               *rechazo(r, "no es suya"))
+
+        r, _ = e.registrar(a2, "exrol", con_rol_de_exrol=True)
+        p.caso("P5 · control de N4: con el rol intacto, el mismo vínculo SÍ registra",
+               r.returncode == 0 and r.stdout.strip() == "false|-|true",
+               r.stdout.strip() if r.returncode == 0 else primera(r.stderr))
+
+        r, _ = e.registrar(ab, "otra_org")
+        p.caso("P6 · el consultor de la otra organización registra la suya",
+               r.returncode == 0 and r.stdout.strip() == "false|-|true",
+               r.stdout.strip() if r.returncode == 0 else primera(r.stderr))
+
+        r, _ = e.registrar(a1, "otra_org")
+        p.caso("N5 · alguien de otra organización sobre a1: se detiene",
+               *rechazo(r, "no es suya"))
+
+        r, _ = e.registrar(a3, "inactivo")
+        p.caso("N6 · el consultor con el usuario inactivo: se detiene",
+               *rechazo(r, "no es suya"))
+
+        r, _ = e.registrar(a1, None)
+        p.caso("N7 · sin sesión (anon): no tiene privilegio de ejecución",
+               *rechazo(r, "permission denied"))
+
+        r, _ = e.registrar(a1, "sistema")
+        p.caso("N8 · la credencial del sistema: no tiene privilegio de ejecución",
+               *rechazo(r, "permission denied"))
+
+        # ---- 4. El dominio de los argumentos (F4) -------------------------
+        r, _ = e.registrar("null::uuid", "cons1")
+        p.caso("N9 · asignación nula: se detiene, y con el mismo mensaje que si no existiera",
+               *rechazo(r, "no es suya"))
+
+        r, _ = e.registrar(f"'{uuid.uuid4()}'::uuid", "cons1")
+        p.caso("N10 · asignación que no existe: se detiene",
+               *rechazo(r, "no es suya"))
+
+        r, _ = e.registrar(a1, "cons1", dia="null::date")
+        p.caso("N11 · día nulo: se detiene con mensaje propio",
+               *rechazo(r, "día"))
+
+        r, _ = e.registrar(a1, "cons1", recibido="null::timestamptz")
+        p.caso("N12 · instante nulo: se detiene con mensaje propio",
+               *rechazo(r, "instante"))
+
+        r, _ = e.registrar(a1, "cons1", recibido="'infinity'::timestamptz")
+        p.caso("N13 · instante infinito: se detiene con mensaje propio",
+               *rechazo(r, "instante"))
+
+        r, _ = e.registrar(a1, "cons1", minutos="-1")
+        p.caso("N14 · minutos de retraso negativos: se detiene con mensaje propio",
+               *rechazo(r, "minutos"))
+
+        # ---- 5. Las propiedades del objeto (paso 6 del control G6) --------
+        # Estas tres son pruebas de LÍMITE, no de corrección: no se pueden
+        # poner en rojo revirtiendo código, porque describen cómo está
+        # declarado el objeto. Se rotulan como tales y se comprueban contra el
+        # catálogo, que es la fuente.
+        propiedades = catalogo(
+            "select proisstrict::text || '|' || provolatile::text || '|' || prosecdef::text "
+            "|| '|' || coalesce(array_to_string(proconfig, ','), 'sin search_path') "
+            "from pg_proc where oid = 'public.registrar_aviso_inicio(uuid,date,timestamptz,integer)'"
+            "::regprocedure;").strip()
+        p.caso("P7 · LÍMITE · no es STRICT, es VOLATILE, es SECURITY DEFINER y fija search_path",
+               propiedades == "false|v|true|search_path=",
+               f"catálogo: {propiedades}")
+        # Por qué «no STRICT» es un requisito y no un detalle: `minutos_retraso`
+        # nulo SIGNIFICA «puntual», que es el caso normal. Una función STRICT
+        # devolvería cero filas sin escribir nada y sin error, así que todos
+        # los avisos puntuales se perderían EN SILENCIO. Es el caso que P1 y P4
+        # cubren por comportamiento; esta fila lo deja dicho.
+
+        privilegios = catalogo(
+            "select has_function_privilege('authenticated',"
+            "'public.registrar_aviso_inicio(uuid,date,timestamptz,integer)', 'execute')::text || '|' "
+            "|| has_function_privilege('anon', "
+            "'public.registrar_aviso_inicio(uuid,date,timestamptz,integer)', 'execute')::text || '|' "
+            "|| has_function_privilege('service_role', "
+            "'public.registrar_aviso_inicio(uuid,date,timestamptz,integer)', 'execute')::text;").strip()
+        p.caso("P8 · LÍMITE · la ejecuta quien tiene sesión; no anon ni la credencial del sistema",
+               privilegios == "true|false|false",
+               f"authenticated|anon|service_role = {privilegios}")
+
+        cuerpo = catalogo(
+            "select case when pg_get_functiondef("
+            "'public.registrar_aviso_inicio(uuid,date,timestamptz,integer)'::regprocedure) "
+            "~ 'for no key update' then 'toma el candado' else 'SIN CANDADO' end;").strip()
+        p.caso("P9 · LÍMITE · el cuerpo toma el candado con FOR NO KEY UPDATE",
+               cuerpo == "toma el candado", cuerpo)
+    finally:
+        e.quitar_cuentas()
+    return p.cierre()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

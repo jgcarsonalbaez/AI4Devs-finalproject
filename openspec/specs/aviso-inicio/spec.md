@@ -481,45 +481,69 @@ con dos clientes en días distintos.
 
 ### Requirement: Registrar el aviso
 
-El sistema DEBE registrar el aviso de la asignación que toca cuando el consultor lo pide. **Todo
-el registro —comprobar qué toca, la fecha, la hora y la clasificación— ocurre en una sola
-operación de la base, en este orden:**
+El sistema DEBE registrar el aviso de la asignación que toca cuando el consultor lo pide. **El
+cálculo —qué toca, la fecha, la hora y la clasificación— ocurre en un solo lugar del código,
+`lib/aviso/regla.ts`; la escritura ocurre en una sola operación de la base, que hace cumplir lo
+que no es cálculo, en este orden** (D-124):
 
-1. **Se llama con la sesión de la persona**, no con la credencial del sistema. La operación deduce
-   de esa sesión quién es el consultor y cuál es su organización, y solo acepta una asignación
-   que sea de ese consultor y de esa organización. Así, aunque el código del servidor se
-   equivocara de asignación, la base no escribe un aviso de otra persona ni de otra organización.
-   Como esa operación es la única que inserta en la tabla, **exige ella misma las condiciones de la
-   regla de la base** (especificación `acceso`, «Separación por organización en la base»): usuario
-   activo y sesión vigente. Sin ellas no registra nada.
-2. **Toma el candado de la asignación**, el mismo que toma la clasificación (especificación
-   `no-reportados`): uno espera a que el otro termine.
-3. **Toma un solo instante, ya con el candado,** y con él comprueba qué toca y calcula la fecha,
-   la hora y la clasificación. Ese instante es «la hora en que el sistema recibe el toque» de
-   HU-06.CA-2 y D-55, y no el reloj del teléfono. Como la comprobación y la escritura usan el mismo
-   instante, una petición que lo toma a las 23:59:59 del martes queda en el martes aunque termine
-   de escribirse el miércoles.
+1. **El servidor toma un solo instante** al recibir la petición y con él calcula, con las piezas de
+   `lib/aviso/regla.ts`, qué asignación toca y si es puntual o llegada tardía. Ese instante es «la
+   hora en que el sistema recibe el toque» de HU-06.CA-2 y D-55, y no el reloj del teléfono. Como
+   el cálculo y la escritura usan el mismo instante, una petición que lo toma a las 23:59:59 del
+   martes queda en el martes aunque termine de escribirse el miércoles.
+2. **La operación se llama con la sesión de la persona**, no con la credencial del sistema, y
+   recibe la asignación, el día que la pantalla ofreció, ese instante y esa clasificación. Deduce
+   de la sesión quién es el consultor y cuál es su organización, y solo acepta una asignación que
+   sea de ese consultor y de esa organización **mientras conserve el rol** (D-118). Así, aunque el
+   código del servidor se equivocara de asignación, la base no escribe un aviso de otra persona ni
+   de otra organización. Como esa operación es la única que inserta en la tabla, **exige ella misma
+   las condiciones de la regla de la base** (especificación `acceso`, «Separación por organización
+   en la base»): usuario activo y sesión vigente. Sin ellas no registra nada.
+3. **Toma el candado de la asignación** con `FOR NO KEY UPDATE`, el mismo que toma la clasificación
+   (especificación `no-reportados`): uno espera a que el otro termine. **Ya con el candado**
+   comprueba lo que es dato y no cálculo: que no haya otro aviso de esa asignación y ese día, y que
+   no exista un no reportado de esa asignación y ese día cuando la clasificación recibida dice
+   «puntual». Son comprobaciones de existencia de fila, sin aritmética de fechas.
 
-**Decidido aquí: «la hora en que el sistema recibe el toque» es el instante en que la operación ya
-tiene el candado.** La diferencia con la llegada de la petición es lo que tarda en llegar a la base
-y en conseguir el candado. Esa espera está acotada: el candado es por asignación, y la
-clasificación lo suelta al terminar con esa asignación (especificación `no-reportados`, cada
+**Decidido aquí: «la hora en que el sistema recibe el toque» es el instante que el servidor toma al
+recibir la petición, antes del candado** (D-124). La diferencia con la escritura es lo que tarda en
+llegar a la base y en conseguir el candado. Esa espera está acotada: el candado es por asignación,
+y la clasificación lo suelta al terminar con esa asignación (especificación `no-reportados`, cada
 asignación en su propia transacción), así que solo se espera lo que tarda clasificar una
-asignación. No se mide ni se corrige. Si esa espera cruza la medianoche o el vencimiento del
-margen, cuenta el instante con candado: la petición puede responder que la pantalla quedó vieja,
-o quedar como llegada tardía. Tomar el instante antes del candado dejaría pasar un aviso puntual
-junto a un no reportado, que HU-07.CA-20 no admite.
+asignación. No se mide ni se corrige.
 
-Con este orden no queda nunca un aviso puntual junto a un no reportado del mismo día: si la
-clasificación tomó primero el candado y creó el no reportado, el aviso toma su instante después y
-es llegada tardía; si el aviso fue primero, la clasificación lo encuentra y no reporta. Son los dos
-resultados que admite HU-07.CA-20. **La prueba de concurrencia que lo demostraría no se escribe en
-esta entrega:** es un riesgo aceptado (especificación `no-reportados`, «Riesgos aceptados»).
+*Corregido el 01/12/2026 por D-124; antes decía que ese instante era el de la operación **ya con el
+candado**, y daba como razón que tomarlo antes «dejaría pasar un aviso puntual junto a un no
+reportado, que HU-07.CA-20 no admite».* **El riesgo que esa frase nombraba es real y sigue
+cubierto, por otra vía:** lo cubre ahora la comprobación de dato del paso 3 —ya con el candado, la
+operación rechaza el registro si la clasificación recibida dice «puntual» y existe un no reportado
+de esa asignación y ese día—, no el momento en que se toma el instante. Lo que cambió es **dónde
+vive el cálculo**, no la garantía. El motivo del cambio está medido: `AT TIME ZONE` resuelve el
+cambio de hora al contrario de lo que decide esta especificación, en los dos casos y en las dos
+direcciones (PostgreSQL 17.6, 01/12/2026), así que calcular aquí en la base haría discrepar la base
+de la pantalla hasta en una hora el día de un cambio de hora.
+
+Con este orden no queda nunca un aviso puntual junto a un no reportado del mismo día, y son los dos
+resultados que admite HU-07.CA-20:
+
+- Si **la clasificación tomó primero el candado** y creó el no reportado, al aviso le toca esperar.
+  Al entrar, una de dos: su clasificación ya era «llegada tardía» y se registra como tal —primer
+  resultado de HU-07.CA-20—, o decía «puntual», y entonces la operación la rechaza con mensaje
+  propio y la pantalla vuelve a pedir; el servidor recalcula con un instante nuevo, que ya cae
+  después del vencimiento, y registra la llegada tardía.
+- Si **el aviso fue primero**, la clasificación lo encuentra al tomar el candado y no reporta —
+  segundo resultado.
+
+**La prueba de concurrencia que lo demostraría no se escribe en esta entrega:** es un riesgo
+aceptado (especificación `no-reportados`, «Riesgos aceptados»). Lo que sí se prueba aquí, sin
+concurrencia, es el rechazo: con un no reportado ya puesto, una petición cuya clasificación dice
+«puntual» no registra nada y responde que hay que volver a pedir.
 
 **La petición lleva dos datos: la asignación y el día de la asignación que la pantalla le
 ofreció.** No dice de quién es, ni la hora, ni proyecto, actividad o descripción; si algo de eso
-viniera, se ignora. Quién es lo dice la sesión. Con lo nombrado el servidor hace una de seis
-cosas:
+viniera, se ignora. Quién es lo dice la sesión. Con lo nombrado el sistema hace una de siete
+cosas *(eran seis hasta el 01/12/2026; D-124 añade la última, y por eso el sujeto de esta frase ya
+no es «el servidor» sino «el sistema»: seis las decide él y la séptima la base)*:
 
 - Es del consultor y **ya tiene aviso ese día:** devuelve ese aviso y no crea nada.
 - Es del consultor, **el día nombrado ya no es el día de la asignación** y no tiene aviso ese día:
@@ -530,6 +554,10 @@ cosas:
   laborable, no está vigente o su horario terminó): no crea nada y responde su motivo y, si otra
   asignación está pendiente, cuál toca.
 - **No es suya** o no existe: responde igual que si no existiera.
+- Es del consultor, **es la que toca y su clasificación dice «puntual», pero la clasificación ya
+  creó el no reportado de ese día** mientras la petición esperaba el candado: no crea nada y
+  responde que hay que volver a pedir. Es el único de los siete que lo decide la base y no el
+  servidor, porque solo con el candado se sabe (D-124).
 
 Nombrar la asignación y el día no deja elegir: solo se registra la que toca, y solo el día en
 curso. Sirve para que una petición repetida —un reintento del navegador que no recibió la

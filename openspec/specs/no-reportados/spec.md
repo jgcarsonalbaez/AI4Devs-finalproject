@@ -424,6 +424,15 @@ tenía marca, sin cambiarla: es el reintento de D-82. Hace exactamente lo que ha
 directo y nada más. No mueve datos de personas, y sus mensajes de error no repiten el identificador
 que les llegó.
 
+**Y dos más, para el correo** (HU-07.4, 02/12/2026), con la misma regla de D-126: la credencial las
+ejecuta y sigue sin leer ninguna tabla. `no_reportados_por_notificar(uuid,timestamptz)` recibe la
+organización y el instante de la ejecución, y devuelve los no reportados de **esa** organización sin
+notificar, detectados desde 24 horas antes de ese instante —el borde entra— y cuyo supervisor está
+activo. **Es la que más datos de personas mueve:** de cada uno, los seis del correo, más el
+identificador de la fila y el correo del supervisor, que son para enviarlo y marcarlo. Nada más del
+usuario. `vencidos_sin_notificar(uuid,timestamptz)` devuelve solo **cuántos** pasaron ese tope sin
+notificar. Las dos se detienen con mensaje propio si falta la organización o el instante no se entiende.
+
 El turno vive en `public.turno_de_ejecucion` y **no** en un candado de consejo del motor: el de
 transacción muere al terminar la transacción —y cada llamada del cliente oficial es la suya—, y el
 de sesión vive en una conexión que el repartidor no garantiza. **Cuánto dura el turno antes de que

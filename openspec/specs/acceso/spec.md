@@ -620,15 +620,19 @@ Una comprobación de estructura DEBE recorrer todas las tablas de negocio y fall
 La comprobación también DEBE fallar si en esos mismos esquemas hay **un objeto que lea filas sin
 pasar por las reglas**: una vista que no consulte con los permisos de quien la usa, una vista
 materializada, o una función que corra con los privilegios de su dueño y no esté en una lista
-cerrada escrita en la comprobación. En la lista solo pueden estar la operación de registro del
-aviso y, si las reglas de la base las necesitan, funciones auxiliares que solo responden sí o no
-sobre quien consulta (por ejemplo, si su sesión sigue abierta) y no devuelven filas. Agregar una
-función a la lista es un cambio que se revisa en su ticket (D-74).
+cerrada escrita en la comprobación. En la lista solo pueden estar, si las reglas de la base las
+necesitan, funciones auxiliares que solo responden sí o no sobre quien consulta (por ejemplo, si su
+sesión sigue abierta) y no devuelven filas, y las operaciones que una decisión registrada aprobó: la
+de registro del aviso (D-124), las de la ejecución recurrente (D-126, D-129) y la que entrega el
+margen al consultor (D-143, D-146). Agregar una función a la lista es un cambio que se revisa en su
+ticket (D-74). *Corregido el 02/12/2026, al construir HU-06.4: nombraba solo la de registro del
+aviso, y las de la ejecución recurrente ya estaban en la lista desde HU-07.3.*
 
 Corre en la integración continua en cada cambio. En el sistema en servicio, las únicas que omiten
-las reglas para leer o escribir filas de negocio son la credencial del sistema y la operación de
-registro del aviso, que corre con los privilegios de su dueño y por eso exige ella misma estas condiciones (especificación `aviso-inicio`, «Registrar el
-aviso»).
+las reglas para leer o escribir filas de negocio son la credencial del sistema, con las operaciones
+de la ejecución recurrente, y las dos operaciones que una persona llama con su sesión: la de registro
+del aviso y la que entrega el margen. Las dos corren con los privilegios de su dueño y por eso exigen
+ellas mismas estas condiciones (especificación `aviso-inicio`, «Registrar el aviso»).
 
 Origen: HU-03.CA-1, HU-03.CA-2, HU-03.CA-3.
 

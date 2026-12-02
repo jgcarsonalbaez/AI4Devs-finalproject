@@ -30,10 +30,11 @@
 // (tests/base/prueba-candados-concurrencia.py). Aquí el turno es un cliente
 // falso que responde lo que se le dice, y lo que se prueba es qué hace el
 // recorrido con cada respuesta.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   CADUCIDAD_DEL_TURNO_EN_MINUTOS,
+  codigoDelMotor,
   ejecutar,
   rangoDeDias,
 } from "@/lib/no-reportado/orquestacion";
@@ -57,12 +58,15 @@ function relojDePrueba() {
   return { ahoraEnMs: () => (t += 1) };
 }
 
+/** Un error de la base como lo da el cliente: mensaje y, a veces, el código del motor. */
+type ErrorDeLaBase = { message: string; code?: string };
+
 interface Guion {
-  organizaciones?: { data: unknown; error?: { message: string } | null };
-  asignaciones?: Record<string, { data: unknown; error?: { message: string } | null }>;
-  movimientos?: { data: unknown; error?: { message: string } | null };
+  organizaciones?: { data: unknown; error?: ErrorDeLaBase | null };
+  asignaciones?: Record<string, { data: unknown; error?: ErrorDeLaBase | null }>;
+  movimientos?: { data: unknown; error?: ErrorDeLaBase | null };
   turno?: Record<string, boolean>;
-  registro?: { data: unknown; error?: { message: string } | null };
+  registro?: { data: unknown; error?: ErrorDeLaBase | null };
   /** Si se da, soltar el turno responde con este error. */
   soltar?: { error: { message: string } };
 }
@@ -338,6 +342,70 @@ describe("ejecutar: el recorrido de las organizaciones", () => {
     const r = await ejecutar(cliente, MARTES_1405_UTC, { reloj: relojDePrueba() });
     expect(r.organizaciones[0]).toMatchObject({ estado: "procesada", creados: 1, turnoSinSoltar: true });
     expect(r.organizaciones[0].motivo).toMatch(/no se pudo soltar/i);
+  });
+
+  // El fallo no se pierde: va al registro del servidor, con la fase y el código
+  // del motor, y SIN el mensaje (revisión interna de las correcciones del tramo
+  // 8, MEDIO-4). Los `catch {}` lo descartaban sin dejarlo en ningún sitio. La
+  // fila «Registro de la ejecución» del spec pide el registro del servidor
+  // también sin datos de personas, así que el mensaje —que puede interpolar el
+  // dato que no se pudo leer— no entra.
+  it("N13 el fallo de una fase va al registro del servidor con su código, y SIN el mensaje", async () => {
+    const consola = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { cliente } = clienteGuiado({
+        organizaciones: { data: filasDeOrganizacion(ORG_A, "America/Panama", 30, 5) },
+        asignaciones: {
+          [ORG_A]: { data: null, error: { message: "valor ilegible: Persona Ejemplo", code: "22P02" } },
+        },
+      });
+      const r = await ejecutar(cliente, MARTES_1405_UTC, { reloj: relojDePrueba() });
+      expect(r.organizaciones[0].estado).toBe("fallo");
+      const registrado = JSON.stringify(consola.mock.calls);
+      expect(registrado).toContain("asignaciones");
+      expect(registrado).toContain("22P02");
+      expect(registrado).toContain(ORG_A);
+      expect(registrado).not.toContain("Persona Ejemplo");
+    } finally {
+      consola.mockRestore();
+    }
+  });
+
+  it("P24 el fallo de UNA asignación también se registra, con su código y sin identificadores de persona", async () => {
+    const consola = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { cliente } = clienteGuiado({
+        organizaciones: { data: filasDeOrganizacion(ORG_A, "America/Panama", 30, 5) },
+        asignaciones: { [ORG_A]: { data: [filaDeAsignacion(ASIG_1)] } },
+        registro: { data: null, error: { message: `clave duplicada para ${ASIG_1}`, code: "23505" } },
+      });
+      const r = await ejecutar(cliente, MARTES_1405_UTC, { reloj: relojDePrueba() });
+      expect(r.organizaciones[0].asignacionesConFallo).toBe(1);
+      const registrado = JSON.stringify(consola.mock.calls);
+      expect(registrado).toContain("23505");
+      // Solo la organización: un identificador de asignación lleva a una
+      // persona con una lectura más, igual que en la respuesta (P5).
+      const ids = registrado.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi) ?? [];
+      expect([...new Set(ids)]).toEqual([ORG_A]);
+      expect(registrado).not.toContain("Cliente A");
+    } finally {
+      consola.mockRestore();
+    }
+  });
+
+  it("N14 codigoDelMotor: un `code` sin forma de código NO se devuelve, y una causa circular termina", () => {
+    expect(codigoDelMotor({ code: "Persona Ejemplo" })).toBe("sin código del motor");
+    expect(codigoDelMotor(new Error("x", { cause: { code: "22P02" } }))).toBe("22P02");
+    expect(codigoDelMotor({ code: "PGRST116" })).toBe("PGRST116");
+    const circular: { cause?: unknown } = {};
+    circular.cause = circular;
+    expect(codigoDelMotor(circular)).toBe("sin código del motor");
+    expect(codigoDelMotor(undefined)).toBe("sin código del motor");
+    // Un error cuyo `code` lanza al leerse: dentro de un `catch` de `ejecutar`,
+    // eso sacaba el fallo del bucle y el radio pasaba de una organización a la
+    // llamada entera (revisión interna de las correcciones del tramo 8, BAJO-5).
+    const venenoso = Object.defineProperty({}, "code", { get() { throw new Error("x"); } });
+    expect(codigoDelMotor(venenoso)).toBe("sin código del motor");
   });
 
   it("P5 punto E-6: la respuesta NO lleva ningún identificador que no sea de organización", async () => {

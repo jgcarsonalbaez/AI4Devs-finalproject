@@ -56,6 +56,8 @@ medir lo que caza LA SUITE y no lo que caza la migración (01/12/2026):
 | M4 · quitar `es_mi_organizacion(...)` | N6, y desde el 01/12/2026 también N21 y N22 (sesión cerrada y pasada de `sesion_dias`; hallazgo 8 de la ronda 1 del tramo 8) |
 | M4b · quitar `es_mi_organizacion` y `consultor_id` a la vez | N2, N5, N6 |
 | M5 · declarar la función `STRICT` | 16 casos: todos los que llaman con `minutos_retraso` nulo, más P7 |
+| MT · ensanchar mil veces la mitad de arriba de la tolerancia (`+ tolerancia * 1000`) | N23 (y solo N23; medido el 01/12/2026, revisión interna del tramo 8, MEDIO-2) |
+| MD · volver a elegir el margen con el día del cliente (`vigente_desde <= dia`) | P10, N24 y P11 (y solo esos; medido el 01/12/2026, ALTO-1 y BAJO-7). Con la función anterior a `20261202003000` cayeron igual, con la organización detrás y delante de su cliente |
 | Quitar el `FOR NO KEY UPDATE` | ninguno de ESTA suite — ver abajo. **Lo tumba N3 de `tests/base/prueba-candados-concurrencia.py`** (dos peticiones a la vez de punta a punta: sin el candado la segunda muere por la unicidad), medido el 01/12/2026 por el hallazgo 9 de la ronda 1 del tramo 8 |
 
 **Lo que la medición corrigió, y es lo que hay que leer de esta tabla.** Yo
@@ -142,8 +144,13 @@ ASIGNACIONES = {
 # `vigente_desde = current_date - 365` perdía contra la del disparador en el
 # `ORDER BY vigente_desde DESC` de la operación, así que el margen real seguía
 # siendo 60 y los casos tardíos de 20 minutos salían «puntual». Medido el
-# 01/12/2026. Con la misma fecha habría empatado, que es peor: el desempate
-# no está definido.
+# 01/12/2026. ~~Con la misma fecha habría empatado, que es peor: el desempate
+# no está definido.~~ *Falso: con la misma fecha NO empata, porque la tabla
+# tiene `UNIQUE (organizacion_id, clave, vigente_desde)` (no-reportados/spec.md)
+# y el INSERT se rechaza. Para dejar a la organización sin margen vigente se
+# MUEVE el `vigente_desde` a mañana (el parámetro `sin_margen`), y para tener
+# dos márgenes se usan dos fechas distintas (P10 y N24). Revisión interna de
+# las correcciones del tramo 8, MEDIO-5.*
 MARGEN_SEMBRADO_POR_EL_PRODUCTO = 60
 
 # El atraso de los casos tardíos. Tiene que pasar del margen de arriba para que
@@ -170,6 +177,26 @@ ZONA_DEL_CLIENTE = """(select case
         when 12 - u = 0 then 'UTC'
         when 12 - u > 0 then 'Etc/GMT-' || (12 - u)
         else 'Etc/GMT+' || (u - 12) end
+      from (select extract(hour from now() at time zone 'UTC')::integer as u) h)"""
+
+# UNA ORGANIZACIÓN EN OTRA FECHA QUE SU CLIENTE, en cualquier hora de la corrida.
+#
+# El margen se elige con la fecha de hoy de la ORGANIZACIÓN (D-81, requisito
+# «Parámetro vigente» de no-reportados), y la base lo elegía con el día del
+# CLIENTE (revisión interna del tramo 8, ALTO-1, 01/12/2026). Ninguna prueba
+# podía verlo: todas sembraban la organización y el cliente con la misma fecha.
+# Un caso que no pone las dos fechas distintas no prueba nada aquí.
+#
+# Con el cliente a las ~12:mm locales de la fecha UTC D (ZONA_DEL_CLIENTE),
+# siendo `u` la hora UTC:
+#   - u >= 10 → `Etc/GMT-14` (UTC+14): la organización está a las u+14 ≥ 24,
+#     es decir, en D+1;
+#   - u < 10  → `Etc/GMT+12` (UTC−12): está a las u−12 < 0, es decir, en D−1.
+# Las dos fechas son distintas a toda hora, y la expresión se evalúa con el
+# `now()` de la transacción, así que es la misma en la siembra y en la llamada.
+ZONA_DE_LA_ORGANIZACION_EN_OTRA_FECHA = """(select case
+        when u >= 10 then 'Etc/GMT-14'
+        else 'Etc/GMT+12' end
       from (select extract(hour from now() at time zone 'UTC')::integer as u) h)"""
 
 
@@ -224,7 +251,9 @@ class Escenario:
 
     def setup(self, con_rol_de_exrol: bool = False, aviso_en_a1: bool = False,
               no_reportado_en_a1: bool = False, atraso_en_minutos: int = 0,
-              sin_margen: bool = False, extra: str = "") -> str:
+              sin_margen: bool = False, org_a_en_otra_fecha: bool = False,
+              zona_de_los_clientes: str = None, zona_de_la_org_a: str = None,
+              extra: str = "") -> str:
         """El SQL que crea los datos.
 
         `con_rol_de_exrol` le deja a «exrol» su rol de consultor. **La
@@ -241,9 +270,18 @@ class Escenario:
         servidor (los seis motivos del requisito); la base comprueba identidad,
         rol, organización, unicidad y el no reportado.
         """
+        # `org_a_en_otra_fecha` pone a la organización A en otra fecha que sus
+        # clientes (P10 y N24). Va en el INSERT y no en un UPDATE posterior: el
+        # disparador de arranque siembra el margen con el hoy de la zona que
+        # tenga la organización al crearse.
+        # `zona_de_la_org_a` y `zona_de_los_clientes` fijan las dos zonas a mano
+        # (P11), para tener una rama concreta en cualquier hora de la corrida.
+        zona_a = zona_de_la_org_a or (ZONA_DE_LA_ORGANIZACION_EN_OTRA_FECHA if org_a_en_otra_fecha
+                                      else "'America/Panama'")
+        zona_c = zona_de_los_clientes or ZONA_DEL_CLIENTE
         lineas = [
             "insert into public.organizacion (id, nombre, zona_horaria) values "
-            f"('{self.org['a']}', 'Organización A {self.org['a']}', 'America/Panama'), "
+            f"('{self.org['a']}', 'Organización A {self.org['a']}', {zona_a}), "
             f"('{self.org['b']}', 'Organización B {self.org['b']}', 'America/Lima');",
             "insert into public.usuario (id, organizacion_id, nombre, correo, telefono, activo) values "
             + ", ".join(
@@ -260,10 +298,10 @@ class Escenario:
                       + ", ".join(roles) + ";")
         lineas.append(
             "insert into public.cliente (id, organizacion_id, alias, zona_horaria) values "
-            f"('{self.cliente['c1']}', '{self.org['a']}', 'Cliente c1', {ZONA_DEL_CLIENTE}), "
-            f"('{self.cliente['c2']}', '{self.org['a']}', 'Cliente c2', {ZONA_DEL_CLIENTE}), "
-            f"('{self.cliente['c3']}', '{self.org['a']}', 'Cliente c3', {ZONA_DEL_CLIENTE}), "
-            f"('{self.cliente['cb']}', '{self.org['b']}', 'Cliente cb', {ZONA_DEL_CLIENTE});")
+            f"('{self.cliente['c1']}', '{self.org['a']}', 'Cliente c1', {zona_c}), "
+            f"('{self.cliente['c2']}', '{self.org['a']}', 'Cliente c2', {zona_c}), "
+            f"('{self.cliente['c3']}', '{self.org['a']}', 'Cliente c3', {zona_c}), "
+            f"('{self.cliente['cb']}', '{self.org['b']}', 'Cliente cb', {zona_c});")
         # El margen no se siembra aquí: lo pone el disparador de arranque al
         # crear cada organización. Ver MARGEN_SEMBRADO_POR_EL_PRODUCTO.
         asignaciones = []
@@ -279,7 +317,7 @@ class Escenario:
                 # muy adelante: esta operación no comprueba vigencia ni fin de
                 # jornada —eso lo decide el servidor— pero el modelo exige
                 # fin > inicio.
-                f"((now() at time zone {ZONA_DEL_CLIENTE}) "
+                f"((now() at time zone {zona_c}) "
                 f"- make_interval(mins => {atraso_en_minutos}))::time, "
                 "'23:59')")
         lineas.append("insert into public.asignacion (id, organizacion_id, consultor_id, supervisor_id, "
@@ -645,6 +683,69 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         r, _ = e.registrar(a1, "cons1", sin_margen=True)
         p.caso("N20 · la organización no tiene margen vigente: se detiene, no supone uno",
                *rechazo(r, "no tiene margen vigente"))
+
+        # La mitad de arriba de la tolerancia (revisión interna del tramo 8,
+        # MEDIO-2). N15 solo prueba un instante en el PASADO; la mitad de arriba
+        # la cuidaba solo la fila 4 de la validación 1 a 1, que es una expresión
+        # regular, y un mutante que ensancha `+ tolerancia` la pasa. Aquí quien
+        # llama manda un instante de MAÑANA con todo lo demás coherente —el día,
+        # el inicio y la clasificación de mañana—, así que lo único que lo
+        # detiene es la comparación con el reloj. Es el «aviso de mañana» de N16
+        # por la vía de `recibido`.
+        r, _ = e.registrar(a1, "cons1", recibido="now() + interval '1 day'",
+                           dia="current_date + 1")
+        # El motivo es «reloj de la base», que solo dice el mensaje de la
+        # comprobación 1: «instante» a secas lo dicen también el del inicio
+        # comprometido y el del inicio nulo, y con él N23 seguiría en verde si
+        # se rechazara por otra causa (revisión interna, BAJO-6).
+        p.caso("N23 · instante del FUTURO, con el día y el inicio de mañana: se detiene",
+               *rechazo(r, "reloj de la base"))
+
+        # El margen se elige con la fecha de hoy de la ORGANIZACIÓN, no con el
+        # día del cliente (D-81; revisión interna del tramo 8, ALTO-1). La
+        # organización A queda en otra fecha que su cliente y tiene DOS
+        # márgenes: el que siembra el producto (60, desde el hoy de la
+        # organización) y uno de 30 desde el día del CLIENTE. Con el atraso en
+        # 45 minutos la respuesta depende solo de cuál se elige: con 60 es
+        # «puntual», con 30 son 45 de retraso. Pasa a cualquier hora: si la
+        # organización va detrás, el de 30 todavía no rige para ella; si va
+        # delante, rige el de 60, que es más reciente.
+        margen_del_dia_del_cliente = (
+            "insert into public.parametro (organizacion_id, clave, valor, vigente_desde) "
+            f"values ('{e.org['a']}', 'margen_minutos', 30, current_date);")
+        r, _ = e.registrar(a1, "cons1", minutos="null", atraso_en_minutos=45,
+                           org_a_en_otra_fecha=True, extra=margen_del_dia_del_cliente)
+        p.caso("P10 · organización y cliente en fechas distintas: el margen es el del día de la "
+               "organización",
+               r.returncode == 0 and r.stdout.strip() == "false|-|true",
+               r.stdout.strip() or primera(r.stderr))
+
+        r, _ = e.registrar(a1, "cons1", minutos="45", atraso_en_minutos=45,
+                           org_a_en_otra_fecha=True, extra=margen_del_dia_del_cliente)
+        # «no es la que dan»: solo lo dice el rechazo de la clasificación. El
+        # de margen ausente también nombra «la clasificación» (BAJO-6).
+        p.caso("N24 · y la clasificación con el margen del día del CLIENTE: se detiene",
+               *rechazo(r, "no es la que dan el inicio comprometido"))
+
+        # El segundo modo de fallo del ALTO-1, en CADA corrida: una organización
+        # recién creada que va DELANTE de su cliente tiene su único margen desde
+        # SU hoy, que para el cliente es mañana. Con el día del cliente la base
+        # respondía «no tiene margen vigente» y rechazaba todos sus avisos.
+        # P10 y N24 recorren la rama «delante» solo si la suite corre después de
+        # las 10 UTC; aquí las zonas son fijas —cliente en UTC−11, organización
+        # en UTC+14: 25 horas, así que la organización va siempre por delante—
+        # y el día del aviso es el del cliente, que ya no es `current_date`.
+        # `con_rol_de_exrol`: con el cliente en UTC−11, a2 —que termina
+        # `current_date - 1`— puede no haber terminado en su día, y el
+        # disparador de HU-02.1 no deja quitar un rol en uso. a2 no interviene.
+        # Revisión interna de las correcciones del tramo 8, BAJO-7.
+        dia_del_cliente = "(now() at time zone 'Etc/GMT+11')::date"
+        r, _ = e.registrar(a1, "cons1", dia=dia_del_cliente, minutos="null",
+                           zona_de_los_clientes="'Etc/GMT+11'", zona_de_la_org_a="'Etc/GMT-14'",
+                           con_rol_de_exrol=True)
+        p.caso("P11 · organización recién creada DELANTE de su cliente: su único margen ya rige",
+               r.returncode == 0 and r.stdout.strip().startswith("false|-|"),
+               r.stdout.strip() or primera(r.stderr))
 
         # ---- 5. Las propiedades del objeto (paso 6 del control G6) --------
         # Estas tres son pruebas de LÍMITE, no de corrección: no se pueden

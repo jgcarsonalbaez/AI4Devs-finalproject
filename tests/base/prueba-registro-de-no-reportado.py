@@ -15,6 +15,12 @@ transacción**, **con el candado** que comparte con el registro del aviso, y
 **leyendo los avisos dentro de esa transacción** —la condición 3 es la
 excepción al instante único—. Eso solo se puede hacer dentro del motor. La
 operación existe por el candado y por la lectura, no por el permiso.
+*(Así era al escribirse, el 01/12/2026. **Desde D-129**
+—`20261201231500_marca_de_notificado`— la credencial del sistema **ya no
+tiene** `SELECT`, `INSERT` ni `UPDATE` sobre `public.no_reportado`, así que hoy
+la operación es además la única vía por la que se escribe un no reportado. Lo
+fija la validación de esa migración. Revisión interna de las correcciones del
+tramo 8, MEDIO-3.)*
 
 **EL REPARTO ES EL MISMO QUE FIJÓ D-124, visto desde el otro lado.** El cálculo
 —si el margen venció, si es día laborable, si la asignación está vigente,
@@ -32,7 +38,8 @@ necesitaba los privilegios del dueño porque la credencial del sistema ya tiene
 esta suite: los siete casos de comportamiento cayeron con `permission denied
 for table asignacion`. Medido el 01/12/2026, `service_role` tiene `SELECT`
 solo en `parametro` y `no_reportado`; **no** lo tiene en `organizacion`,
-`asignacion`, `cliente` ni `aviso_inicio`.
+`asignacion`, `cliente` ni `aviso_inicio`. *(Desde D-129 tampoco lo tiene en
+`no_reportado`: ver la nota de arriba.)*
 
 Y `DEFINER` es aquí la opción de **menos** privilegio: la credencial del
 sistema recibe `EXECUTE` sobre la operación y nada más, así que sigue sin poder
@@ -55,7 +62,7 @@ notificado necesita hasta que tenga su propia operación, en el tramo 9.~~
 **Cerrado el mismo 01/12/2026 por D-129:** la marca tiene su operación,
 `marcar_no_reportado_notificado`, y la credencial ya no tiene ningún privilegio
 sobre `no_reportado` (migración `20261201231500_marca_de_notificado`). Los
-casos P8 y N13 a N18 de `tests/base/prueba-no-reportado.py` prueban desde
+casos P8, N10d y N13 a N18 de `tests/base/prueba-no-reportado.py` prueban desde
 entonces el disparador como dueño de la tabla, y P18, P19 y N28 a N33 la
 operación y los privilegios.
 

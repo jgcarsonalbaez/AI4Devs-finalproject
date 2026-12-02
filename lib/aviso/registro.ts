@@ -55,7 +55,13 @@ export interface DatosDelConsultor {
   asignaciones: Asignacion[];
   /** Los avisos que cuentan para esas asignaciones. */
   avisos: AvisoDelDia[];
-  /** El margen vigente de su organización, en minutos. */
+  /**
+   * El margen vigente de su organización, en minutos, elegido con la fecha de
+   * hoy de la ORGANIZACIÓN en el instante del toque —`parametroVigente`, D-81—,
+   * no con el día de la asignación, que es el del cliente. La base lo
+   * recomprueba con esa misma fecha (`20261202003000`): si quien lee lo elige
+   * con otra, la base rechaza avisos legítimos el día que entra un margen nuevo.
+   */
   margenEnMinutos: number;
 }
 

@@ -245,13 +245,75 @@ const MENSAJE_DE_LA_FASE: Record<Fase, string> = {
  * de nuestro propio texto. Hallazgo 6 —ALTO— de la ronda 1 del tramo 8; lo
  * fija el caso N11 de tests/unit/orquestacion.test.ts.
  *
- * LO QUE CUESTA, DICHO: el motivo ya no dice por qué falló, solo dónde. Para
- * saber por qué hay que reproducirlo. Es la elección del requisito: entre un
- * registro que diagnostica y uno que no saca datos de personas, el segundo.
+ * LO QUE CUESTA, DICHO: el motivo de la respuesta ya no dice por qué falló,
+ * solo dónde. ~~Para saber por qué hay que reproducirlo. Es la elección del
+ * requisito: entre un registro que diagnostica y uno que no saca datos de
+ * personas, el segundo.~~ *Eso culpaba al requisito de una pérdida nuestra:
+ * el punto E-6 restringe la RESPUESTA, y el error se perdía porque los `catch`
+ * lo descartaban sin dejarlo en ningún sitio (revisión interna de las
+ * correcciones del tramo 8, MEDIO-4).* Ahora cada fallo va también al registro
+ * del servidor con `registrarFalloEnElServidor`: la organización, el paso y el
+ * código del motor —sin el mensaje, porque la fila «Registro de la ejecución»
+ * del spec pide también ese registro sin datos de personas—. Para el porqué
+ * completo sigue haciendo falta reproducirlo; para saber qué pasó, ya no.
  */
 function motivoDe(fase: Fase): string {
   return `${MENSAJE_DE_LA_FASE[fase]} El detalle no se copia en la respuesta: puede llevar datos `
     + "de personas (punto E-6).";
+}
+
+/** Los pasos que pueden fallar sin detener la llamada, tal como se registran. */
+type PasoQueFalla = Fase | "asignacion" | "soltar-turno";
+
+/**
+ * El código del motor de un error, si lo trae y tiene forma de código; si no,
+ * un texto fijo.
+ *
+ * QUÉ RECIBE Y QUÉ DEVUELVE EN TODO SU DOMINIO (control F4): cualquier valor.
+ * Recorre el error y sus causas —como mucho cinco niveles, así que termina
+ * siempre, también con una cadena de causas circular— y devuelve el primer
+ * `code` que sea un SQLSTATE (cinco caracteres de `0-9A-Z`) o un código de
+ * PostgREST (`PGRST` y tres dígitos). Cualquier otra cosa —un `code` con otra
+ * forma— no se devuelve: se devuelve «sin código del motor». Nunca lanza:
+ * si leer `code` o `cause` lanza —un objeto con un *getter* que falla—, la
+ * respuesta es también «sin código del motor», porque esta función corre
+ * dentro de los `catch` de `ejecutar` y si lanzara ahí el radio pasaría de una
+ * organización a la llamada entera (BAJO-5 de la revisión interna).
+ *
+ * EL LÍMITE DEL FILTRO, DICHO: es de FORMA, no de origen. Cinco mayúsculas
+ * cualesquiera —un nombre corto, «JUANA»— tienen la forma de un SQLSTATE y
+ * pasarían. Los `code` que llegan aquí los pone el cliente de la base —el
+ * motor o PostgREST—, no un dato de la persona, así que el riesgo es bajo;
+ * pero el filtro no lo garantiza por sí mismo.
+ */
+export function codigoDelMotor(error: unknown): string {
+  try {
+    let actual: unknown = error;
+    for (let nivel = 0; nivel < 5 && actual !== null && typeof actual === "object"; nivel += 1) {
+      const codigo = (actual as { code?: unknown }).code;
+      if (typeof codigo === "string" && /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(codigo)) return codigo;
+      actual = (actual as { cause?: unknown }).cause;
+    }
+  } catch {
+    // Leer el error lanzó: no hay código que dar, y no se propaga (ver arriba).
+  }
+  return "sin código del motor";
+}
+
+/**
+ * Deja en el registro del servidor qué paso falló, en qué organización y con
+ * qué código del motor. NADA MÁS: ni el mensaje del error ni el de su causa,
+ * que pueden interpolar el dato que no se pudo leer, ni el identificador de
+ * una asignación, que lleva a una persona con una lectura más. Es la fila
+ * «Registro de la ejecución» de no-reportados/spec.md: sin datos de personas.
+ * La organización sí va: no es un dato de personas, y la respuesta ya la
+ * nombra. Nunca lanza: un registro que falla no puede tumbar la llamada.
+ */
+function registrarFalloEnElServidor(organizacionId: string, paso: PasoQueFalla, error: unknown): void {
+  console.error(
+    `La ejecución recurrente: falló el paso «${paso}» en la organización ${organizacionId}. `
+      + `Código: ${codigoDelMotor(error)}. El mensaje no se registra: puede llevar datos de personas.`,
+  );
 }
 
 /**
@@ -395,10 +457,11 @@ async function procesarOrganizacion(
       if (registro.resultado === "creado") creados += 1;
       else if (registro.resultado === "ya-estaba") yaEstaban += 1;
       else yaAvisaron += 1;
-    } catch {
+    } catch (error) {
       // El radio de una asignación es esa asignación. No se nombra cuál en la
-      // respuesta: sale el conteo, porque un identificador de asignación lleva
-      // a una persona con una lectura más.
+      // respuesta ni en el registro: sale el conteo, porque un identificador de
+      // asignación lleva a una persona con una lectura más.
+      registrarFalloEnElServidor(organizacion.id, "asignacion", error);
       asignacionesConFallo += 1;
     }
   }
@@ -498,7 +561,8 @@ export async function ejecutar(
       }
       intervalo = vigenteIntervalo.valor;
       margen = vigenteMargen.valor;
-    } catch {
+    } catch (error) {
+      registrarFalloEnElServidor(organizacion.id, "parametros", error);
       cerrar({ estado: "fallo", motivo: motivoDe("parametros") });
       continue;
     }
@@ -508,7 +572,8 @@ export async function ejecutar(
     let turnoTomado = false;
     try {
       turnoTomado = await tomarTurnoDeLaOrganizacion(cliente, organizacion.id, caducidad);
-    } catch {
+    } catch (error) {
+      registrarFalloEnElServidor(organizacion.id, "turno", error);
       cerrar({ estado: "fallo", motivo: motivoDe("turno") });
       continue;
     }
@@ -532,7 +597,8 @@ export async function ejecutar(
         ...estadoDeLaProcesada(conteos.asignacionesVistas ?? 0, conteos.asignacionesConFallo ?? 0),
         ...conteos,
       };
-    } catch {
+    } catch (error) {
+      registrarFalloEnElServidor(organizacion.id, "asignaciones", error);
       parcial = { estado: "fallo", motivo: motivoDe("asignaciones") };
     }
 
@@ -544,7 +610,8 @@ export async function ejecutar(
     // que ya no era cierto (hallazgo 10 de la ronda 1 del tramo 8).
     try {
       await soltarTurnoDeLaOrganizacion(cliente, organizacion.id);
-    } catch {
+    } catch (error) {
+      registrarFalloEnElServidor(organizacion.id, "soltar-turno", error);
       const aviso = "El turno no se pudo soltar: las llamadas siguientes la saltarán hasta que "
         + `caduque, a los ${caducidad} minutos de tomarse.`;
       parcial = {

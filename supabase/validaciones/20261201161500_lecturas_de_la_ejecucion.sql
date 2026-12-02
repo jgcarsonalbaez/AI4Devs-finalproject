@@ -155,12 +155,13 @@ filas as (
   -- LA FILA QUE DA SENTIDO A TODAS LAS DEMÁS (D-126).
   --
   -- ⚠️ SON CINCO TABLAS Y NO SEIS, Y LA QUE FALTA ESTÁ DICHA: `no_reportado`
-  -- conserva el `SELECT` porque la marca de notificado lo necesita hasta que
-  -- tenga su propia operación, en el tramo 9. **El residuo tiene su propia
-  -- fila (la 20), con el valor esperado puesto en «lo tiene»**, en vez de
-  -- quedar fuera de la validación: un residuo que no se mide es un residuo
-  -- que se olvida, y el día que la operación del tramo 9 lo quite, esa fila
-  -- fallará y obligará a cambiarla a propósito.
+  -- tiene su propia fila, la 20. ~~Conservaba el `SELECT` porque la marca de
+  -- notificado lo necesitaba hasta tener su operación, en el tramo 9, y la
+  -- fila 20 esperaba «lo tiene».~~ **La marca tuvo su operación el mismo
+  -- 01/12/2026 (D-129, 20261201231500_marca_de_notificado), y la fila 20
+  -- espera ahora «no lo tiene».** Se queda aparte y no se suma a esta porque
+  -- cuenta otra historia: la de un residuo declarado que se cerró a propósito.
+  -- (Revisión interna de las correcciones del tramo 8, MEDIO-3.)
   select 19, 'LA FRONTERA: la credencial del sistema no lee las tablas de las demás organizaciones',
          'sin select en organizacion, parametro, asignacion, cliente ni aviso_inicio',
          case when has_table_privilege('service_role', 'public.organizacion', 'select')

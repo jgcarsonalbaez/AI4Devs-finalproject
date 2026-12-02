@@ -745,8 +745,18 @@ const PUNTUAL_CON_NO_REPORTADO = "CT001";
  *     pedirlo», porque una confirmación falsa es lo que HU-06.CA-11 prohíbe.
  *   - Una respuesta sin la forma esperada: **se detiene**. No se rellena ni se
  *     interpreta: reparar es decidir con un dato que no entendemos.
- *   - Un argumento que no se puede leer —un instante ilegible, un retraso que
- *     no es entero no negativo—: se detiene ANTES de llamar.
+ *   - Un argumento que no se puede leer —un instante del toque ilegible, un
+ *     retraso que no es entero no negativo, un inicio comprometido ilegible—:
+ *     se detiene ANTES de llamar, en ese orden (el porqué del orden está
+ *     junto a la comprobación del inicio, abajo).
+ *
+ * QUÉ MANDA, Y POR QUÉ EL INICIO VIAJA (D-127, D-128)
+ *   La asignación, el día, el instante del toque, los minutos y el INICIO
+ *   COMPROMETIDO con que se clasificó. La base no le cree a quien llama: con
+ *   ese inicio recomprueba la clasificación —leyéndolo como hora local del
+ *   cliente, la dirección no ambigua— y con el margen vigente a la fecha de hoy
+ *   de la organización. Si algo no cuadra, rechaza, y aquí eso es «cualquier
+ *   otro error de la base».
  *
  * RADIO DEL FALLO: una petición.
  */

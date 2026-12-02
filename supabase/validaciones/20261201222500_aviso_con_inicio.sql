@@ -115,13 +115,18 @@ filas as (
                                else 'SIN comprobación del inicio' end from fn), '(no existe)')
   union all
   -- El margen sale de `parametro`, con la regla del vigente: el mayor
-  -- `vigente_desde` que no pase del día. Sin el orden, la fila elegida es
-  -- cualquiera.
+  -- `vigente_desde` que no pase de la fecha de hoy de la ORGANIZACIÓN. Sin el
+  -- orden, la fila elegida es cualquiera.
+  -- *Decía `vigente_desde <= dia` —el día del CLIENTE—, que contradecía D-81.
+  -- Lo corrigió 20261202003000_margen_con_el_dia_de_la_organizacion (ALTO-1 de
+  -- la revisión interna del tramo 8, 01/12/2026), y esta fila se puso al día
+  -- con ella: valida la función VIVA, no la de esta migración.*
   select 7, 'el cuerpo lee el margen vigente de parametro, con su orden',
-         'margen_minutos · vigente_desde <= dia · orden descendente',
+         'margen_minutos · vigente_desde <= hoy_de_la_organizacion · orden descendente',
          coalesce((select case when def ~ 'margen_minutos' then 'margen_minutos' else 'SIN margen_minutos' end
-                          || case when def ~* 'vigente_desde\s*<=\s*dia' then ' · vigente_desde <= dia'
-                                  else ' · SIN vigente_desde <= dia' end
+                          || case when def ~* 'vigente_desde\s*<=\s*hoy_de_la_organizacion'
+                                  then ' · vigente_desde <= hoy_de_la_organizacion'
+                                  else ' · SIN vigente_desde <= hoy_de_la_organizacion' end
                           || case when def ~* 'order by\s+p\.vigente_desde\s+desc' then ' · orden descendente'
                                   else ' · SIN orden descendente' end
                    from fn), '(no existe)')

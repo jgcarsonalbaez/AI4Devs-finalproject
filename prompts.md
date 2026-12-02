@@ -5,7 +5,7 @@ Puedes añadir adicionalmente la conversación completa como link o archivo adju
 >
 > **Regla del proyecto:** el agente propone, la Dirección decide. Cada decisión registrada lleva su fundamento; las superadas se tachan, no se borran.
 >
-> **Actualización del jueves 19/11/2026.** Las secciones 1 a 7 son las de la entrega 1 y citan las decisiones de entonces (D-1 a D-17). Desde noviembre el trabajo se registra en la sección 8, pieza por pieza. **Todo lo que este archivo cita se puede comprobar en el repositorio:** el registro de decisiones (hoy D-1 a D-117) está en `docs/trazabilidad/01-Discovery/discovery-controlador-tiempo.md`, y cada paso del método —PRD, backlog, tickets, especificación— está en `docs/trazabilidad/` con sus revisiones. Las revisiones adversariales las hace un modelo de otro proveedor, distinto del que redacta; el modelo exacto de cada una está en su cabecera.
+> **Actualización del jueves 19/11/2026.** Las secciones 1 a 7 son las de la entrega 1 y citan las decisiones de entonces (D-1 a D-17). Desde noviembre el trabajo se registra en la sección 8, pieza por pieza. **Todo lo que este archivo cita se puede comprobar en el repositorio:** el registro de decisiones (hoy D-1 a D-142) está en `docs/trazabilidad/01-Discovery/discovery-controlador-tiempo.md`, y cada paso del método —PRD, backlog, tickets, especificación— está en `docs/trazabilidad/` con sus revisiones. Las revisiones adversariales las hace un modelo de otro proveedor, distinto del que redacta; el modelo exacto de cada una está en su cabecera.
 
 ## Índice
 
@@ -650,6 +650,120 @@ Cerremos el tramo 8.
 *Lo que queda y por qué no se escribió:* la orquestación de HU-07.3 necesita leer esas cuatro tablas, y hoy no puede. **O cada lectura pasa por una operación como ésta, o la credencial recibe `SELECT`.** Es una frontera de seguridad —con B, una clave filtrada lee los datos de todas las organizaciones— y la decide la Dirección. Recomendación y costos en `docs/revisiones/tramo-8-ci-local-20261201.md`, sección 5. Empezarla por un camino y cambiarla después costaría más que esperar.
 
 *Lo que no pasó por la revisión adversarial:* nada del tramo 8, por lo mismo de siempre.
+
+**HU-07.3 · La orquestación, y qué puede leer la credencial: D-126 (01/12/2026)**
+
+```text
+Vamos con A
+```
+
+*A qué contestaba:* a la pregunta que cierra la entrada anterior. **A** es que cada lectura de la ejecución recurrente pase por una operación de la base; **B** era darle `SELECT` a la credencial. El registro la recoge como **D-126**: con ella, una clave filtrada no puede leer los datos de ninguna organización, solo pedir lo que las operaciones devuelven. El costo se aceptó dicho: una operación por lectura.
+
+*Decisión del agente:* son **cinco** operaciones, agrupadas por **qué datos mueve cada una** y no por cuántas tablas toca, porque el punto E-6 del requisito es sobre los datos. El turno vive en una tabla y no en un candado de consejo, que muere con la transacción o depende de una conexión que el repartidor no garantiza.
+
+*Lo que la medición corrigió del agente:* **(1)** declaró 120 minutos en el escenario de la caída y el requisito dice **150**: el código tenía razón y la declaración no. **(2)** `rangoDeDias` no aislaba por asignación, y una zona ilegible tumbaba la organización entera. **(3)** Las 382 pruebas unitarias pasaban y **la compilación fallaba**: la suite verde no prueba que compile. **(4)** El arnés de la prueba con datos no detenía `psql` en el error, así que los diecinueve negativos medían **al revés**. Todo está en el mensaje de `cbbcada`.
+
+**Tramo 8 · Ronda 1 de la revisión adversarial: D-127 a D-132 (01/12/2026)**
+
+```text
+Clasifica primero.
+Seguido procedamos a corregir y cerrar el tramo 8.
+```
+
+```text
+Recomprueba los tres
+```
+
+```text
+Manda el inicio
+```
+
+```text
+De acuerdo con ambos, riesgos aceptados y como característica futura.
+1. C1-#7, el dueño restringido.
+2. C2-#10, los falsos verdes de N13.
+```
+
+*Lo que volvió:* **23 hallazgos** en dos corridas: 2 críticos, 14 altos y 7 medios. Se cerraron **20 corregidos, 3 aceptados** (D-130, D-131 y D-132) y ninguno descartado. El detalle está en `docs/revisiones/tramo-8-hu-06.3-hu-07.3-h-5-h-6-aviso-reporte-ronda1-respuesta.md`.
+
+*El crítico, y por qué lo decidió la Dirección:* la operación de registro está concedida a `authenticated`, así que un consultor podía llamarla **sin pasar por el servidor**, y la base creía el instante, el día y la clasificación que le mandaran. Con **N16** se vio escribir el aviso **de mañana**, que habría impedido su no reportado. El agente presentó dos caminos: recomprobar los tres datos, o solo el instante y el día. La Dirección preguntó qué implicaba dejar el tercero declarado y qué hacía falta para mandar el inicio, y eligió cerrarlo entero (**D-127** y **D-128**). La base **verifica, no decide**, así que D-124 sigue en pie.
+
+*Las otras dos decisiones de la ronda:* **D-129** le da a la marca de notificado su propia operación y le quita a la credencial del sistema todo privilegio sobre `no_reportado`, que era el residuo que D-126 había dejado para el tramo 9. **D-130** fija en 15 minutos la caducidad del turno, como excepción declarada: la cifra la había elegido el ticket sin aprobación, y así no era un riesgo aceptado sino un incumplimiento.
+
+*Dos correcciones a lo que el agente dijo, y las dos están en la respuesta:* el título de `9804ee1` dice «cada uno visto en rojo» y **no es cierto para todos**: dos hallazgos no tienen prueba que pueda ponerse roja, y N17, P1 y P13 son pruebas de límite, validadas contra mutantes. Y la cabecera de una migración ya empujada afirma que la base hace «la MISMA aritmética» que el servidor, cuando elegía el margen con el día del **cliente** y D-81 manda el de la **organización**. Lo encontró la revisión interna, como su único alto, y **había nacido de una corrección nuestra** (D-128). La migración no se reescribe: lo corrige la siguiente.
+
+**Tramo 8 · Ronda 2: D-133, D-134 y la precisión del control G6 (01/12/2026)**
+
+```text
+Vamos con opción A, en el peor escenario afectaría sólo el primer día.  A futuro podemos revisar
+el log de cambio de los parámetros, así se explicaría más fácil.
+```
+
+```text
+D-133, aprobado.
+[…]
+De acuerdo con propuesta del paso 3 de G6.
+```
+
+*Lo que volvió:* **7 hallazgos**, 2 altos y 5 medios: **6 corregidos y 1 aceptado** (D-133). **Los 7 nacen de correcciones nuestras**, uno de ellos en parte, y la revisión interna de estas correcciones dio 6 de 6. La respuesta lo dice sin suavizarlo: la serie no está mejorando.
+
+*El error que más enseñó:* el agente midió la espera del candado **con un solo tope puesto** y escribió que por la API la base cancela con `55P03`. La API trae los dos topes a la vez y gana el de la sentencia: **`57014`**. La cifra era una medición de verdad, hecha por un camino que no era el real.
+
+*Lo que se hizo con eso:* la Dirección precisó el paso 3 del control **G6**. Toda afirmación nueva que deja una corrección se relee contra el camino real —el rol, el tope, el entorno— y toda cifra citada se vuelve a medir. La primera relectura, sobre **37 afirmaciones**, encontró **24 ciertas, 4 falsas, 4 parciales y 5 no verificables**. Las cuatro falsas tenían la misma causa: aquella medición.
+
+*Un error de proceso, admitido:* D-74 da una ronda por tramo, y **esta segunda se lanzó sin registrar su excepción**. La regularizó D-135.
+
+**Tramo 8 · Cinco decisiones de la Dirección: D-135 a D-139 (01/12/2026)**
+
+```text
+Vamos con la 3 ronda acotada.
+```
+
+```text
+A1, A3, A4, A5 y B1: de acuerdo.
+```
+
+*Qué decidió:* **D-135** autoriza una tercera ronda, limitada al `diff` de las correcciones de la segunda, y regulariza la segunda. **D-136** deja `cliente_por_rol`, `puedo_ver_cliente` y `supervisa_a` pidiendo solo el vínculo, como riesgo aceptado. **D-137** (A3 y A4) cierra la dispensa D-120, porque la integración continua volvió a correr. **D-138** acepta que no haya registro persistente de la ejecución, y **D-139** deja la tolerancia del aviso en ±5 minutos hasta medir el desfase de relojes.
+
+**Tramo 8 · Ronda 3 y cierre: D-140 y D-141 (01 y 02/12/2026)**
+
+```text
+A1 y M4: de acuerdo, opción A para ambos.
+```
+
+```text
+Procede con tus recomendaciones para E1, E2, E3 y E4.
+```
+
+*Lo que volvió:* **4 hallazgos**, 1 alto y 3 medios: **3 corregidos y 1 aceptado** (D-140). Los 4 tocan texto que escribimos al corregir.
+
+*El hallazgo que se quedaba corto:* el revisor dijo que el registro del servidor no podía decir **qué** parámetro falta. Al leer el código, ese camino **no dejaba nada** en el registro. Se corrigió el código y no el escenario, con sus casos en rojo primero: N16 daba **0 llamadas** al registro.
+
+*La revisión interna:* 0 críticos, 0 altos, 6 medios y 8 bajos. **De los 14, 6 ya existían y nuestras correcciones los dejaron contradichos**, sin compartir necesariamente las palabras. De ahí salió la segunda ampliación de G6 (paso 2, el 02/12): por cada frase **nueva** se busca también lo que ella contradice.
+
+*Qué aprobó la Dirección con E1 a E4:* tres precisiones a D-133, D-136 y D-140; **cerrar sin cuarta ronda**; quitar las rutas locales de los informes del tramo 8 (D-95); y **D-141** como riesgo aceptado.
+
+*Lo que sí y lo que no pasó por la revisión adversarial:* las dos entradas de este tramo que dicen «nada del tramo 8» eran ciertas al escribirse y **ya no lo son**: hubo **tres rondas**. La última revisó hasta `724777f`, así que **el revisor externo no ha visto** las correcciones de la ronda 3 ni lo que vino después.
+
+**Tramo 8 · El cierre documental (02/12/2026)**
+
+```text
+Después avanza con tus recomendaciones en F1, F2 y F3.
+```
+
+```text
+F4 qué significa?  Al aceptar las rutas de la primera versión no se pueden ocultar?
+```
+
+```text
+De acuerdo, en el tramo 10, no quería reescribir por eso.
+```
+
+*Qué se hizo:* F1 neutralizó las rutas locales de seis informes ya unidos (20 líneas), F2 amplió D-134 **solo al margen** y F3 es la ampliación de G6 de la entrada anterior. F4 preguntaba si D-97 cubría las rutas que quedan en el historial. **El agente había recomendado ampliarla sin mirar antes qué decían esas rutas**, y lo corrigió al contestar: D-97 se fundó en que no traían clientes, empresas ni contratos. La Dirección confirmó que no los traen, y entonces la amplió.
+
+*El README, medido y no arrastrado:* al volver a medir su tabla de pruebas salieron cinco cifras viejas y cinco suites sin listar.
+
+*Lo que queda para `H-6`:* el caso P4 de `tests/base/prueba-matriz-permisos.py` imprime «24 de 24 celdas» y ya recorre **27**, porque el tramo agregó una tabla. El veredicto es correcto y el mensaje no. La última de las tres respuestas de arriba lo lleva al tramo 10 (**D-142**), calculado y no escrito a mano.
 
 ---
 

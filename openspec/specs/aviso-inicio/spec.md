@@ -860,7 +860,16 @@ el despliegue (H-4). La espera del candado (requisito «Registrar el aviso») en
 el tope que la corta por la API, 8 s, es mayor que los 5 de la medida: no la garantiza. La
 observación de H-4 incluye la espera de esa vez, y no garantiza las demás. *Corregido el 01/12/2026
 (hallazgo 3 —MEDIO— de la ronda 3 de Thibaut sobre el tramo 8): decía que la espera «no tiene tope
-propio», y «Registrar el aviso» ya declaraba el de 8 s.*
+propio», y «Registrar el aviso» ya declaraba el de 8 s.* **Desde D-145 y D-147 (02/12/2026) esa
+observación se hace en local y se dice así:** no mide la red ni el servicio gestionado.
+
+*Construido en HU-06.4 (02/12/2026):* la página `app/(dentro)/inicio/page.tsx`, su acción
+`app/(dentro)/inicio/acciones.ts`, y lo que deciden, en `lib/aviso/pantalla.ts` y
+`lib/aviso/avisar.ts`. Pruebas: `tests/unit/pantalla-del-consultor.test.ts` (20 casos),
+`tests/unit/aviso-accion.test.ts` (7) y los casos C1 y C2 de `tests/integration/separacion.test.ts`.
+Quien no tiene el rol de consultor ve solo que su sesión está abierta. **Límites declarados:** sin
+JavaScript en el navegador el botón no envía nada; y si se pierde la respuesta de un aviso que sí
+quedó, la persona ve que no quedó registrado hasta que reintenta, y el reintento devuelve ese aviso.
 
 #### Scenario: botón
 - **DADO** un consultor con asignación pendiente

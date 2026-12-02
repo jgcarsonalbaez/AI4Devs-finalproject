@@ -126,11 +126,13 @@ describe("puede: nada se permite por omisión", () => {
     expect(() => puede(consultor, "entrar")).toThrow(/excepción/i);
   });
 
-  it("P6b una regla escrita antes que su operación sí se decide: para eso se escribe", () => {
-    // «Registrar el aviso» no existe hasta HU-06.3, y su regla ya se decide
-    // hoy. Es lo que pide el límite declarado del requisito: la regla queda
-    // escrita y se prueba cuando la operación se construya.
-    expect(OPERACIONES.find((o) => o.nombre === "registrar el aviso")?.construida).toBe(false);
+  it("P6b la regla que se escribió antes que su operación vale igual con la operación construida", () => {
+    // «Registrar el aviso» tuvo su regla desde HU-02.2 y su acción desde
+    // HU-06.4. Es lo que pedía el límite declarado del requisito: la regla
+    // queda escrita y se prueba cuando la operación se construya.
+    expect(OPERACIONES.find((o) => o.nombre === "registrar el aviso")).toMatchObject({
+      construida: true, archivo: "app/(dentro)/inicio/acciones.ts", roles: ["consultor"], alcance: "propio",
+    });
     expect(puede(consultor, "registrar el aviso", "propio")).toEqual({ estado: "permitido" });
   });
 

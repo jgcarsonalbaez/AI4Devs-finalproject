@@ -81,8 +81,11 @@ import { entrar } from "@/lib/sesion/vigente";
 import {
   NO_EXISTE,
   TABLAS,
+  asignacionesDelConsultor,
+  avisosDelConsultor,
   buscarPorId,
   consultar,
+  margenVigente,
   type Identidad,
   type Tabla,
 } from "@/lib/datos/separacion";
@@ -153,6 +156,13 @@ describe.skipIf(!ACTIVA)("separación por organización con la base real y dos o
     a: { id: "", correo: `prueba-${randomUUID()}@example.com`, contrasena: `Prueba-${randomUUID()}` },
     b: { id: "", correo: `prueba-${randomUUID()}@example.com`, contrasena: `Prueba-${randomUUID()}` },
   };
+  // Y un consultor por organización, con una asignación que supervisa la
+  // persona de arriba (HU-06.4: `asignacion` entró a TABLAS).
+  const consultor: typeof gente = {
+    a: { id: "", correo: `prueba-${randomUUID()}@example.com`, contrasena: `Prueba-${randomUUID()}` },
+    b: { id: "", correo: `prueba-${randomUUID()}@example.com`, contrasena: `Prueba-${randomUUID()}` },
+  };
+  const asignacion: Record<"a" | "b", string> = { a: "", b: "" };
   // Las tablas del módulo que tienen columna `id`, leídas del catálogo y no
   // escritas aquí: `buscarPorId` pide por `id`, y `usuario_rol` no la tiene
   // (su llave es usuario + organización + rol).
@@ -178,12 +188,18 @@ describe.skipIf(!ACTIVA)("separación por organización con la base real y dos o
   }
 
   /** Entra con esa persona y devuelve el cliente ya con su sesión, y su identidad. */
-  async function dentro(lado: "a" | "b") {
+  async function dentro(lado: "a" | "b", quien = gente) {
     const { galletero } = navegador();
     const cliente = crearCliente(config(), galletero);
-    const r = await entrar(cliente, gente[lado], SITIO, SITIO);
+    const r = await entrar(cliente, quien[lado], SITIO, SITIO);
     if (r.estado !== "dentro") throw new Error(`No se pudo entrar como ${lado}: ${JSON.stringify(r)}`);
     return { cliente, identidad: r.identidad as Identidad };
+  }
+
+  /** El identificador de una fila sembrada de esa tabla en esa organización. */
+  function idDe(tabla: Tabla, lado: "a" | "b"): string {
+    if (tabla === "organizacion") return org[lado];
+    return tabla === "asignacion" ? asignacion[lado] : gente[lado].id;
   }
 
   /** Lo que el módulo entrega de esa tabla: la columna de organización de cada fila. */
@@ -209,6 +225,14 @@ describe.skipIf(!ACTIVA)("separación por organización con la base real y dos o
       psql(
         `insert into public.usuario (id, organizacion_id, nombre, correo, telefono) values ('${gente[lado].id}', '${org[lado]}', 'Persona ${lado}', '${gente[lado].correo}', '+507 6000-0000');` +
           `insert into public.usuario_rol (usuario_id, organizacion_id, rol) values ('${gente[lado].id}', '${org[lado]}', 'direccion');`,
+      );
+      consultor[lado].id = await crearCuenta(consultor[lado].correo, consultor[lado].contrasena);
+      asignacion[lado] = psql(
+        `insert into public.usuario (id, organizacion_id, nombre, correo, telefono) values ('${consultor[lado].id}', '${org[lado]}', 'Consultor ${lado}', '${consultor[lado].correo}', '+507 6000-0000');` +
+          `insert into public.usuario_rol (usuario_id, organizacion_id, rol) values ('${consultor[lado].id}', '${org[lado]}', 'consultor'), ('${gente[lado].id}', '${org[lado]}', 'supervisor');` +
+          `with c as (insert into public.cliente (organizacion_id, alias, zona_horaria) values ('${org[lado]}', 'Cliente ${lado.toUpperCase()}', '${zona}') returning id) ` +
+          `insert into public.asignacion (organizacion_id, consultor_id, supervisor_id, cliente_id, inicio, hora_inicio, hora_fin) ` +
+          `select '${org[lado]}', '${consultor[lado].id}', '${gente[lado].id}', c.id, '2026-01-01', '08:00', '17:00' from c returning id;`,
       );
     }
     const nombres = TABLAS.map((t) => `'${t}'`).join(", ");
@@ -248,8 +272,12 @@ describe.skipIf(!ACTIVA)("separación por organización con la base real y dos o
       try {
         // Los parámetros que el disparador de HU-07.1 le crea a toda organización
         // van antes que ella: la llave foránea la retiene.
+        // La asignación va la primera: retiene los roles y el cliente. No tiene
+        // avisos, que no se podrían quitar (HU-06.CA-13): esta suite no registra.
         psql(
-          `delete from public.usuario_rol where organizacion_id = '${org[lado]}'; ` +
+          `delete from public.asignacion where organizacion_id = '${org[lado]}'; ` +
+            `delete from public.cliente where organizacion_id = '${org[lado]}'; ` +
+            `delete from public.usuario_rol where organizacion_id = '${org[lado]}'; ` +
             `delete from public.usuario where organizacion_id = '${org[lado]}'; ` +
             `delete from public.parametro where organizacion_id = '${org[lado]}'; ` +
             `delete from public.organizacion where id = '${org[lado]}';`,
@@ -346,7 +374,7 @@ describe.skipIf(!ACTIVA)("separación por organización con la base real y dos o
     const { cliente, identidad } = await dentro("a");
     const inexistente = randomUUID();
     for (const tabla of conId) {
-      const idAjeno = tabla === "organizacion" ? org.b : gente.b.id;
+      const idAjeno = idDe(tabla, "b");
       const ajena = await buscarPorId(cliente, identidad, tabla, idAjeno);
       const noExiste = await buscarPorId(cliente, identidad, tabla, inexistente);
       expect(ajena, `${tabla}: la fila ajena no respondió como inexistente`).toEqual(NO_EXISTE);
@@ -359,11 +387,40 @@ describe.skipIf(!ACTIVA)("separación por organización con la base real y dos o
   it("D2 control de D1: la fila propia por su identificador sí se recibe", async () => {
     const { cliente, identidad } = await dentro("a");
     for (const tabla of conId) {
-      const idPropio = tabla === "organizacion" ? org.a : gente.a.id;
+      const idPropio = idDe(tabla, "a");
       const propia = await buscarPorId(cliente, identidad, tabla, idPropio);
       expect(propia, `${tabla}: no se recibió la fila propia`).toMatchObject({
         estado: "encontrado",
       });
     }
+  });
+
+  // HU-06.4 · Lo que la pantalla del consultor lee por la API de verdad: que la
+  // consulta con su cliente y sus avisos dentro existe, y que las reglas de la
+  // base la dejan pasar. El cliente falso de la prueba unitaria no lo puede ver.
+  // LÍMITE: aquí los avisos llegan vacíos; un aviso sembrado no se podría quitar.
+  for (const lado of ["a", "b"] as const) {
+    it(`C1.${lado} el consultor lee su asignación con el alias y la zona de su cliente, sus avisos y su margen`, async () => {
+      const { cliente, identidad } = await dentro(lado, consultor);
+      expect(await asignacionesDelConsultor(cliente, identidad)).toEqual([
+        expect.objectContaining({
+          id: asignacion[lado],
+          aliasDelCliente: `Cliente ${lado.toUpperCase()}`,
+          zonaHorariaDelCliente: lado === "a" ? "America/Panama" : "America/Lima",
+          inicio: "2026-01-01", fin: null, horaInicio: "08:00:00", horaFin: "17:00:00",
+          diasLaborables: [1, 2, 3, 4, 5],
+        }),
+      ]);
+      expect(await avisosDelConsultor(cliente, identidad, ["2026-12-01", "2026-12-02"])).toEqual([]);
+      // Mañana ya rige el margen que el arranque sembró con la fecha de hoy.
+      expect(await margenVigente(cliente, new Date(Date.now() + 24 * 3600 * 1000))).toBe(60);
+    });
+  }
+
+  it("C2 quien no es el consultor no recibe la asignación como suya, ni el margen", async () => {
+    const { cliente, identidad } = await dentro("a");
+    // Su supervisor y dirección la VE (D2), pero no es su consultor.
+    expect(await asignacionesDelConsultor(cliente, identidad)).toEqual([]);
+    await expect(margenVigente(cliente, new Date())).rejects.toThrow(/No se pudo leer el margen/);
   });
 });

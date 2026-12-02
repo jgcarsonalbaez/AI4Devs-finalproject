@@ -23,7 +23,9 @@
 /** Tablas que el código puede consultar. Una tabla nueva entra aquí, o no se consulta. */
 // `usuario_rol` entra en HU-02.2 (tramo 6): los roles de quien pregunta los lee
 // `misRoles`, en lib/autorizacion/permisos.ts, y los lee por aquí.
-export const TABLAS = ["organizacion", "usuario", "usuario_rol"] as const;
+// `asignacion` entra en HU-06.4: el consultor lee las suyas, con el alias y la
+// zona de su cliente y sus avisos del día dentro de la misma consulta.
+export const TABLAS = ["organizacion", "usuario", "usuario_rol", "asignacion"] as const;
 export type Tabla = (typeof TABLAS)[number];
 
 /** Quién pregunta: su usuario y su organización, tal como los da la sesión vigente. */
@@ -410,49 +412,56 @@ export async function asignacionesDeLaOrganizacion(
   }
   const filas = await filasDeLaOperacion(cliente, OP, { organizacion: organizacionId.toLowerCase() });
 
-  return filas.map((fila) => {
-    if (typeof fila.asignacion_id !== "string" || !IDENTIFICADOR.test(fila.asignacion_id)) {
-      throw campoIlegible(OP, "asignacion_id", fila.asignacion_id);
-    }
-    if (typeof fila.cliente_id !== "string" || !IDENTIFICADOR.test(fila.cliente_id)) {
-      throw campoIlegible(OP, "cliente_id", fila.cliente_id);
-    }
-    if (typeof fila.alias_del_cliente !== "string" || fila.alias_del_cliente.length === 0) {
-      throw campoIlegible(OP, "alias_del_cliente", fila.alias_del_cliente);
-    }
-    if (typeof fila.zona_horaria_del_cliente !== "string"
-        || fila.zona_horaria_del_cliente.length === 0) {
-      throw campoIlegible(OP, "zona_horaria_del_cliente", fila.zona_horaria_del_cliente);
-    }
-    if (typeof fila.inicio !== "string" || !DIA.test(fila.inicio)) {
-      throw campoIlegible(OP, "inicio", fila.inicio);
-    }
-    if (!(fila.fin === null || (typeof fila.fin === "string" && DIA.test(fila.fin)))) {
-      throw campoIlegible(OP, "fin", fila.fin);
-    }
-    if (typeof fila.hora_inicio !== "string" || !HORA.test(fila.hora_inicio)) {
-      throw campoIlegible(OP, "hora_inicio", fila.hora_inicio);
-    }
-    if (typeof fila.hora_fin !== "string" || !HORA.test(fila.hora_fin)) {
-      throw campoIlegible(OP, "hora_fin", fila.hora_fin);
-    }
-    if (!Array.isArray(fila.dias_laborables)
-        || fila.dias_laborables.length === 0
-        || !fila.dias_laborables.every((d) => Number.isInteger(d))) {
-      throw campoIlegible(OP, "dias_laborables", JSON.stringify(fila.dias_laborables));
-    }
-    return {
-      id: fila.asignacion_id,
-      clienteId: fila.cliente_id,
-      aliasDelCliente: fila.alias_del_cliente,
-      zonaHorariaDelCliente: fila.zona_horaria_del_cliente,
-      inicio: fila.inicio,
-      fin: fila.fin as string | null,
-      horaInicio: fila.hora_inicio,
-      horaFin: fila.hora_fin,
-      diasLaborables: fila.dias_laborables as number[],
-    };
-  });
+  return filas.map((fila) => asignacionDeLaFila(OP, fila));
+}
+
+/**
+ * Una asignación leída de una fila, o se detiene nombrando el campo. La usan la
+ * lectura de la ejecución recurrente y la del consultor (HU-06.4): una sola
+ * forma de entender una asignación.
+ */
+function asignacionDeLaFila(OP: string, fila: Record<string, unknown>): AsignacionDelSistema {
+  if (typeof fila.asignacion_id !== "string" || !IDENTIFICADOR.test(fila.asignacion_id)) {
+    throw campoIlegible(OP, "asignacion_id", fila.asignacion_id);
+  }
+  if (typeof fila.cliente_id !== "string" || !IDENTIFICADOR.test(fila.cliente_id)) {
+    throw campoIlegible(OP, "cliente_id", fila.cliente_id);
+  }
+  if (typeof fila.alias_del_cliente !== "string" || fila.alias_del_cliente.length === 0) {
+    throw campoIlegible(OP, "alias_del_cliente", fila.alias_del_cliente);
+  }
+  if (typeof fila.zona_horaria_del_cliente !== "string"
+      || fila.zona_horaria_del_cliente.length === 0) {
+    throw campoIlegible(OP, "zona_horaria_del_cliente", fila.zona_horaria_del_cliente);
+  }
+  if (typeof fila.inicio !== "string" || !DIA.test(fila.inicio)) {
+    throw campoIlegible(OP, "inicio", fila.inicio);
+  }
+  if (!(fila.fin === null || (typeof fila.fin === "string" && DIA.test(fila.fin)))) {
+    throw campoIlegible(OP, "fin", fila.fin);
+  }
+  if (typeof fila.hora_inicio !== "string" || !HORA.test(fila.hora_inicio)) {
+    throw campoIlegible(OP, "hora_inicio", fila.hora_inicio);
+  }
+  if (typeof fila.hora_fin !== "string" || !HORA.test(fila.hora_fin)) {
+    throw campoIlegible(OP, "hora_fin", fila.hora_fin);
+  }
+  if (!Array.isArray(fila.dias_laborables)
+      || fila.dias_laborables.length === 0
+      || !fila.dias_laborables.every((d) => Number.isInteger(d))) {
+    throw campoIlegible(OP, "dias_laborables", JSON.stringify(fila.dias_laborables));
+  }
+  return {
+    id: fila.asignacion_id,
+    clienteId: fila.cliente_id,
+    aliasDelCliente: fila.alias_del_cliente,
+    zonaHorariaDelCliente: fila.zona_horaria_del_cliente,
+    inicio: fila.inicio,
+    fin: fila.fin as string | null,
+    horaInicio: fila.hora_inicio,
+    horaFin: fila.hora_fin,
+    diasLaborables: fila.dias_laborables as number[],
+  };
 }
 
 /**
@@ -843,6 +852,111 @@ export async function registrarAviso(
       yaExistia: fila.ya_existia,
     },
   };
+}
+
+// ============================================================
+// LO QUE LEE EL CONSULTOR PARA SU PANTALLA (HU-06.4)
+//
+// Con la sesión de la persona, así que rigen las dos capas: el filtro de aquí y
+// las reglas de la base. Las tres lecturas se detienen ante un error o un dato
+// que no se entiende: «no pude leer» no es «no hay», y sin ver un aviso la
+// pantalla ofrecería avisar otra vez. RADIO: la petición de esa persona.
+// ============================================================
+
+/**
+ * El tope de filas de la API (`max_rows` en supabase/config.toml). Una respuesta
+ * con ese número de filas puede venir cortada y la API no lo dice.
+ */
+const TOPE_DE_FILAS = 1000;
+
+/** Las filas de «mis asignaciones» con esas columnas, o se detiene con ese mensaje. */
+async function misAsignaciones<Q extends Filtrable<Q> & VariasFilas>(
+  cliente: { from(tabla: string): { select(columnas?: string): Q } },
+  identidad: Identidad,
+  columnas: string,
+  dia: string | null,
+  siFalla: string,
+): Promise<Record<string, unknown>[]> {
+  let consulta = consultar(cliente, identidad, "asignacion", columnas)
+    .eq("consultor_id", identidad.usuarioId);
+  if (dia !== null) consulta = consulta.eq("aviso_inicio.fecha", dia);
+  const { data, error } = await consulta.then((v) => v);
+  if (error) throw new Error(siFalla, { cause: error });
+  if (!Array.isArray(data)) throw new Error(`${siFalla} La respuesta no es una lista.`);
+  if (data.length >= TOPE_DE_FILAS) {
+    throw new Error(`${siFalla} La lista llegó al tope de ${TOPE_DE_FILAS} filas y puede venir cortada.`);
+  }
+  return data as Record<string, unknown>[];
+}
+
+/**
+ * Las asignaciones en las que quien pregunta es el consultor, vigentes o no: el
+ * motivo «ya terminó» necesita también las pasadas. Vacía si no tiene ninguna.
+ */
+export async function asignacionesDelConsultor<Q extends Filtrable<Q> & VariasFilas>(
+  cliente: { from(tabla: string): { select(columnas?: string): Q } },
+  identidad: Identidad,
+): Promise<AsignacionDelSistema[]> {
+  const filas = await misAsignaciones(
+    cliente, identidad,
+    "id, cliente_id, inicio, fin, hora_inicio, hora_fin, dias_laborables, cliente(alias, zona_horaria)",
+    null, "No se pudieron leer tus asignaciones.");
+  return filas.map((fila) => {
+    const suCliente = fila.cliente as { alias?: unknown; zona_horaria?: unknown } | null;
+    return asignacionDeLaFila("asignacion", {
+      ...fila,
+      asignacion_id: fila.id,
+      alias_del_cliente: suCliente?.alias,
+      zona_horaria_del_cliente: suCliente?.zona_horaria,
+    });
+  });
+}
+
+/**
+ * Los avisos de esas asignaciones en esos días, y solo en esos. Va un día por
+ * consulta porque la lista completa crece cada día laborable y acabaría pasando
+ * el tope de filas. Hay a lo sumo un aviso por asignación y día.
+ */
+export async function avisosDelConsultor<Q extends Filtrable<Q> & VariasFilas>(
+  cliente: { from(tabla: string): { select(columnas?: string): Q } },
+  identidad: Identidad,
+  dias: string[],
+): Promise<{ asignacionId: string; fecha: string; recibidoEn: Date }[]> {
+  const OP = "aviso_inicio";
+  const porDia = await Promise.all([...new Set(dias)].map((dia) => misAsignaciones(
+    cliente, identidad, "id, aviso_inicio(fecha, recibido_en)", dia,
+    "No se pudieron leer tus avisos.")));
+  return porDia.flat().flatMap((fila) => {
+    if (typeof fila.id !== "string") throw campoIlegible(OP, "asignacion_id", fila.id);
+    const asignacionId = fila.id;
+    if (!Array.isArray(fila.aviso_inicio)) throw campoIlegible(OP, "avisos", fila.aviso_inicio);
+    return (fila.aviso_inicio as Record<string, unknown>[]).map((aviso) => {
+      if (typeof aviso.fecha !== "string" || !DIA.test(aviso.fecha)) {
+        throw campoIlegible(OP, "fecha", aviso.fecha);
+      }
+      const recibidoEn = new Date(typeof aviso.recibido_en === "string" ? aviso.recibido_en : NaN);
+      if (Number.isNaN(recibidoEn.getTime())) throw campoIlegible(OP, "recibido_en", aviso.recibido_en);
+      return { asignacionId, fecha: aviso.fecha, recibidoEn };
+    });
+  });
+}
+
+/**
+ * El margen vigente de la organización de quien pregunta, en minutos, por
+ * `public.margen_vigente` (D-143, D-146). Recibe el instante del toque y la base
+ * saca de él la fecha de la organización: aquí no se elige ninguna fecha.
+ * Devuelve un entero mayor que 0, o se detiene. No supone un margen.
+ */
+export async function margenVigente(cliente: ClienteDeOperaciones, recibidoEn: Date): Promise<number> {
+  if (Number.isNaN(recibidoEn.getTime())) {
+    throw new Error("El instante con que se pide el margen no se puede leer. No se envía a la base.");
+  }
+  const { data, error } = await cliente.rpc("margen_vigente", { recibido: recibidoEn.toISOString() });
+  if (error) throw new Error("No se pudo leer el margen de tu organización.", { cause: error });
+  if (!Number.isInteger(data) || (data as number) <= 0) {
+    throw new Error(`El margen que devolvió la base no es un entero mayor que 0: «${String(data)}».`);
+  }
+  return data as number;
 }
 
 /** Lo que no es una consulta aunque se escriba `X.from(...)`. */

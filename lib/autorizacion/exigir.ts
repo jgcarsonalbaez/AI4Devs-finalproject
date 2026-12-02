@@ -56,12 +56,11 @@ import type { Identidad } from "@/lib/datos/separacion";
  * está garantizado, y es lo que el escenario «operación no permitida» pide, es
  * que NO SE CREA NADA: se corta antes de hacer el cambio.
  *
- * Hoy ninguna operación construida se puede rechazar por rol —todas son de
- * cualquier rol con sesión—, así que este camino no se alcanza: la primera
- * operación con regla de rol es registrar el aviso, en HU-06.3 (tramo 8), y la
- * pantalla del rechazo es HU-02.3, que el recorte v5 dejó fuera (HU-02.CA-11).
- * Quien construya cualquiera de las dos tiene que convertir este error en la
- * respuesta, porque hoy no lo hace nadie.
+ * La única operación construida que se puede rechazar por rol es registrar el
+ * aviso, y su acción (HU-06.4, `app/(dentro)/inicio/acciones.ts`) convierte este
+ * error en el mensaje que ve la persona. La pantalla del rechazo es HU-02.3, que
+ * el recorte v5 dejó fuera (HU-02.CA-11). Quien construya otra operación con
+ * regla de rol tiene que hacer lo mismo: el marco no lo hace.
  *
  * Corregido en la ronda 1 del tramo 6: el texto decía «el mensaje llega al
  * manejador de errores del marco», que es cierto, pero los documentos del
@@ -105,10 +104,11 @@ export type QuienPaso = (Identidad & { roles: readonly Rol[] | null }) | null;
  * sesión DOS veces —una el layout del grupo, que es la compuerta por
  * construcción, y otra aquí—. Son dos llamadas al servicio de autenticación por
  * página, no una (D-76 valida la sesión en cada petición). **La lectura de los
- * roles YA NO SE PAGA en ninguna operación construida**, porque todas son de
- * «cualquiera» rol; la pagará la primera con regla de rol, que es registrar el
- * aviso en HU-06.3. *Este párrafo seguía cobrándola después de la corrección:
- * lo cazó la revisión interna del paso 7 (29/11/2026).* Las dos lecturas de
+ * roles la paga aquí solo registrar el aviso**, que es la única con regla de
+ * rol; las de «cualquiera» rol, no. *(La página de inicio los lee además por su
+ * cuenta, para saber si muestra la pantalla del consultor: HU-06.4.)* *Este
+ * párrafo seguía cobrándola después de la corrección: lo cazó la revisión
+ * interna del paso 7 (29/11/2026).* Las dos lecturas de
  * sesión se aceptan así en esta entrega, y la salida está escrita: memorizar la
  * lectura por petición, que va a la lista de versiones futuras (D-48). No se
  * quita la compuerta del layout para ahorrarla: es la que hace que una página

@@ -238,22 +238,21 @@ export const OPERACIONES: readonly Operacion[] = Object.freeze([
     construida: true,
     ticket: "HU-01.3",
   },
-  // La única operación de escritura de esta entrega, y todavía no existe: la
-  // construye HU-06.3 en el tramo 8. Su regla ya está escrita y probada —solo
-  // el consultor, y solo sobre lo propio—, que es lo que pide el límite
-  // declarado del requisito.
+  // La única operación de escritura de esta entrega que hace una persona. Su
+  // regla —solo el consultor, y solo sobre lo propio— se escribió en HU-02.2,
+  // antes que la operación; la acción la construyó HU-06.4.
   {
     nombre: "registrar el aviso",
     clase: "accion",
     accion: "accionDeAvisar",
-    archivo: "",
+    archivo: "app/(dentro)/inicio/acciones.ts",
     exige: "sesion",
     roles: ["consultor"],
     alcance: "propio",
     porLaAutorizacion: true,
     excepcion: null,
-    construida: false,
-    ticket: "HU-06.3",
+    construida: true,
+    ticket: "HU-06.4",
   },
   // La segunda excepción del requisito. No es la acción de una persona: corre
   // sola, con la credencial del sistema, y no pasa por aquí porque no hay

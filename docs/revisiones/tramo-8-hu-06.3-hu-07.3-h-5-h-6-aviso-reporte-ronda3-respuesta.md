@@ -43,7 +43,7 @@ altos, 6 MEDIOS y 8 BAJOS**. Cada uno se comprobó contra la fuente antes de cor
 | # | Qué señaló | Cierre |
 |---|---|---|
 | M1 | D-140 decía «la segunda»; por la API todas las peticiones tienen el mismo tope, y pueden fallar las dos | **Corregido** en el escenario, el requisito, la fila y la sección. Deducido de la configuración medida, sin ejecutar con dos sesiones. Precisión de D-140, confirmada por la Dirección el 02/12/2026 |
-| M2 | La condición de D-133 cubría solo la fecha futura | **Ampliada** a toda migración o carga que cambie el margen, la hora de inicio o la zona, confirmada por la Dirección el 02/12/2026. **Solo en D-133:** la condición de D-134 sigue hablando del margen con fecha futura, y queda por decidir si se amplía igual |
+| M2 | La condición de D-133 cubría solo la fecha futura | **Ampliada** a toda migración o carga que cambie el margen, la hora de inicio o la zona, confirmada por la Dirección el 02/12/2026. La de **D-134** se amplió el mismo día, **solo al margen**: toda migración o carga que lo cambie, con fecha futura o de hoy, también por decisión de la Dirección |
 | M3 | El mismo fundamento falso, en el intervalo | **Corregido** en los dos lugares de `no-reportados` |
 | M4 | La tabla de «Reglas por rol» contradecía los riesgos aceptados | **Corregido:** la excepción está en las filas `cliente` y `usuario` |
 | M5 | D-136 no cubre la fila viva de `usuario` | **Corregida la atribución:** esa parte es de D-113. Precisión de D-136, confirmada por la Dirección el 02/12/2026 |
@@ -66,8 +66,12 @@ altos, 6 MEDIOS y 8 BAJOS**. Cada uno se comprobó contra la fuente antes de cor
   las correcciones de esta ronda.
 - **Rutas locales (D-95):** los informes de la ronda 1 (dos corridas) y de la ronda 2 se publicaron con
   ellas. El 02/12/2026 se neutralizaron como en el de la ronda 3; solo cambian las cuatro líneas
-  «Archivo» de cada cabecera. El historial las conserva, riesgo aceptado en D-97. **Siguen sin
-  neutralizar** seis informes ya unidos, de los tramos 4, 5 y 6.
+  «Archivo» de cada cabecera. El historial las conserva, riesgo aceptado en D-97. El mismo día se
+  neutralizaron también los **seis informes ya unidos** de los tramos 4, 5 y 6: 20 líneas «Archivo»
+  (2, 2, 4, 4, 4 y 4), y nada más. El historial de la rama de la entrega las conserva, y D-97 habla
+  solo de la primera versión del PR de trazabilidad: **ampliar su alcance queda por decidir**. La
+  línea 13 de `supabase/migrations/20261201222500_aviso_con_inicio.sql` nombra una carpeta de
+  respaldo y no se edita: la migración ya está empujada.
 
 ## La métrica de G6
 

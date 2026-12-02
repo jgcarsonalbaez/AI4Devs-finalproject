@@ -3,8 +3,8 @@
 - Fecha: 2026-11-25 12:50 EST
 - Perfil: `openai` · protocolo `openai-responses`
 - Modelo pedido: `gpt-5.6-sol` · modelo que respondió: `gpt-5.6-sol`
-- Archivo: `/private/tmp/claude-501/-Users-JaimeGuillermo-1-Library-Mobile-Documents-com-apple-CloudDocs-Documents-RespaldoCarson-CAMASA-Claude-TrabajoJC1/2eb0e2ac-6d27-45a4-9a94-a65f4d75180e/scratchpad/encargo-tramo4-ronda1.md` · huella `e2a3a813065c` · 5053 caracteres
-- Archivo: `/private/tmp/claude-501/-Users-JaimeGuillermo-1-Library-Mobile-Documents-com-apple-CloudDocs-Documents-RespaldoCarson-CAMASA-Claude-TrabajoJC1/2eb0e2ac-6d27-45a4-9a94-a65f4d75180e/scratchpad/diff-tramo4-4b5cbe1.diff` · huella `d865bbe8bc84` · 173306 caracteres
+- Archivo: `<espacio-temporal>/encargo-tramo4-ronda1.md` · huella `e2a3a813065c` · 5053 caracteres
+- Archivo: `<espacio-temporal>/diff-tramo4-4b5cbe1.diff` · huella `d865bbe8bc84` · 173306 caracteres
 - Archivo: `openspec/specs/acceso/spec.md` · huella `65410c0bd3e0` · 41249 caracteres
 - Archivo: `openspec/specs/aviso-inicio/spec.md` · huella `f9028eebe857` · 28047 caracteres
 - Naturaleza: opinión de un modelo, no veredicto. No bloquea nada.

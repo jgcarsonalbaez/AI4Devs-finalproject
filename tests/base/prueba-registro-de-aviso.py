@@ -55,9 +55,12 @@ medir lo que caza LA SUITE y no lo que caza la migración (01/12/2026):
 | M3b · quitar los dos anteriores a la vez | N2, N3, N4 |
 | M4 · quitar `es_mi_organizacion(...)` | N6, y desde el 01/12/2026 también N21 y N22 (sesión cerrada y pasada de `sesion_dias`; hallazgo 8 de la ronda 1 del tramo 8) |
 | M4b · quitar `es_mi_organizacion` y `consultor_id` a la vez | N2, N5, N6 |
-| M5 · declarar la función `STRICT` | 16 casos: todos los que llaman con `minutos_retraso` nulo, más P7 |
-| MT · ensanchar mil veces la mitad de arriba de la tolerancia (`+ tolerancia * 1000`) | N23 (y solo N23; medido el 01/12/2026, revisión interna del tramo 8, MEDIO-2) |
-| MD · volver a elegir el margen con el día del cliente (`vigente_desde <= dia`) | P10, N24 y P11 (y solo esos; medido el 01/12/2026, ALTO-1 y BAJO-7). Con la función anterior a `20261202003000` cayeron igual, con la organización detrás y delante de su cliente |
+| M5 · declarar la función `STRICT` | ~~16 casos~~ **33 casos** (vuelto a medir el 01/12/2026 con la suite de 44): todos los que llaman con `minutos_retraso` nulo, más P7. Los 16 eran de la suite de 23 |
+| MT · ensanchar mil veces la mitad de arriba de la tolerancia (`+ tolerancia * 1000`) | ~~N23 (y solo N23; medido el 01/12/2026, revisión interna del tramo 8, MEDIO-2)~~ **N23 y N26** (vuelto a medir el 01/12/2026 con N26 en la suite; revisión interna de las correcciones de la ronda 2, MEDIO-2) |
+| MD · volver a elegir el margen con el día del cliente (`vigente_desde <= dia`) | P10, N24 y P11 (y solo esos; medido el 01/12/2026, ALTO-1 y BAJO-7). Con la función anterior a `20261202003000` cayeron igual, con la organización detrás y delante de su cliente. Desde la ronda 2 de Thibaut caen también P14 y N27 |
+| MT10 · la tolerancia ensanchada a 10 minutos | N25 y N26 (y solo esos; medido el 01/12/2026, hallazgo 4 de la ronda 2 de Thibaut del tramo 8) |
+| MT4 · la tolerancia estrechada a 4 minutos | P12 y P13 (y solo esos; mismo día y hallazgo) |
+| MG · el margen con `greatest(hoy_de_la_organizacion, dia)`: bien con la organización delante, mal con ella detrás | P14 y N27 **a cualquier hora**; P10 y N24 solo si la corrida es antes de las 10 UTC (medido a la 01:13 UTC del 02/12/2026, hallazgo 3 de la ronda 2). La cobertura a toda hora de P14 es por construcción, comprobada contra el motor en las 24 horas UTC |
 | Quitar el `FOR NO KEY UPDATE` | ninguno de ESTA suite — ver abajo. **Lo tumba N3 de `tests/base/prueba-candados-concurrencia.py`** (dos peticiones a la vez de punta a punta: sin el candado la segunda muere por la unicidad), medido el 01/12/2026 por el hallazgo 9 de la ronda 1 del tramo 8 |
 
 **Lo que la medición corrigió, y es lo que hay que leer de esta tabla.** Yo
@@ -198,6 +201,36 @@ ZONA_DE_LA_ORGANIZACION_EN_OTRA_FECHA = """(select case
         when u >= 10 then 'Etc/GMT-14'
         else 'Etc/GMT+12' end
       from (select extract(hour from now() at time zone 'UTC')::integer as u) h)"""
+
+# LA ORGANIZACIÓN DETRÁS DE SU CLIENTE, EN CADA CORRIDA (P14 y N27).
+#
+# P10 y N24 recorren la rama «detrás» solo si la suite corre antes de las 10
+# UTC, y P11 fija la rama «delante». Así, una corrida de después de las 10 UTC
+# no tenía ningún caso con la organización detrás, y un mutante que eligiera
+# el margen con `greatest(hoy_de_la_organizacion, dia)` —bien cuando la
+# organización va delante, mal cuando va detrás— quedaba verde (hallazgo 3
+# —MEDIO— de la ronda 2 de Thibaut del tramo 8).
+#
+# Las dos zonas se eligen a cada hora `u` de la corrida para que:
+#   - el cliente esté a la 01:mm local —desplazamiento c = 1 − u, o 25 − u
+#     desde las 12 UTC—: con el inicio sembrado 45 minutos atrás, la hora no da
+#     la vuelta al día anterior (el problema que ZONA_DEL_CLIENTE explica);
+#   - la organización esté dos horas detrás, a las 23:mm del día ANTERIOR.
+# c va de −10 a +13 y la organización de −12 a +11: todas son zonas `Etc/GMT`
+# que existen. Sin cambio de hora, así que la diferencia es exacta.
+_DESPLAZAMIENTO_DEL_CLIENTE_A_LA_UNA = (
+    "(select case when u <= 11 then 1 - u else 25 - u end "
+    "from (select extract(hour from now() at time zone 'UTC')::integer as u) h)")
+
+
+def _zona_etc(desplazamiento: str) -> str:
+    """La zona `Etc/GMT` de un desplazamiento en horas (POSIX invierte el signo)."""
+    return (f"(select case when d = 0 then 'UTC' when d > 0 then 'Etc/GMT-' || d "
+            f"else 'Etc/GMT+' || (-d) end from (select {desplazamiento} as d) x)")
+
+
+ZONA_DEL_CLIENTE_A_LA_UNA = _zona_etc(_DESPLAZAMIENTO_DEL_CLIENTE_A_LA_UNA)
+ZONA_DE_LA_ORGANIZACION_DETRAS = _zona_etc(f"({_DESPLAZAMIENTO_DEL_CLIENTE_A_LA_UNA}) - 2")
 
 
 class Prueba:
@@ -701,6 +734,31 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         p.caso("N23 · instante del FUTURO, con el día y el inicio de mañana: se detiene",
                *rechazo(r, "reloj de la base"))
 
+        # LA TOLERANCIA ES DE CINCO MINUTOS, no «alguna» (D-127; hallazgo 4
+        # —MEDIO— de la ronda 2 de Thibaut del tramo 8). N15 (3 horas atrás) y
+        # N23 (un día adelante) solo prueban que hay un límite: con
+        # `interval '10 minutes'` seguían verdes. Aquí, a cada lado, un
+        # instante a 4 min 30 s se acepta y uno a 5 min 30 s se detiene.
+        #
+        # EL LÍMITE DE ESTOS CUATRO, DICHO: fijan la tolerancia entre 4 min
+        # 30 s y 5 min 30 s, no al segundo. `now()` es el inicio de la
+        # transacción y la base compara con `clock_timestamp()`, después de la
+        # siembra; un borde a 4 min 59 s dependería de cuánto tarda la siembra
+        # y daría rojo por carga, no por código. Los 30 s de holgura lo cubren.
+        for signo, lado, rotulo_p, rotulo_n in (("-", "ATRÁS", "P12", "N25"),
+                                                ("+", "ADELANTE", "P13", "N26")):
+            r, _ = e.registrar(a1, "cons1", minutos="null",
+                               recibido=f"now() {signo} interval '4 minutes 30 seconds'")
+            p.caso(f"{rotulo_p} · instante 4 min 30 s {lado} del reloj de la base: dentro de la "
+                   "tolerancia, se registra",
+                   r.returncode == 0 and r.stdout.strip() == "false|-|true",
+                   r.stdout.strip() or primera(r.stderr))
+            r, _ = e.registrar(a1, "cons1", minutos="null",
+                               recibido=f"now() {signo} interval '5 minutes 30 seconds'")
+            p.caso(f"{rotulo_n} · instante 5 min 30 s {lado} del reloj de la base: fuera de la "
+                   "tolerancia, se detiene",
+                   *rechazo(r, "reloj de la base"))
+
         # El margen se elige con la fecha de hoy de la ORGANIZACIÓN, no con el
         # día del cliente (D-81; revisión interna del tramo 8, ALTO-1). La
         # organización A queda en otra fecha que su cliente y tiene DOS
@@ -746,6 +804,30 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         p.caso("P11 · organización recién creada DELANTE de su cliente: su único margen ya rige",
                r.returncode == 0 and r.stdout.strip().startswith("false|-|"),
                r.stdout.strip() or primera(r.stderr))
+
+        # Y la otra dirección, también en CADA corrida (hallazgo 3 —MEDIO— de
+        # la ronda 2 de Thibaut del tramo 8; ver ZONA_DE_LA_ORGANIZACION_DETRAS).
+        # Mismo diseño que P10 y N24: el margen del producto (60) rige desde el
+        # hoy de la organización, y uno de 30 desde el día del CLIENTE, que
+        # para la organización todavía es mañana. Con 45 minutos de atraso,
+        # «puntual» solo es cierto si el margen se elige con la fecha de la
+        # organización.
+        dia_del_cliente_a_la_una = f"(now() at time zone {ZONA_DEL_CLIENTE_A_LA_UNA})::date"
+        margen_del_dia_del_cliente_a_la_una = (
+            "insert into public.parametro (organizacion_id, clave, valor, vigente_desde) "
+            f"values ('{e.org['a']}', 'margen_minutos', 30, {dia_del_cliente_a_la_una});")
+        detras = dict(dia=dia_del_cliente_a_la_una, atraso_en_minutos=45,
+                      zona_de_los_clientes=ZONA_DEL_CLIENTE_A_LA_UNA,
+                      zona_de_la_org_a=ZONA_DE_LA_ORGANIZACION_DETRAS,
+                      con_rol_de_exrol=True, extra=margen_del_dia_del_cliente_a_la_una)
+        r, _ = e.registrar(a1, "cons1", minutos="null", **detras)
+        p.caso("P14 · organización DETRÁS de su cliente, a cualquier hora: el margen es el de su "
+               "día, «puntual»",
+               r.returncode == 0 and r.stdout.strip().startswith("false|-|"),
+               r.stdout.strip() or primera(r.stderr))
+        r, _ = e.registrar(a1, "cons1", minutos="45", **detras)
+        p.caso("N27 · y la clasificación con el margen del día del CLIENTE: se detiene",
+               *rechazo(r, "no es la que dan el inicio comprometido"))
 
         # ---- 5. Las propiedades del objeto (paso 6 del control G6) --------
         # Estas tres son pruebas de LÍMITE, no de corrección: no se pueden

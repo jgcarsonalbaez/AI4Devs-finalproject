@@ -17,6 +17,13 @@ vieron en rojo contra un turno que retomaba siempre y contra la operación del
 aviso sin su candado. El de los avisos CONFIRMA datos y se limpia con el
 superusuario de la base local: está dicho en `experimento_aviso`.
 
+Y el 01/12/2026, por el hallazgo 2 —ALTO— de la ronda 2 de Thibaut sobre el
+tramo 8, una segunda corrida del de los avisos (P7, N4): la segunda petición
+manda su instante 4 min 45 s atrás y la primera retiene el candado 30 s. N4 se
+vio en rojo contra la función que leía el reloj después del candado —la
+segunda murió por la tolerancia en vez de devolver el mismo aviso— y pasa con
+20261202013000_reloj_antes_del_candado. Suma ~30 s a la suite, a propósito.
+
 QUÉ PRUEBA, Y POR QUÉ EXISTE
 
 Los dos disparadores —`comprobar_roles_de_asignacion` sobre `asignacion` y
@@ -450,8 +457,15 @@ def experimento_turno(org: str) -> dict:
                 s.proceso.kill()
 
 
-def experimento_aviso() -> dict:
+def experimento_aviso(instante_de_la_segunda: str = "now()", retener_segundos: float = 0.0,
+                      zona: str = "America/Panama") -> dict:
     """Dos peticiones de aviso de VERDAD simultáneas, de punta a punta.
+
+    Los tres parámetros existen para P7 y N4 (hallazgo 2 —ALTO— de la ronda 2
+    de Thibaut del tramo 8): `instante_de_la_segunda` es el instante que manda
+    la segunda petición, `retener_segundos` cuánto retiene la primera el
+    candado antes de confirmar, y `zona` la del cliente. Con los valores por
+    omisión el experimento es el de P5, P6 y N3, sin cambios.
 
     Hallazgo 9 —ALTO— de la ronda 1 de Thibaut sobre el tramo 8: el escenario
     «dos peticiones a la vez» de aviso-inicio pide que las dos respuestas
@@ -472,7 +486,6 @@ def experimento_aviso() -> dict:
     corrida.
     """
     org, cli, asg = (str(uuid.uuid4()) for _ in range(3))
-    zona = "America/Panama"
     cuentas: dict = {}
     resultado: dict = {"primera": "ninguna", "segunda": "ninguna", "respuesta1": "",
                        "respuesta2": "", "dijeron": ""}
@@ -508,14 +521,18 @@ def experimento_aviso() -> dict:
         # CADA llamada: cada una pasa por las comprobaciones de D-127 y D-128
         # con el suyo. La zona no tiene cambio de hora, así que la dirección
         # ambigua de la conversión da aquí lo mismo que la otra.
-        llamada = (
-            "with a as (select now() as recibido, (now() at time zone '%(z)s')::date as dia), "
-            "i as (select recibido, dia, (dia + time '00:00') at time zone '%(z)s' as inicio from a) "
-            "select r.ya_existia::text || '|' || r.aviso_recibido_en::text from i, "
-            "public.registrar_aviso_inicio('%(asg)s', i.dia, i.recibido, "
-            "case when i.recibido <= i.inicio + make_interval(mins => %(m)s) then null "
-            "else floor(extract(epoch from (i.recibido - i.inicio)) / 60)::integer end, "
-            "i.inicio) r;") % {"z": zona, "asg": asg, "m": margen}
+        def llamada_con(instante: str) -> str:
+            return (
+                "with a0 as (select %(t)s as recibido), "
+                "a as (select recibido, (recibido at time zone '%(z)s')::date as dia from a0), "
+                "i as (select recibido, dia, (dia + time '00:00') at time zone '%(z)s' as inicio from a) "
+                "select r.ya_existia::text || '|' || r.aviso_recibido_en::text from i, "
+                "public.registrar_aviso_inicio('%(asg)s', i.dia, i.recibido, "
+                "case when i.recibido <= i.inicio + make_interval(mins => %(m)s) then null "
+                "else floor(extract(epoch from (i.recibido - i.inicio)) / 60)::integer end, "
+                "i.inicio) r;") % {"t": instante, "z": zona, "asg": asg, "m": margen}
+        llamada = llamada_con("now()")
+        llamada_segunda = llamada_con(instante_de_la_segunda)
         pase = json.dumps(claims)
 
         s1, s2 = Sesion("a1"), Sesion("a2")
@@ -529,10 +546,12 @@ def experimento_aviso() -> dict:
             s1.marca("a1-aviso")
             resultado["primera"] = "paso" if s1.espera_marca("a1-aviso", LIMITE) else "ninguna"
 
-            s2.manda(llamada)
+            s2.manda(llamada_segunda)
             s2.marca("a2-aviso")
             resultado["segunda"] = resolver(s2, "a2-aviso")
 
+            # La espera en el candado, a propósito (P7 y N4). Cero en P5 a N3.
+            time.sleep(retener_segundos)
             s1.manda("commit;")
             s1.marca("a1-fin")
             s1.espera_marca("a1-fin", LIMITE)
@@ -621,6 +640,44 @@ def main() -> int:
                "—con su hora— y no muere por la unicidad",
                len(r2) == 2 and r2[0] == "true" and len(r1) == 2 and r2[1] == r1[1],
                f"primera «{a['respuesta1']}» · segunda «{a['respuesta2']}» · {a['dijeron'][-200:]}")
+
+        # --- La espera en el candado NO cuenta contra la tolerancia (hallazgo 2
+        # —ALTO— de la ronda 2 de Thibaut del tramo 8) ---
+        # La operación comparaba el instante del toque con el reloj de la base
+        # DESPUÉS de esperar el candado, así que una petición legítima que
+        # esperaba lo bastante moría por «antigua» antes de llegar a devolver
+        # el aviso que la otra acababa de registrar. Aquí la segunda manda su
+        # instante 4 min 45 s atrás —dentro de la tolerancia al llegar— y la
+        # primera retiene el candado 30 s: al soltarlo, la segunda ya está
+        # fuera de los cinco minutos si se mide después de esperar. Tiene que
+        # devolver el MISMO aviso, como N3.
+        # La zona del cliente se elige para que allí sean ~las 12:00: así los
+        # 4 min 45 s no cambian el día del aviso a ninguna hora de la corrida
+        # (el mismo recurso que ZONA_DEL_CLIENTE en prueba-registro-de-aviso.py).
+        # ⚠️ EL LÍMITE DE ESTOS DOS, DICHO: las sesiones entran como `postgres`
+        # y luego `set local role authenticated`, y un SET ROLE no carga la
+        # configuración del rol. Así que aquí la espera NO tiene el tope de 8 s
+        # (`lock_timeout` de `authenticator`, D-102) que tiene por la API, y
+        # por eso puede durar 30 s. P7 y N4 prueban que la espera no cuenta
+        # contra la tolerancia; NO prueban el camino de la API, donde a los 8 s
+        # la base cancela con 55P03 (aviso-inicio/spec.md, «Registrar el
+        # aviso»; revisión interna de las correcciones de la ronda 2, ALTO-1).
+        zona_del_mediodia = psql_ok(
+            "select case when 12 - u = 0 then 'UTC' when 12 - u > 0 then 'Etc/GMT-' || (12 - u) "
+            "else 'Etc/GMT+' || (u - 12) end "
+            "from (select extract(hour from now() at time zone 'UTC')::integer as u) h;").strip()
+        a = experimento_aviso(instante_de_la_segunda="now() - interval '4 minutes 45 seconds'",
+                              retener_segundos=30, zona=zona_del_mediodia)
+        r1, r2 = a["respuesta1"].split("|"), a["respuesta2"].split("|")
+        p.caso("P7 los avisos: con su instante a 4 min 45 s, la segunda ESPERA a la primera",
+               a["primera"] == "paso" and a["segunda"] == "espera",
+               f"la primera: {a['primera']} · la segunda: {a['segunda']} · zona {zona_del_mediodia}")
+        p.caso("N4 los avisos: tras 30 s de candado, la segunda devuelve EL MISMO aviso y no "
+               "muere por la tolerancia del reloj",
+               len(r2) == 2 and r2[0] == "true" and len(r1) == 2 and r2[1] == r1[1],
+               f"primera «{a['respuesta1']}» · segunda «{a['respuesta2']}» · "
+               + next((l.strip()[:220] for l in a["dijeron"].splitlines()
+                       if "ERROR:" in l and "25P02" not in l), "sin error"))
     finally:
         limpiar(f"delete from public.turno_de_ejecucion where organizacion_id = '{org}';",
                 "turno de la organización de prueba")

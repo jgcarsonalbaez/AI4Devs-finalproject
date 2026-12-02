@@ -308,12 +308,24 @@ export function codigoDelMotor(error: unknown): string {
  * «Registro de la ejecución» de no-reportados/spec.md: sin datos de personas.
  * La organización sí va: no es un dato de personas, y la respuesta ya la
  * nombra. Nunca lanza: un registro que falla no puede tumbar la llamada.
+ *
+ * Y lo cumple con una barrera, no por confiar en `console.error`: la consola
+ * puede estar reemplazada por un adaptador de observabilidad que lanza —un
+ * transporte caído—, y esta función corre dentro de los `catch` de `ejecutar`;
+ * si lanzara ahí, el radio pasaría de una organización a la llamada entera
+ * (hallazgo 7 —MEDIO— de la ronda 2 de Thibaut del tramo 8; lo fija N15). Si
+ * el registro falla, el fallo de la organización se pierde del registro del
+ * servidor, pero no de la respuesta, que lo sigue nombrando.
  */
 function registrarFalloEnElServidor(organizacionId: string, paso: PasoQueFalla, error: unknown): void {
-  console.error(
-    `La ejecución recurrente: falló el paso «${paso}» en la organización ${organizacionId}. `
-      + `Código: ${codigoDelMotor(error)}. El mensaje no se registra: puede llevar datos de personas.`,
-  );
+  try {
+    console.error(
+      `La ejecución recurrente: falló el paso «${paso}» en la organización ${organizacionId}. `
+        + `Código: ${codigoDelMotor(error)}. El mensaje no se registra: puede llevar datos de personas.`,
+    );
+  } catch {
+    // El registro del servidor falló: no se propaga (ver arriba).
+  }
 }
 
 /**

@@ -408,6 +408,38 @@ describe("ejecutar: el recorrido de las organizaciones", () => {
     expect(codigoDelMotor(venenoso)).toBe("sin código del motor");
   });
 
+  it("N15 si el registro del servidor lanza, el fallo de una organización NO tumba a las demás", async () => {
+    // Hallazgo 7 —MEDIO— de la ronda 2 de Thibaut del tramo 8:
+    // `registrarFalloEnElServidor` decía «nunca lanza» y llamaba a
+    // `console.error` sin barrera. Un adaptador de observabilidad que lanza
+    // —un transporte caído— sacaba el fallo del `catch` de la organización y
+    // rechazaba la llamada entera: el escenario «una organización falla».
+    const consola = vi.spyOn(console, "error").mockImplementation(() => {
+      throw new Error("el transporte del registro se cayó");
+    });
+    try {
+      const { cliente } = clienteGuiado({
+        organizaciones: {
+          data: [
+            ...filasDeOrganizacion(ORG_A, "America/Panama", 30, 5),
+            ...filasDeOrganizacion(ORG_B, "America/Panama", 30, 5),
+          ],
+        },
+        asignaciones: {
+          [ORG_A]: { data: null, error: { message: "permission denied for function", code: "42501" } },
+          [ORG_B]: { data: [filaDeAsignacion(ASIG_1)] },
+        },
+      });
+      const r = await ejecutar(cliente, MARTES_1405_UTC, { reloj: relojDePrueba() });
+      const porOrg = new Map(r.organizaciones.map((o) => [o.organizacionId, o]));
+      expect(porOrg.get(ORG_A)?.estado).toBe("fallo");
+      expect(porOrg.get(ORG_B)).toMatchObject({ estado: "procesada", creados: 1 });
+      expect(consola).toHaveBeenCalled();
+    } finally {
+      consola.mockRestore();
+    }
+  });
+
   it("P5 punto E-6: la respuesta NO lleva ningún identificador que no sea de organización", async () => {
     const { cliente } = clienteGuiado({
       organizaciones: { data: filasDeOrganizacion(ORG_A, "America/Panama", 30, 5) },

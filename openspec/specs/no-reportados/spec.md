@@ -304,11 +304,19 @@ suman dos tiempos que el sistema no acota:
 
 Si una llamada tarda más que un intervalo, además, la siguiente salta las organizaciones que esa
 todavía procesa (requisito «Protección de la ejecución recurrente», punto 5) y la detección se
-retrasa más. Esta entrega tiene dos organizaciones y pocas decenas de asignaciones, y no se fija
-un tope de tiempo. **Para que no pase en silencio:** la respuesta y el registro de la ejecución
-anotan cuánto pasó desde el minuto de la rejilla en que cae la llamada, cuánto tardó cada
-organización y cuánto había pasado desde el inicio de la llamada al terminarla, y cada vez que una
-llamada salta una organización porque su turno está tomado.
+retrasa más — **salvo que la siguiente llegue cuando el turno ya caducó** (15 minutos, D-130):
+entonces no la salta, la retoma, y las dos la procesan a la vez. Es la excepción declarada en
+«Riesgos aceptados». *Corregido el 01/12/2026 (hallazgo 6 —MEDIO— de la ronda 2 de Thibaut sobre
+el tramo 8): la frase decía que la siguiente siempre la salta, y D-130 no se había propagado aquí.*
+Esta entrega tiene dos organizaciones y pocas decenas de asignaciones, y no se fija
+un tope de tiempo. **Para que no pase en silencio:** la respuesta de la llamada anota cuánto pasó
+desde el minuto de la rejilla en que cae la llamada, cuánto tardó cada organización y cuánto había
+pasado desde el inicio de la llamada al terminarla, y cada vez que una llamada salta una
+organización porque su turno está tomado. **Solo la respuesta:** el registro del servidor recibe
+únicamente los fallos —la organización, el paso y el código del motor—, y no hay registro
+persistente (más abajo, «Lo que la respuesta anota y lo que NO queda guardado»). *Corregido el
+01/12/2026 (revisión interna de las correcciones de la ronda 2 de Thibaut del tramo 8, MEDIO-5):
+decía «la respuesta y el registro de la ejecución anotan», y el código solo registra los fallos.*
 
 *Corregido el 01/12/2026 (hallazgo 9 —MEDIO— de la ronda 1 de Thibaut sobre el tramo 8).* Decía que
 se anotaba «con cuánto retraso llamó el disparador respecto de su minuto», y **eso no se puede
@@ -432,9 +440,14 @@ privilegios (migración `20261201231500_marca_de_notificado`). Los casos P8, N10
 desde entonces el disparador como dueño de la tabla, y P18, P19 y N28 a N33 la operación y los
 privilegios.
 
-**Lo que la respuesta anota y lo que NO queda guardado.** La respuesta trae el retraso del
-disparador respecto de su minuto, cuánto tardó cada organización y cuánto la llamada entera, como
-pide el límite del plazo. ⚠️ Pero **no hay registro persistente**: esos números viven en la
+**Lo que la respuesta anota y lo que NO queda guardado.** La respuesta trae la distancia de la
+llamada al minuto de la rejilla en que cae (`desfaseEnLaRejillaEnMs`), cuánto tardó cada
+organización y cuánto la llamada entera, como pide el límite del plazo. ⚠️ La distancia **no es el
+retraso del disparador** cuando pasa de un paso de la rejilla: una llamada de las 09:05 que llega a
+las 09:11 anota un minuto, no seis (límite del plazo, arriba; caso P23). *Corregido el 01/12/2026
+(hallazgo 5 —MEDIO— de la ronda 2 de Thibaut sobre el tramo 8): decía «el retraso del disparador
+respecto de su minuto», la frase que el hallazgo 9 de la ronda 1 había corregido más arriba sin
+corregirla aquí.* ⚠️ Pero **no hay registro persistente**: esos números viven en la
 respuesta que recibe quien llamó, y un fallo solo se escribe en el registro del servidor. Si el
 requisito quiere poder mirar hacia atrás —«cada vez que una llamada salta una organización»—, hace
 falta una tabla, y no está en este ticket.
@@ -644,7 +657,7 @@ haber sido reportado».
 | E-5 · correo aceptado sin confirmación | Se repite, en «Correo agrupado al supervisor». **Decidido por la Dirección: D-82** | Un silencio deja a una persona sin la llamada |
 | E-6 · credencial de la ejecución | Requisito «Protección de la ejecución recurrente» | Excepción escrita de la Definition of Done |
 | E-9 · quién suple al supervisor desactivado | No aplica en esta entrega: la suplencia (HU-07.7) está diferida. Se decide cuando se construya | D-73 |
-| Registro de la ejecución | La respuesta de la operación y el registro del servidor llevan, por organización, cuántos no reportados nuevos hubo, cuántos correos salieron, cuántos fallaron y cuántos no reportados pasaron de 24 horas sin notificar. Sin datos de personas | Permite ver un correo que no salió, mientras no exista el reintento garantizado |
+| Registro de la ejecución | La respuesta de la operación lleva, por organización, cuántos no reportados nuevos hubo, cuántos correos salieron, cuántos fallaron y cuántos no reportados pasaron de 24 horas sin notificar. El registro del servidor lleva solo los fallos: la organización, el paso y el código del motor. Sin datos de personas en ninguno de los dos. *Corregido el 01/12/2026 (revisión interna de las correcciones de la ronda 2, MEDIO-5): decía que el registro del servidor llevaba también los conteos* | Permite ver un correo que no salió, mientras no exista el reintento garantizado |
 
 ## Riesgos aceptados
 
@@ -659,3 +672,4 @@ haber sido reportado».
 | **Soltar el turno no comprueba quién lo tiene** (HU-07.3, 01/12/2026): el turno no guarda quién lo tomó, así que una llamada que se pasó de la caducidad puede soltar el turno que otra retomó, y una tercera entraría mientras la segunda trabaja | **D-130** (01/12/2026) — riesgo aceptado para esta entrega, junto con la caducidad de la fila siguiente | La doble pasada **no duplica ningún no reportado** —lo impide la unicidad por asignación y día—, y a lo sumo repite un correo, que es el caso que **D-82** ya acepta. Cerrarlo pide que el turno lleve marca de quién lo tiene y que soltar la exija: entra en la lista de versiones futuras. **Y la caducidad misma (15 minutos, tres pasos de la rejilla) la eligió este ticket, no el requisito:** más alta deja a una organización más tiempo sin procesar tras una caída; más baja hace que una llamada lenta pero viva vea su turno retomado |
 | **EXCEPCIÓN DECLARADA al punto 5 de «Protección de la ejecución recurrente»: una organización SÍ puede procesarse dos veces a la vez si una ejecución pasa de 15 minutos.** El turno caduca a los tres pasos de la rejilla (`CADUCIDAD_DEL_TURNO_EN_MINUTOS`) aunque quien lo tomó siga viva, y entonces otra llamada lo retoma y las dos procesan la organización: lecturas, operaciones y correos repetidos. Sin esta fila eso no era un riesgo aceptado sino un **incumplimiento del requisito**, porque la cifra la había elegido el ticket y la Dirección no la había aprobado (hallazgo 4 —ALTO— de la ronda 1 de Thibaut sobre el tramo 8) | **D-130** (01/12/2026) — **la Dirección aprueba la cifra de 15 minutos y la excepción para esta entrega** | Lo que se duplica tiene tope: ningún no reportado —la unicidad por asignación y día— y ninguna marca —la marca se pone una vez (D-129)—; **lo único que puede repetirse es un correo**, el caso que D-82 ya acepta. Cuánto tarda de verdad procesar una organización **no está medido**: no se afirma que quede lejos de los 15 minutos. Para versiones futuras (D-48): que el turno guarde **quién** lo tomó y que su dueño lo **renueve** mientras vive, de modo que la caducidad solo actúe sobre un proceso muerto; con eso se cierran a la vez esta fila y la anterior |
 | **Una clave del sistema filtrada puede marcar como notificado un no reportado cuyo correo nunca salió**, y ese supervisor no recibe el aviso. La base no sabe si el correo salió: solo sabe lo que le dicen | **D-129** (01/12/2026) | Ya era posible con el `UPDATE` directo que D-129 sustituye: la operación **no lo empeora** y lo acota a una fila de una organización por llamada. La clave vive solo en las variables del servidor y en el almacén del disparador (punto 2), y se cambia reemplazándola (punto 3). Para versiones futuras (D-48): que la marca lleve el identificador con que el servicio de correo aceptó el mensaje, para poder cotejarlo con el registro del proveedor |
+| **Que la comparación del secreto sea de tiempo constante (punto 1 de «Protección de la ejecución recurrente») lo vigila un control por texto con falsos verdes conocidos.** El caso N13 de `tests/unit/ejecucion.test.ts` busca `timingSafeEqual(` y las comparaciones directas entre `recibida` y `esperada`; un cuerpo que llamara a `timingSafeEqual` sin usar su resultado, o comparara con otros nombres, lo pasaría; y como lee desde `credencialValida` hasta el final del archivo, también un `timingSafeEqual(` en otra función escrita después (hoy es la última) | **D-132** (01/12/2026) | Una comparación con `===` da las mismas respuestas —solo cambia cuánto tarda—, así que ninguna prueba funcional la distingue. `credencialValida` es una función corta que solo se cambia en su ticket; P9 comprueba que el detector sí ve una comparación directa, y P7, P8 y N8 a N12 fijan sus respuestas. Para versiones futuras (D-48): el control con el árbol sintáctico, que compruebe que el resultado de `timingSafeEqual` es el que decide |

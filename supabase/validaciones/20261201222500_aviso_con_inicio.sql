@@ -174,10 +174,16 @@ filas as (
   -- quien pregunta por una asignación ajena reciba el mensaje uniforme y no
   -- pueda distinguir «no es tuya» de «la hora está mal». La fila mira el
   -- ORDEN en el cuerpo, que es lo que una lectura sí puede afirmar.
+  -- *Corregida el 01/12/2026 (20261202013000, hallazgo 2 —ALTO— de la ronda 2
+  -- de Thibaut del tramo 8):* miraba la posición de `clock_timestamp()`, que
+  -- era la de la comparación mientras las dos iban juntas. Desde esa migración
+  -- el reloj se LEE al entrar, antes del candado, y se COMPARA después de la
+  -- identidad; lo que delataría la asignación ajena es la comparación, así que
+  -- la fila mira la comparación.
   select 12, 'el mensaje uniforme de «no existe o no es suya» va antes de las comprobaciones nuevas',
          'identidad primero',
          coalesce((select case when strpos(def, 'no existe o no es suya')
-                                    < strpos(def, 'clock_timestamp()')
+                                    < strpos(def, 'recibido < ahora_de_la_base')
                                then 'identidad primero'
                                else 'LAS COMPROBACIONES NUEVAS VAN ANTES: delatarían la asignación ajena' end
                    from fn), '(no existe)')

@@ -42,14 +42,14 @@ altos, 6 MEDIOS y 8 BAJOS**. Cada uno se comprobó contra la fuente antes de cor
 
 | # | Qué señaló | Cierre |
 |---|---|---|
-| M1 | D-140 decía «la segunda»; por la API todas las peticiones tienen el mismo tope, y pueden fallar las dos | **Corregido** en el escenario, el requisito, la fila y la sección. Deducido de la configuración medida, sin ejecutar con dos sesiones. Precisión de D-140, pendiente de confirmación de la Dirección |
-| M2 | La condición de D-133 cubría solo la fecha futura | **Ampliada** a toda migración o carga que cambie el margen, la hora de inicio o la zona. Pendiente de confirmación de la Dirección |
+| M1 | D-140 decía «la segunda»; por la API todas las peticiones tienen el mismo tope, y pueden fallar las dos | **Corregido** en el escenario, el requisito, la fila y la sección. Deducido de la configuración medida, sin ejecutar con dos sesiones. Precisión de D-140, confirmada por la Dirección el 02/12/2026 |
+| M2 | La condición de D-133 cubría solo la fecha futura | **Ampliada** a toda migración o carga que cambie el margen, la hora de inicio o la zona, confirmada por la Dirección el 02/12/2026. **Solo en D-133:** la condición de D-134 sigue hablando del margen con fecha futura, y queda por decidir si se amplía igual |
 | M3 | El mismo fundamento falso, en el intervalo | **Corregido** en los dos lugares de `no-reportados` |
 | M4 | La tabla de «Reglas por rol» contradecía los riesgos aceptados | **Corregido:** la excepción está en las filas `cliente` y `usuario` |
-| M5 | D-136 no cubre la fila viva de `usuario` | **Corregida la atribución:** esa parte es de D-113. Precisión de D-136, pendiente de confirmación de la Dirección |
+| M5 | D-136 no cubre la fila viva de `usuario` | **Corregida la atribución:** esa parte es de D-113. Precisión de D-136, confirmada por la Dirección el 02/12/2026 |
 | M6 | «Registro de la ejecución» significaba dos cosas | **Corregido:** los conteos van en la respuesta, en tres lugares del spec y uno del README |
 | B1 | N16 no comprobaba la fecha que el spec le atribuye | **Corregido**, con su mutante en rojo |
-| B2 | Si faltan los dos parámetros se nombra solo el intervalo; y si falta el margen y no le toca, no se anota nada | **Sin corregir:** ya existía y cambiarlo altera el recorrido. Queda por decidir |
+| B2 | Si faltan los dos parámetros se nombra solo el intervalo; y si falta el margen y no le toca, no se anota nada | **Aceptado como riesgo, con característica futura** (D-141): ya existía y cambiarlo altera el recorrido. El escenario lleva la excepción |
 | B3, B4, B5, B7, B8 | Textos vecinos viejos o sin la excepción | **Corregidos.** B8: la migración no se edita; la nombra el spec |
 | B6 | El README no lista `orquestacion.test.ts` y otras | **Pendiente:** es el cierre del README del tramo 8 |
 
@@ -59,6 +59,15 @@ altos, 6 MEDIOS y 8 BAJOS**. Cada uno se comprobó contra la fuente antes de cor
   aparte las suites de integración, 14 de 14. No se reinstalaron las dependencias ni se volvió a
   levantar la base. Los avisos con `57014` y la excepción de D-140 no se ejecutaron por la API.
 - **La integración continua remota** no ha corrido sobre estos cambios.
+
+## Cierre de la revisión adversarial del tramo 8
+
+- **Sin cuarta ronda**, decidido por la Dirección el 02/12/2026 y anotado en D-135. Thibaut no ha visto
+  las correcciones de esta ronda.
+- **Rutas locales (D-95):** los informes de la ronda 1 (dos corridas) y de la ronda 2 se publicaron con
+  ellas. El 02/12/2026 se neutralizaron como en el de la ronda 3; solo cambian las cuatro líneas
+  «Archivo» de cada cabecera. El historial las conserva, riesgo aceptado en D-97. **Siguen sin
+  neutralizar** seis informes ya unidos, de los tramos 4, 5 y 6.
 
 ## La métrica de G6
 

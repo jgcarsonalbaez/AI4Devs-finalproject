@@ -3,10 +3,10 @@
 - Fecha: 2026-12-01 19:56 EST
 - Perfil: `openai` · protocolo `openai-responses`
 - Modelo pedido: `gpt-5.6-sol` · modelo que respondió: `gpt-5.6-sol`
-- Archivo: `/Users/JaimeGuillermo_1/Library/Mobile Documents/com~apple~CloudDocs/Documents/RespaldoCarson/CAMASA/Claude/TrabajoJC1/thibaut-tramo8-ronda2/encargo-thibaut-tramo8-ronda2-20261201-v1.md` · huella `4fd2f571f3fa` · 13249 caracteres
-- Archivo: `/Users/JaimeGuillermo_1/Library/Mobile Documents/com~apple~CloudDocs/Documents/RespaldoCarson/CAMASA/Claude/TrabajoJC1/thibaut-tramo8-ronda2/diff-correcciones-ronda1-9dcaa80.diff` · huella `2124d098a35c` · 233128 caracteres
-- Archivo: `/Users/JaimeGuillermo_1/Cursos/AI4Devs-finalproject/openspec/specs/no-reportados/spec.md` · huella `4b6acd6c416f` · 48071 caracteres
-- Archivo: `/Users/JaimeGuillermo_1/Cursos/AI4Devs-finalproject/openspec/specs/aviso-inicio/spec.md` · huella `9d839e3be4cd` · 71355 caracteres
+- Archivo: `<espacio-de-trabajo>/thibaut-tramo8-ronda2/encargo-thibaut-tramo8-ronda2-20261201-v1.md` · huella `4fd2f571f3fa` · 13249 caracteres
+- Archivo: `<espacio-de-trabajo>/thibaut-tramo8-ronda2/diff-correcciones-ronda1-9dcaa80.diff` · huella `2124d098a35c` · 233128 caracteres
+- Archivo: `<repositorio>/openspec/specs/no-reportados/spec.md` · huella `4b6acd6c416f` · 48071 caracteres
+- Archivo: `<repositorio>/openspec/specs/aviso-inicio/spec.md` · huella `9d839e3be4cd` · 71355 caracteres
 - Naturaleza: opinión de un modelo, no veredicto. No bloquea nada.
 
 ---

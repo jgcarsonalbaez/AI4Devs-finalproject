@@ -12,7 +12,8 @@ AMPLIADA el 01/12/2026 con dos experimentos más, por los hallazgos 3 y 9 de la
 ronda 1 de Thibaut sobre el tramo 8: el turno de la ejecución recurrente con
 dos llamadas a la vez (P3, P4, N2; requisito «Protección de la ejecución
 recurrente», punto 5) y dos peticiones de aviso a la vez de punta a punta (P5,
-P6, N3; escenario «dos peticiones a la vez» de aviso-inicio). N2 y N3 se
+P6, N3; escenario «dos peticiones a la vez» de aviso-inicio, sin su excepción
+del tope de 8 s de la API, D-140, que esta suite no ejecuta). N2 y N3 se
 vieron en rojo contra un turno que retomaba siempre y contra la operación del
 aviso sin su candado. El de los avisos CONFIRMA datos y se limpia con el
 superusuario de la base local: está dicho en `experimento_aviso`.

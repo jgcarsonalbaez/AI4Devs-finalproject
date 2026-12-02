@@ -23,7 +23,7 @@ ejecución recurrente · el correo agrupado al supervisor.
 | Qué | Criterios | Qué pasa mientras tanto |
 |---|---|---|
 | Suplencia de la dirección cuando el supervisor está desactivado | HU-07.CA-12, punto E-9 | A un usuario inactivo no se le envía correo; su no reportado queda generado y sin notificar. Nadie más lo recibe |
-| El correo que no salió, **en parte** | HU-07.CA-10 | Entra la regla: lo que quedó sin notificar sale en la ejecución siguiente **mientras no pasen 24 horas desde que se detectó**; pasado ese tope deja de intentarse y se cuenta en el registro de la ejecución (requisito «Correo agrupado»), con sus pruebas de regla. El tope es una decisión de esta especificación, no del backlog. No entran los escenarios de punta a punta que capturan el correo (HU-07.8), ni que «mientras tanto» el reporte se pueda consultar en pantalla (HU-10) |
+| El correo que no salió, **en parte** | HU-07.CA-10 | Entra la regla: lo que quedó sin notificar sale en la ejecución siguiente **mientras no pasen 24 horas desde que se detectó**; pasado ese tope deja de intentarse y se cuenta en la respuesta de la ejecución (requisito «Correo agrupado»), con sus pruebas de regla. El tope es una decisión de esta especificación, no del backlog. No entran los escenarios de punta a punta que capturan el correo (HU-07.8), ni que «mientras tanto» el reporte se pueda consultar en pantalla (HU-10) |
 | El reporte consultable en la aplicación, **en parte** | HU-07.CA-15 | Entra que el reporte quede generado en el sistema, que es lo que el criterio dice que se mide, **con el límite declarado del plazo** (requisito «Ejecución recurrente», D-86): `detectado_en` queda dentro de un intervalo si el disparador llama a su hora, y la fila aparece después, lo que tarde la llamada en llegar a esa organización. Ese retraso no se acota; se anota. Que una persona pueda consultarlo en pantalla espera a HU-10 |
 | Bordes: dos asignaciones el mismo día, aviso que llega junto con la ejecución | HU-07.CA-16, CA-20 | Los datos de demostración no traen esos casos. CA-20 está además en «Riesgos aceptados»: no se prueba en esta entrega |
 | El aviso después de haber sido reportado | HU-07.CA-14 | **Sí entra la regla:** la garantiza la base (requisito «El no reportado se conserva», y en `aviso-inicio` «El aviso después de haber sido reportado») y se prueba ahí. Lo que se difiere con HU-07.6 es solo la prueba de punta a punta de ese borde |
@@ -313,13 +313,17 @@ un tope de tiempo. **Para que no pase en silencio:** la respuesta de la llamada 
 desde el minuto de la rejilla en que cae la llamada, cuánto tardó cada organización y cuánto había
 pasado desde el inicio de la llamada al terminarla, y cada vez que una llamada salta una
 organización porque su turno está tomado. **Solo la respuesta:** el registro del servidor recibe
-únicamente los fallos —de cada organización, la organización, el paso y el código del motor; y de
-la ruta, cuando la llamada no arranca o se detiene entera, el error completo, que solo puede ser de
+únicamente los fallos —de cada organización, la organización, el paso y el código del motor; si lo
+que falla es que le falta un parámetro vigente, la organización, qué parámetro y a qué fecha (caso
+N16 de `tests/unit/orquestacion.test.ts`); y de la ruta, cuando la llamada no arranca o se detiene entera, el error completo, que solo puede ser de
 configuración (nombra la variable, nunca su valor), del instante o de la lectura de organizaciones
 (sin columnas de personas); comprobado leyendo el código el 01/12/2026, sin prueba que lo fije—, y no hay registro
 persistente (más abajo, «Lo que la respuesta anota y lo que NO queda guardado»). *Corregido el
 01/12/2026 (revisión interna de las correcciones de la ronda 2 de Thibaut del tramo 8, MEDIO-5):
 decía «la respuesta y el registro de la ejecución anotan», y el código solo registra los fallos.*
+*Corregido otra vez el 01/12/2026 (hallazgo 2 —MEDIO— de la ronda 3 de Thibaut sobre el tramo 8): la
+falta de un parámetro vigente no dejaba nada en el registro del servidor, contra el escenario
+«organización sin parámetro vigente»; se corrigió el código, no el escenario.*
 
 *Corregido el 01/12/2026 (hallazgo 9 —MEDIO— de la ronda 1 de Thibaut sobre el tramo 8).* Decía que
 se anotaba «con cuánto retraso llamó el disparador respecto de su minuto», y **eso no se puede
@@ -336,8 +340,10 @@ respuesta de la llamada que no pudo soltarlo.
 **Intervalo sin tope (riesgo aceptado en D-58, RA-8 del PRD).** El intervalo no tiene máximo. Con
 uno largo, una organización puede no procesarse entre el vencimiento del margen y el fin del día de
 la asignación; como solo se evalúa el día en curso, ese no reportado no se crea nunca. Lo cubre
-mientras tanto que en esta entrega el intervalo es 5 y no existe la operación para cambiarlo
-(HU-11).
+mientras tanto que en esta entrega el intervalo es 5, no hay ninguno con fecha futura y nadie en
+servicio puede escribir otro (medido en la base local el 02/12/2026); una migración o carga que lo
+cambie tiene que mirar este riesgo. *Corregido el 02/12/2026 (revisión interna de las correcciones de
+la ronda 3, M3): daba como razón que no existe la operación para cambiarlo (HU-11), y no basta.*
 
 Origen: HU-07.CA-1, HU-07.CA-15, RNF-3, D-51; excepción de la Definition of Done para HU-07.3.
 
@@ -453,7 +459,7 @@ respecto de su minuto», la frase que el hallazgo 9 de la ronda 1 había corregi
 corregirla aquí.* ⚠️ Pero **no hay registro persistente**: esos números viven en la
 respuesta que recibe quien llamó, y un fallo solo se escribe en el registro del servidor. Si el
 requisito quiere poder mirar hacia atrás —«cada vez que una llamada salta una organización»—, hace
-falta una tabla, y no está en este ticket.
+falta una tabla, y no está en este ticket: es un riesgo aceptado (D-138).
 
 #### Scenario: sin credencial
 - **CUANDO** llega una llamada sin el secreto, o con uno incorrecto
@@ -504,7 +510,7 @@ se hayan detectado en las últimas 24 horas.
 saldría semanas después; con el día en curso como tope, uno rechazado cerca de la medianoche no
 saldría nunca. **El tope incluye su borde:** un no reportado detectado exactamente 24 horas antes
 del instante de la ejecución todavía se envía; uno detectado antes de ese instante, no. Los que
-pasan el tope sin notificar no se envían y se cuentan aparte en el registro de la ejecución.
+pasan el tope sin notificar no se envían y se cuentan aparte en la respuesta de la ejecución.
 
 - Si un supervisor no tiene ninguno, no recibe correo.
 
@@ -575,7 +581,7 @@ HU-07.CA-6, que solo admitía la repetición tras una caída (HU-07.CA-11).
 #### Scenario: pasó el tope
 - **DADO** un no reportado sin notificar detectado hace más de 24 horas
 - **CUANDO** corre una ejecución
-- **ENTONCES** no se envía, y el registro de la ejecución lo cuenta como vencido sin notificar
+- **ENTONCES** no se envía, y la respuesta de la ejecución lo cuenta como vencido sin notificar
 
 #### Scenario: en el borde exacto del tope
 - **DADO** un no reportado sin notificar detectado a las 09:05 del martes
@@ -660,7 +666,7 @@ haber sido reportado».
 | E-5 · correo aceptado sin confirmación | Se repite, en «Correo agrupado al supervisor». **Decidido por la Dirección: D-82** | Un silencio deja a una persona sin la llamada |
 | E-6 · credencial de la ejecución | Requisito «Protección de la ejecución recurrente» | Excepción escrita de la Definition of Done |
 | E-9 · quién suple al supervisor desactivado | No aplica en esta entrega: la suplencia (HU-07.7) está diferida. Se decide cuando se construya | D-73 |
-| Registro de la ejecución | La respuesta de la operación lleva, por organización, cuántos no reportados nuevos hubo, cuántos correos salieron, cuántos fallaron y cuántos no reportados pasaron de 24 horas sin notificar. El registro del servidor lleva solo los fallos: por organización, la organización, el paso y el código del motor; y, desde la ruta, el error completo cuando la llamada no arranca o se detiene entera (configuración, instante o lectura de organizaciones; «Ejecución recurrente»). Sin datos de personas en ninguno de los dos. *Corregido el 01/12/2026 (revisión interna de las correcciones de la ronda 2, MEDIO-5): decía que el registro del servidor llevaba también los conteos* | Permite ver un correo que no salió, mientras no exista el reintento garantizado |
+| Registro de la ejecución | La respuesta de la operación lleva, por organización, cuántos no reportados nuevos hubo, cuántos correos salieron, cuántos fallaron y cuántos no reportados pasaron de 24 horas sin notificar. El registro del servidor lleva solo los fallos: por organización, la organización, el paso y el código del motor —o, si le falta un parámetro vigente, cuál y a qué fecha—; y, desde la ruta, el error completo cuando la llamada no arranca o se detiene entera (configuración, instante o lectura de organizaciones; «Ejecución recurrente»). Sin datos de personas en ninguno de los dos. *Corregido el 01/12/2026 (revisión interna de las correcciones de la ronda 2, MEDIO-5): decía que el registro del servidor llevaba también los conteos* | Permite ver un correo que no salió, mientras no exista el reintento garantizado |
 
 ## Riesgos aceptados
 
@@ -668,7 +674,7 @@ haber sido reportado».
 |---|---|---|
 | Fecha de los parámetros frente a clientes en otra zona (E-1) | D-48, D-58 | Una sola regla de fecha por organización: el resultado es siempre el mismo |
 | El margen que vence pasada la medianoche no se reporta | D-79 | Los datos de esta entrega no tienen turnos nocturnos |
-| El intervalo no tiene tope: uno largo puede dejar sin detectar el no reportado de un día (requisito «Ejecución recurrente») | D-58 (RA-8) | El intervalo de esta entrega es 5 y no existe la operación para cambiarlo (HU-11) |
+| El intervalo no tiene tope: uno largo puede dejar sin detectar el no reportado de un día (requisito «Ejecución recurrente») | D-58 (RA-8) | El intervalo de esta entrega es 5, no hay ninguno con fecha futura y nadie en servicio puede escribir otro; una migración o carga que lo cambie mira este riesgo |
 | Que el correo se entregue o se lea no lo garantiza el producto | RA-3 | La comprobación a mano del despliegue (H-4) |
 | La **siembra** de las pruebas con datos usa `current_date` —la fecha del servidor, en UTC— en fechas de arranque, avisos y vigencias, mientras el producto cuenta el día por la zona de la organización o del cliente (hallazgo B10, 30/11/2026) | Riesgo aceptado en el tramo 7 | Medido una a una el 30/11/2026: ninguna siembra que **alcance** una comparación con zona está cerca del borde — las de `fin` son nulas, de −10 días o ya escritas en la zona del cliente, y donde las dos fechas podrían chocar el motor corta antes por la restricción de valor (comprobado en PostgreSQL 17.6). Lo que cierra la puerta hacia adelante, **y solo donde se puso**, es el `motivo` de `rechaza()`: un caso que pasara por la razón equivocada sale en rojo y la nombra. **Alcance real, contado el 30/11/2026:** `motivo` tiene valor por omisión `""`, así que no es obligatorio; de las 24 llamadas a `rechaza()` de `tests/base/prueba-no-reportado.py`, **6 lo pasan** —las de parámetros, que son las que B10 tocaba— y `rechaza_por_privilegio()` exige `permission denied` por construcción, que es su motivo; **las demás siguen aceptando cualquier rechazo**. Exigir `motivo` en la firma y separar los pocos casos que de verdad deban aceptar cualquier error es deuda abierta, y va en **H-5** con el resto de la deuda del tramo 5. La otra deuda es escribir toda siembra en la zona que el producto usa, y se salda cuando se toquen esos ficheros |
 | Aviso que llega junto con la ejecución (HU-07.CA-20): la prueba de concurrencia no se escribe en esta entrega | D-73 | La regla sí está: aviso y clasificación toman el mismo candado sobre la asignación, y la clasificación comprueba el aviso después de tomarlo. Lo que falta es la prueba que lo demuestre |
@@ -676,3 +682,4 @@ haber sido reportado».
 | **EXCEPCIÓN DECLARADA al punto 5 de «Protección de la ejecución recurrente»: una organización SÍ puede procesarse dos veces a la vez si una ejecución pasa de 15 minutos.** El turno caduca a los tres pasos de la rejilla (`CADUCIDAD_DEL_TURNO_EN_MINUTOS`) aunque quien lo tomó siga viva, y entonces otra llamada lo retoma y las dos procesan la organización: lecturas, operaciones y correos repetidos. Sin esta fila eso no era un riesgo aceptado sino un **incumplimiento del requisito**, porque la cifra la había elegido el ticket y la Dirección no la había aprobado (hallazgo 4 —ALTO— de la ronda 1 de Thibaut sobre el tramo 8) | **D-130** (01/12/2026) — **la Dirección aprueba la cifra de 15 minutos y la excepción para esta entrega** | Lo que se duplica tiene tope: ningún no reportado —la unicidad por asignación y día— y ninguna marca —la marca se pone una vez (D-129)—; **lo único que puede repetirse es un correo**, el caso que D-82 ya acepta. Cuánto tarda de verdad procesar una organización **no está medido**: no se afirma que quede lejos de los 15 minutos. Para versiones futuras (D-48): que el turno guarde **quién** lo tomó y que su dueño lo **renueve** mientras vive, de modo que la caducidad solo actúe sobre un proceso muerto; con eso se cierran a la vez esta fila y la anterior |
 | **Una clave del sistema filtrada puede marcar como notificado un no reportado cuyo correo nunca salió**, y ese supervisor no recibe el aviso. La base no sabe si el correo salió: solo sabe lo que le dicen | **D-129** (01/12/2026) | Ya era posible con el `UPDATE` directo que D-129 sustituye: la operación **no lo empeora** y lo acota a una fila de una organización por llamada. La clave vive solo en las variables del servidor y en el almacén del disparador (punto 2), y se cambia reemplazándola (punto 3). Para versiones futuras (D-48): que la marca lleve el identificador con que el servicio de correo aceptó el mensaje, para poder cotejarlo con el registro del proveedor |
 | **Que la comparación del secreto sea de tiempo constante (punto 1 de «Protección de la ejecución recurrente») lo vigila un control por texto con falsos verdes conocidos.** El caso N13 de `tests/unit/ejecucion.test.ts` busca `timingSafeEqual(` y las comparaciones directas entre `recibida` y `esperada`; un cuerpo que llamara a `timingSafeEqual` sin usar su resultado, o comparara con otros nombres, lo pasaría; y como lee desde `credencialValida` hasta el final del archivo, también un `timingSafeEqual(` en otra función escrita después (hoy es la última) | **D-132** (01/12/2026) | Una comparación con `===` da las mismas respuestas —solo cambia cuánto tarda—, así que ninguna prueba funcional la distingue. `credencialValida` es una función corta que solo se cambia en su ticket; P9 comprueba que el detector sí ve una comparación directa, y P7, P8 y N8 a N12 fijan sus respuestas. Para versiones futuras (D-48): el control con el árbol sintáctico, que compruebe que el resultado de `timingSafeEqual` es el que decide |
+| **La ejecución recurrente no deja un registro persistente**: los conteos de cada llamada viven solo en su respuesta, y una vez respondida nada los guarda | **D-138** (01/12/2026) | La respuesta trae los conteos por organización, y los fallos van al registro del servidor («Lo que la respuesta anota y lo que NO queda guardado»). Para versiones futuras (D-48): un registro persistente de cada ejecución —instante, organizaciones, conteos y fallos— |

@@ -755,9 +755,9 @@ El sistema DEBE limitar en la base, además de por organización, qué filas ve 
 
 | Tabla | Ve | Cambia |
 |---|---|---|
-| `usuario` | La propia · las de los consultores que supervisa · todas las de su organización si es dirección | Nadie, en esta entrega |
+| `usuario` | La propia · las de los consultores que supervisa, **o supervisó, aunque ya no tenga el rol** (riesgo aceptado, D-113) · todas las de su organización si es dirección | Nadie, en esta entrega |
 | `usuario_rol` | Las propias · todas las de su organización si es dirección | Nadie |
-| `cliente` | Los de las asignaciones que puede ver · todos los de su organización si es dirección | Nadie |
+| `cliente` | Los de las asignaciones que puede ver, **y los de las que tuvo como consultor o supervisor aunque ya no tenga el rol** (riesgo aceptado, D-136) · todos los de su organización si es dirección | Nadie |
 | `asignacion` | Las que tiene como consultor **mientras conserve el rol consultor** · las que supervisa **mientras conserve el rol supervisor** · todas las de su organización si es dirección (D-118) | Nadie |
 | `aviso_inicio` | Los de las asignaciones que puede ver | Nadie lo inserta directamente, tampoco el consultor dueño: lo crea la operación de registro de la base, llamada con su sesión, después de aplicar la regla (especificación `aviso-inicio`). Nadie edita ni quita |
 | `parametro` | Los de su organización, si es dirección | Nadie |
@@ -810,9 +810,9 @@ restrictiva de separación sigue mandando por encima.
 
 **Lo que ese ajuste NO alcanza, y queda dicho:** `supervisa_a(uuid)` y `puedo_ver_cliente(uuid)`
 siguen autorizando por el vínculo sin pedir rol, con la misma forma. D-118 nombra dos objetos y se
-corrigieron esos dos —corrección mínima, paso 4 del control G6—; los otros dos quedan anotados como
-candidato para la Dirección, con su medición: N31 y N32 dejan ver en su detalle que el **cliente**
-sigue viéndose.
+corrigieron esos dos —corrección mínima, paso 4 del control G6—; los otros dos los aceptó la
+Dirección como riesgo con característica futura (**D-136**, 01/12/2026; «Riesgos aceptados»), con su
+medición: N31 y N32 dejan ver en su detalle que el **cliente** sigue viéndose.
 
 «Nadie» quiere decir ninguna persona con su sesión. La **ejecución recurrente** usa la credencial
 del sistema, que no pasa por estas reglas y vive solo en el servidor. Los **datos de arranque** no la
@@ -1187,7 +1187,7 @@ familia que esta ronda estaba castigando.*
 
 | Riesgo | Decisión | Qué lo cubre mientras tanto |
 |---|---|---|
-| Las reglas por rol de `asignacion`, `cliente`, `aviso_inicio` y `usuario` autorizan por el **vínculo**, sin exigir además el rol: quien deja de ser supervisor sigue viendo lo que supervisó, y quitarle el rol no revoca ese acceso | D-113 | El disparador de `usuario_rol` impide quitar el rol mientras la persona supervise una asignación sin terminar, así que solo queda alcanzable el histórico; el alcance se limita a los consultores que supervisó de verdad y a su organización; nadie cambia ninguna tabla en esta entrega; y la cuenta se puede desactivar. **Lo que menos cubierto queda** es la regla de `usuario`, que no devuelve un informe viejo sino una fila viva con `nombre`, `correo` y `telefono`. Exigir el rol —un solo `AND` con `public.tengo_rol`— está en la lista de versiones futuras |
+| Las reglas por rol de `cliente` y `usuario` —por `puedo_ver_cliente(uuid)` y `supervisa_a(uuid)`— autorizan por el **vínculo**, sin exigir además el rol: quien deja de ser consultor o supervisor sigue viendo el cliente de las asignaciones que tuvo, y quien deja de ser supervisor, la fila de `usuario` de los consultores que supervisó; quitarle el rol no revoca ese acceso. *Nombraba también `asignacion` y `aviso_inicio`: D-118 las cerró el 01/12/2026* | D-113, acotada por D-118: la fila de `usuario`. **D-136** (01/12/2026): la de `cliente` | El disparador de `usuario_rol` impide quitar el rol mientras la persona tenga, como consultor o como supervisor, una asignación sin terminar, así que solo queda alcanzable el histórico; el alcance se limita a los clientes de las asignaciones que tuvo, a los consultores que supervisó de verdad y a su organización; nadie cambia ninguna tabla en esta entrega; y la cuenta se puede desactivar. **Lo que menos cubierto queda** es la regla de `usuario`, que no devuelve un informe viejo sino una fila viva con `nombre`, `correo` y `telefono`. Exigir el rol —un solo `AND` con `public.tengo_rol`— está en la lista de versiones futuras |
 | Un desfase entre el reloj del servicio de autenticación y el de este servidor puede hacer que el pase nazca «en el futuro» al entrar, y la regla sin tolerancia lo rechaza: credenciales correctas y mensaje único | D-112 | Leer el reloj con el pase ya emitido cierra el término que domina contra la base local; contra un servicio remoto queda el desfase, acotado por la sincronización horaria de las dos máquinas. El caso **H-4** del tramo 8 lo mide contra el servicio gestionado, que es donde importa; si aparece, la salida sería una tolerancia explícita del tamaño del desfase admitido, declarada como tal y no como un «siempre» |
 | La versión del servicio de autenticación no la fija este repositorio: la elige la herramienta `supabase`, así que las afirmaciones ancladas a GoTrue v2.192.0 pueden caducar sin que nada lo delate | D-112 | Hoy nada: la versión es la **observada** en el contenedor el 29/11/2026. Lo que lo cubriría es una comprobación que lea la etiqueta de la imagen y falle si no es la declarada, propuesta como característica futura. Mientras tanto, toda afirmación sobre esa dependencia cita versión, archivo y línea, de modo que se puede volver a comprobar a mano |
 | El servicio limita los intentos de entrada por dirección IP y no por cuenta (E-4) | D-72 | El límite por IP que el servicio declara en su documentación (comprobación documental de HU-01.6). **No se ha probado:** la prueba local no lo cubrió. H-4 lo comprueba en el servicio gestionado, y comprueba también **qué dirección ve el servicio**: la entrada la llama el servidor (E-3), y si el servicio ve la del servidor, el límite es uno solo para todos y alguien podría agotarlo y bloquear la entrada de todos |

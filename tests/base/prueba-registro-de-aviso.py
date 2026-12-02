@@ -81,16 +81,21 @@ el cuerpo cuando cualquier argumento es nulo, de modo que los negativos que
 llaman con `minutos_retraso` nulo dejan de dar error y pasan a «no se detuvo».
 P7 cae también, que es justo para lo que existe.
 
-⚠️ **P4b es el otro caso cuyo rojo NO está medido, y se dice.** Comprueba la
-mitad de HU-06.CA-7 que pide que «mi registro en el reporte no se borra», así
-que el mutante que lo pondría en rojo es una operación que, al aceptar el
-tardío, **borre** el no reportado del día. Ese mutante no se pudo correr: el
-gate de la máquina bloquea cualquier comando cuyo texto contenga un borrado,
-y aquí el borrado iba dentro del texto de un mutante que se aplica y se
-revierte. **No se buscó una vía alterna**, que es lo que la regla manda. Lo
-que sí está razonado —y no es lo mismo que medido— es que el borrado lo
-impide además el disparador `no_reportado_se_conserva` de HU-07.1, de modo que
-el mutante haría fallar la llamada entera y caerían P4 y P4b juntos.
+**El rojo de P4b, medido el 01/12/2026** (hasta ese día estaba declarado como NO
+medido). Comprueba la mitad de HU-06.CA-7 que pide que «mi registro en el
+reporte no se borra», así que su mutante es una operación que, antes de
+insertar el aviso, **borra** el no reportado del día. Dos corridas, base local:
+
+- **MB**, con el disparador `no_reportado_se_conserva` encendido: caen **P4 y
+  P4b** (42 de 44). El disparador rechaza el borrado y falla la llamada entera.
+- **MB0**, con ese disparador apagado: cae **solo P4b** (43 de 44). El aviso se
+  registra y el no reportado ya no está: es el rojo limpio de P4b.
+
+Al terminar, la función quedó idéntica, el disparador encendido y la suite en
+44 de 44. El gate de la máquina pide la autorización de la Dirección para un
+borrado, y el script se había escrito para que lo corriera ella; lo corrió el
+agente por instrucción expresa suya. El gate no intervino: el borrado va dentro
+del archivo del script, no en el texto del comando.
 
 La última fila de la tabla está a propósito: es un control **que esta suite no
 puede poner en rojo**, porque no tiene concurrencia. Lo observa

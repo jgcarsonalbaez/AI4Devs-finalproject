@@ -329,6 +329,27 @@ function registrarFalloEnElServidor(organizacionId: string, paso: PasoQueFalla, 
 }
 
 /**
+ * Deja en el registro del servidor qué organización se saltó por no tener un
+ * parámetro vigente, y cuál le falta: lo exige el escenario «organización sin
+ * parámetro vigente» de no-reportados/spec.md, para la respuesta Y el registro.
+ *
+ * QUÉ RECIBE: el mensaje de `parametroVigente` cuando no hay vigente. Lo arma
+ * nuestro código con la organización, la clave y la fecha —sin datos de
+ * personas—, así que aquí SÍ se copia, al revés que el de un error. Nunca
+ * lanza, por lo mismo que `registrarFalloEnElServidor`.
+ *
+ * Hallazgo 2 —MEDIO— de la ronda 3 de Thibaut del tramo 8: este camino no pasa
+ * por un `catch` y no dejaba nada en el registro. Lo fija N16; la barrera, N17.
+ */
+function registrarParametroQueFalta(mensaje: string): void {
+  try {
+    console.error(`La ejecución recurrente: ${mensaje}`);
+  } catch {
+    // El registro del servidor falló: no se propaga (ver arriba).
+  }
+}
+
+/**
  * El estado y el motivo de una organización procesada, según cuántas de sus
  * asignaciones fallaron.
  *
@@ -555,6 +576,7 @@ export async function ejecutar(
       }));
       const vigenteIntervalo = parametroVigente(organizacion, susParametros, INTERVALO, ahora);
       if (!vigenteIntervalo.hay) {
+        registrarParametroQueFalta(vigenteIntervalo.mensaje);
         cerrar({ estado: "fallo", motivo: vigenteIntervalo.mensaje });
         continue;
       }
@@ -568,6 +590,7 @@ export async function ejecutar(
       }
       const vigenteMargen = parametroVigente(organizacion, susParametros, MARGEN, ahora);
       if (!vigenteMargen.hay) {
+        registrarParametroQueFalta(vigenteMargen.mensaje);
         cerrar({ estado: "fallo", motivo: vigenteMargen.mensaje });
         continue;
       }

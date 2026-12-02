@@ -422,8 +422,8 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         # viéndose. `cliente_por_rol` delega en `public.puedo_ver_cliente(uuid)`,
         # que autoriza por el vínculo SIN pedir rol igual que hacían estas dos
         # —misma forma, en 20261127140000_usuario_rol.sql, bloque 5—. D-118 no
-        # la nombra, el paso 4 del control G6 manda corrección mínima, y queda
-        # anotada como candidato con su medición. Va en el detalle de cada caso
+        # la nombra, el paso 4 del control G6 manda corrección mínima, y la
+        # Dirección la aceptó como riesgo (D-136). Va en el detalle de cada caso
         # para que se vea, no para que se afirme.
         D118 = ("asignacion", "aviso_inicio", "cliente")
 

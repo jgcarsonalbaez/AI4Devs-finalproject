@@ -507,6 +507,66 @@ describe("ejecutar: el recorrido de las organizaciones", () => {
     expect(porOrg.get(ORG_B)?.estado).toBe("procesada");
   });
 
+  // Escenario «organización sin parámetro vigente»: la respuesta Y el registro
+  // dicen qué organización se saltó y qué parámetro le falta. El registro no
+  // decía nada (hallazgo 2 —MEDIO— de la ronda 3 de Thibaut del tramo 8).
+  it.each([
+    { falta: "margen_minutos", queda: "intervalo_minutos", valor: 5 },
+    { falta: "intervalo_minutos", queda: "margen_minutos", valor: 30 },
+  ])("N16 si falta $falta, el registro del servidor dice la organización y el parámetro", async ({ falta, queda, valor }) => {
+    const consola = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { cliente } = clienteGuiado({
+        organizaciones: {
+          data: [
+            { organizacion_id: ORG_A, zona_horaria: "America/Panama", clave: queda, valor, vigente_desde: "2026-01-01" },
+            ...filasDeOrganizacion(ORG_B, "America/Panama", 30, 5),
+          ],
+        },
+        asignaciones: { [ORG_B]: { data: [filaDeAsignacion(ASIG_1)] } },
+      });
+      const r = await ejecutar(cliente, MARTES_1405_UTC, { reloj: relojDePrueba() });
+
+      const porOrg = new Map(r.organizaciones.map((o) => [o.organizacionId, o]));
+      expect(porOrg.get(ORG_A)?.estado).toBe("fallo");
+      expect(porOrg.get(ORG_A)?.motivo).toContain(falta);
+      expect(porOrg.get(ORG_B)).toMatchObject({ estado: "procesada", creados: 1 });
+      // Una sola línea: la de A, con el parámetro que falta y no el que tiene.
+      // La organización sana no deja ninguna.
+      expect(consola).toHaveBeenCalledTimes(1);
+      const registrado = JSON.stringify(consola.mock.calls);
+      expect(registrado).toContain(ORG_A);
+      expect(registrado).toMatch(new RegExp(`no tiene ${falta} vigente al \\d{4}-\\d{2}-\\d{2}:`));
+      expect(registrado).not.toContain(queda);
+      expect(registrado).not.toContain(ORG_B);
+    } finally {
+      consola.mockRestore();
+    }
+  });
+
+  it("N17 si el registro lanza al anotar el parámetro que falta, la respuesta lo sigue nombrando", async () => {
+    // Sin la barrera de `registrarParametroQueFalta`, el `catch` de los
+    // parámetros cambia el motivo por el genérico y se pierde cuál faltaba.
+    const consola = vi.spyOn(console, "error").mockImplementation(() => {
+      throw new Error("el transporte del registro se cayó");
+    });
+    try {
+      const { cliente } = clienteGuiado({
+        organizaciones: {
+          data: [
+            { organizacion_id: ORG_A, zona_horaria: "America/Panama", clave: "intervalo_minutos", valor: 5, vigente_desde: "2026-01-01" },
+          ],
+        },
+      });
+      const r = await ejecutar(cliente, MARTES_1405_UTC, { reloj: relojDePrueba() });
+      expect(r.organizaciones[0].estado).toBe("fallo");
+      expect(r.organizaciones[0].motivo).toContain("margen_minutos");
+      expect(consola).toHaveBeenCalledTimes(1);
+    } finally {
+      consola.mockRestore();
+    }
+  });
+
   it("N2 si la lectura de organizaciones falla, SE DETIENE la llamada entera", async () => {
     const { cliente } = clienteGuiado({
       organizaciones: { data: null, error: { message: "permission denied" } },

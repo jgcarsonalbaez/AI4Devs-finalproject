@@ -84,6 +84,8 @@ describe("la ruta de la ejecución: la credencial manda", () => {
     expect(recorrido.ejecutar).toHaveBeenCalledOnce();
     // El instante lo toma la ruta, una sola vez, y lo pasa al recorrido.
     expect(recorrido.ejecutar.mock.calls[0][1]).toBeInstanceOf(Date);
+    // Y siempre con el canal del correo: sin él no se notificaría nada (HU-07.4).
+    expect(recorrido.ejecutar.mock.calls[0][2]).toEqual({ canal: { enviar: expect.any(Function) } });
   });
 
   it("N1 sin credencial, o con una incorrecta, responde 401 y NO corre nada", async () => {

@@ -66,6 +66,7 @@ import { CABECERA_DE_LA_CREDENCIAL, credencialValida } from "@/lib/no-reportado/
 import { leerConfiguracionDelSistema } from "@/lib/no-reportado/entorno-del-sistema";
 import { crearClienteDelSistema } from "@/lib/no-reportado/cliente-del-sistema";
 import { ejecutar } from "@/lib/no-reportado/orquestacion";
+import { canalDelEntorno } from "@/lib/no-reportado/canal-smtp";
 
 export const dynamic = "force-dynamic";
 
@@ -94,7 +95,9 @@ export async function POST(peticion: Request): Promise<NextResponse> {
 
   // --- 3 y 4. El recorrido y sus conteos.
   try {
-    const resultado = await ejecutar(crearClienteDelSistema(configuracion), ahora);
+    const resultado = await ejecutar(crearClienteDelSistema(configuracion), ahora, {
+      canal: canalDelEntorno(process.env),
+    });
     return NextResponse.json(resultado, { status: 200 });
   } catch (error) {
     // Radio: la llamada entera. Solo llega aquí lo que el recorrido declara

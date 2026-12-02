@@ -200,6 +200,10 @@ jobs:
       # unidad, que corre contra un cliente falso.
       - name: Las lecturas de la ejecución recurrente y el turno (HU-07.3, D-126)
         run: python3 tests/base/prueba-lecturas-de-la-ejecucion.py
+      # Las dos lecturas del correo: el borde exacto de las 24 horas, el
+      # supervisor inactivo y que nada de una organización salga en la otra.
+      - name: Las lecturas del correo agrupado (HU-07.4)
+        run: python3 tests/base/prueba-lecturas-del-correo.py
       # Las pruebas que pasan por el cliente oficial del servicio: cookies
       # reales, entrar, cerrar y reutilizar (HU-01.2), y la separación de punta
       # a punta con el cableado real (HU-03.3). Antes solo corrían en local, así

@@ -64,8 +64,10 @@
 // `diaDeLaAsignacion(asignacion, ahora)`, que es el de hoy en la zona del
 // cliente. Ayer no entra porque nunca se pregunta por ayer.
 // Lo fijan los dos escenarios del requisito, probados en tests/unit.
+import { armarCorreos, type Canal } from "@/lib/no-reportado/correo";
 import {
   clasificarAsignacion,
+  hoyDeLaOrganizacion,
   parametroVigente,
   type Clave,
   type Organizacion,
@@ -75,11 +77,14 @@ import { leCorresponde, minutosDeLaLlamada, PASO_DE_LA_REJILLA } from "@/lib/no-
 import { diaDeLaAsignacion, type Asignacion } from "@/lib/aviso/regla";
 import {
   asignacionesDeLaOrganizacion,
+  marcarNotificado,
   movimientosDeLaOrganizacion,
+  noReportadosPorNotificar,
   organizacionesDeLaEjecucion,
   registrarNoReportado,
   soltarTurnoDeLaOrganizacion,
   tomarTurnoDeLaOrganizacion,
+  vencidosSinNotificar,
   type ClienteDeOperaciones,
 } from "@/lib/datos/separacion";
 
@@ -149,6 +154,14 @@ export interface ResultadoDeOrganizacion {
   noReportables?: number;
   /** Cuántas asignaciones fallaron por su cuenta sin tumbar a las demás. */
   asignacionesConFallo?: number;
+  /** Cuántos correos aceptó el servicio. Estos cuatro, solo si se procesó y se pudo leer qué faltaba. */
+  correosEnviados?: number;
+  /** Cuántos no aceptó, o no se supo: sus no reportados salen en la llamada siguiente. */
+  correosFallidos?: number;
+  /** Cuántos no reportados salieron en un correo aceptado y no se pudieron marcar: se repetirán (D-82). */
+  marcasFallidas?: number;
+  /** Cuántos pasaron las 24 horas sin notificarse: ya no se envían. */
+  vencidosSinNotificar?: number;
   /**
    * Verdadero si el turno no se pudo soltar al terminar: la organización
    * quedará saltada hasta que caduque. Solo aparece cuando pasó.
@@ -263,7 +276,7 @@ function motivoDe(fase: Fase): string {
 }
 
 /** Los pasos que pueden fallar sin detener la llamada, tal como se registran. */
-type PasoQueFalla = Fase | "asignacion" | "soltar-turno";
+type PasoQueFalla = Fase | "asignacion" | "leer-correo" | "enviar-correo" | "marcar-notificado" | "soltar-turno";
 
 /**
  * El código del motor de un error, si lo trae y tiene forma de código; si no,
@@ -510,7 +523,62 @@ async function procesarOrganizacion(
 }
 
 /**
+ * Envía los correos de UNA organización ya clasificada y marca lo aceptado
+ * (HU-07.4).
+ *
+ * QUÉ DEVUELVE EN TODO SU DOMINIO: los cuatro conteos. Un correo que no se
+ * acepta no detiene a los demás y no marca nada suyo; una marca que falla no
+ * detiene a las demás. SE DETIENE si no se puede leer lo que falta notificar o
+ * armar los correos, y entonces no se envió ninguno. RADIO: los correos de esa
+ * organización en esa llamada; lo que no salió sale en la siguiente.
+ *
+ * `instanteDeAceptacion` mira el reloj a propósito, una vez por correo aceptado:
+ * `notificado_en` es cuándo se aceptó, no cuándo empezó la llamada. No decide
+ * nada.
+ */
+async function notificarOrganizacion(
+  cliente: ClienteDeOperaciones,
+  canal: Canal,
+  organizacion: Organizacion,
+  ahora: Date,
+  instanteDeAceptacion: () => Date,
+): Promise<Required<Pick<ResultadoDeOrganizacion,
+  "correosEnviados" | "correosFallidos" | "marcasFallidas" | "vencidosSinNotificar">>> {
+  const vencidos = await vencidosSinNotificar(cliente, organizacion.id, ahora);
+  const pendientes = await noReportadosPorNotificar(cliente, organizacion.id, ahora);
+  const correos = armarCorreos(pendientes, hoyDeLaOrganizacion(organizacion, ahora));
+
+  let correosEnviados = 0;
+  let correosFallidos = 0;
+  let marcasFallidas = 0;
+  for (const correo of correos) {
+    try {
+      await canal.enviar(correo);
+    } catch (error) {
+      registrarFalloEnElServidor(organizacion.id, "enviar-correo", error);
+      correosFallidos += 1;
+      continue;
+    }
+    correosEnviados += 1;
+    const aceptadoEn = instanteDeAceptacion();
+    for (const noReportadoId of correo.noReportados) {
+      try {
+        await marcarNotificado(cliente, organizacion.id, noReportadoId, aceptadoEn);
+      } catch (error) {
+        registrarFalloEnElServidor(organizacion.id, "marcar-notificado", error);
+        marcasFallidas += 1;
+      }
+    }
+  }
+  return { correosEnviados, correosFallidos, marcasFallidas, vencidosSinNotificar: vencidos };
+}
+
+/**
  * La ejecución recurrente completa: una llamada del disparador.
+ *
+ * EL CANAL ES OPCIONAL, Y SIN ÉL NO SE NOTIFICA NADA ni se leen los datos del
+ * correo: la respuesta no trae sus conteos. La ruta siempre lo pasa, y lo fija
+ * tests/unit/ruta-ejecucion.test.ts.
  *
  * QUÉ RECIBE: el cliente de operaciones —con la credencial del sistema—, el
  * instante de la llamada, y opcionalmente el reloj de medición y la caducidad
@@ -536,7 +604,12 @@ async function procesarOrganizacion(
 export async function ejecutar(
   cliente: ClienteDeOperaciones,
   ahora: Date,
-  opciones: { reloj?: RelojDeMedicion; caducidadDelTurnoEnMinutos?: number } = {},
+  opciones: {
+    reloj?: RelojDeMedicion;
+    caducidadDelTurnoEnMinutos?: number;
+    canal?: Canal;
+    instanteDeAceptacion?: () => Date;
+  } = {},
 ): Promise<ResultadoDeLaEjecucion> {
   const reloj = opciones.reloj ?? RELOJ_MONOTONO;
   const caducidad = opciones.caducidadDelTurnoEnMinutos ?? CADUCIDAD_DEL_TURNO_EN_MINUTOS;
@@ -635,6 +708,24 @@ export async function ejecutar(
     } catch (error) {
       registrarFalloEnElServidor(organizacion.id, "asignaciones", error);
       parcial = { estado: "fallo", motivo: motivoDe("asignaciones") };
+    }
+
+    // El correo va después de clasificar y ANTES de soltar el turno: si se
+    // soltara antes, otra llamada leería lo mismo sin marcar y lo repetiría.
+    // Una organización que falló no envía correo en esta llamada (requisito
+    // «Clasificación de no reportados»).
+    if (opciones.canal && parcial.estado === "procesada") {
+      try {
+        parcial = {
+          ...parcial,
+          ...await notificarOrganizacion(cliente, opciones.canal, organizacion, ahora,
+                                         opciones.instanteDeAceptacion ?? (() => new Date())),
+        };
+      } catch (error) {
+        registrarFalloEnElServidor(organizacion.id, "leer-correo", error);
+        const aviso = "No se pudo leer lo que falta notificar, así que no salió ningún correo.";
+        parcial = { ...parcial, motivo: parcial.motivo ? `${parcial.motivo} ${aviso}` : aviso };
+      }
     }
 
     // Se suelta SIEMPRE, también si falló: un turno no soltado dejaría a esta

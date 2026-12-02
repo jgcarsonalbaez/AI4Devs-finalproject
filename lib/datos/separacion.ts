@@ -682,6 +682,106 @@ export async function registrarNoReportado(
   );
 }
 
+/** Los argumentos comunes de las lecturas del correo, o se detiene ANTES de llamar. */
+function argumentosDelCorreo(organizacionId: string, ahora: Date): { organizacion: string; ahora: string } {
+  if (!IDENTIFICADOR.test(organizacionId ?? "")) {
+    throw new Error("No se lee lo que falta notificar sin nombrar la organización: el filtro es la única capa.");
+  }
+  if (Number.isNaN(ahora.getTime())) {
+    throw new Error("El instante de la ejecución no se puede leer. No se envía a la base.");
+  }
+  return { organizacion: organizacionId.toLowerCase(), ahora: ahora.toISOString() };
+}
+
+/**
+ * Lo que falta notificar de una organización, por
+ * `public.no_reportados_por_notificar(uuid, timestamptz)` (HU-07.4): dentro de
+ * las 24 horas y con el supervisor activo, que es lo que decide la operación.
+ *
+ * Es la lectura que más datos de personas mueve, y solo para armar el correo.
+ * Devuelve la lista, quizá vacía. Se detiene ante un error de la base o un campo
+ * que no se puede leer. RADIO: los correos de una organización.
+ */
+export async function noReportadosPorNotificar(
+  cliente: ClienteDeOperaciones,
+  organizacionId: string,
+  ahora: Date,
+): Promise<{
+  noReportadoId: string; fecha: string; minutosRetraso: number; nombre: string; telefono: string;
+  aliasDelCliente: string; horaComprometida: string; supervisorId: string; supervisorCorreo: string;
+}[]> {
+  const OP = "no_reportados_por_notificar";
+  const filas = await filasDeLaOperacion(cliente, OP, argumentosDelCorreo(organizacionId, ahora));
+  return filas.map((fila) => {
+    const texto = (campo: string, forma: RegExp): string => {
+      const valor = fila[campo];
+      if (typeof valor !== "string" || !forma.test(valor)) throw campoIlegible(OP, campo, valor);
+      return valor;
+    };
+    const minutos = fila.minutos_retraso;
+    if (!Number.isInteger(minutos) || (minutos as number) < 0) throw campoIlegible(OP, "minutos_retraso", minutos);
+    return {
+      noReportadoId: texto("no_reportado_id", IDENTIFICADOR),
+      fecha: texto("fecha", DIA),
+      minutosRetraso: minutos as number,
+      nombre: texto("nombre", /./),
+      telefono: texto("telefono", /./),
+      aliasDelCliente: texto("alias_del_cliente", /./),
+      horaComprometida: texto("hora_comprometida", HORA).slice(0, 5),
+      supervisorId: texto("supervisor_id", IDENTIFICADOR),
+      supervisorCorreo: texto("supervisor_correo", /@/),
+    };
+  });
+}
+
+/**
+ * Cuántos no reportados de una organización pasaron las 24 horas sin
+ * notificarse, por `public.vencidos_sin_notificar(uuid, timestamptz)`. Un entero
+ * no negativo, o se detiene. RADIO: los correos de una organización.
+ */
+export async function vencidosSinNotificar(
+  cliente: ClienteDeOperaciones,
+  organizacionId: string,
+  ahora: Date,
+): Promise<number> {
+  const OP = "vencidos_sin_notificar";
+  const { data, error } = await cliente.rpc(OP, argumentosDelCorreo(organizacionId, ahora));
+  if (error) throw new Error("No se pudo contar los vencidos sin notificar.", { cause: error });
+  if (!Number.isInteger(data) || (data as number) < 0) throw campoIlegible(OP, "conteo", data);
+  return data as number;
+}
+
+/**
+ * Marca un no reportado como notificado, por
+ * `public.marcar_no_reportado_notificado(uuid, uuid, timestamptz)` (D-129).
+ * `ya-estaba` no es un error: es el reintento de D-82. Se detiene ante un error
+ * de la base o una respuesta desconocida. RADIO: un no reportado, que saldría
+ * otra vez en el correo siguiente.
+ */
+export async function marcarNotificado(
+  cliente: ClienteDeOperaciones,
+  organizacionId: string,
+  noReportadoId: string,
+  aceptadoEn: Date,
+): Promise<"marcado" | "ya-estaba"> {
+  if (!IDENTIFICADOR.test(organizacionId ?? "") || !IDENTIFICADOR.test(noReportadoId ?? "")) {
+    throw new Error("No se marca un no reportado sin nombrar su organización y su fila.");
+  }
+  if (Number.isNaN(aceptadoEn.getTime())) {
+    throw new Error("El instante en que se aceptó el correo no se puede leer. No se envía a la base.");
+  }
+  const { data, error } = await cliente.rpc("marcar_no_reportado_notificado", {
+    organizacion: organizacionId.toLowerCase(),
+    no_reportado: noReportadoId.toLowerCase(),
+    aceptado: aceptadoEn.toISOString(),
+  });
+  if (error) throw new Error("No se pudo marcar el no reportado como notificado.", { cause: error });
+  if (data !== "marcado" && data !== "ya-estaba") {
+    throw new Error("La operación de la marca devolvió una respuesta que no se conoce. No se interpreta.");
+  }
+  return data;
+}
+
 /**
  * Suelta el turno de una organización, por
  * `public.soltar_turno_de_la_organizacion(uuid)`.

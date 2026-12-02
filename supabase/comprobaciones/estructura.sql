@@ -156,7 +156,13 @@ funciones_permitidas(firma) AS (VALUES
   -- DEFINER porque solo la dirección lee public.parametro, y así la persona
   -- recibe UN número y no la tabla. Solo lee, exige ella misma consultor
   -- activo con su rol y su sesión, y la ejecuta solo authenticated.
-  ('public.margen_vigente(timestamp with time zone)')
+  ('public.margen_vigente(timestamp with time zone)'),
+  -- HU-07.4: lo que falta notificar y cuántos vencieron. DEFINER por D-126,
+  -- como las demás lecturas del sistema: la credencial las ejecuta y sigue sin
+  -- leer tablas. La primera es la que más datos de personas mueve, y solo los
+  -- del correo. Solo las ejecuta service_role.
+  ('public.no_reportados_por_notificar(uuid,timestamp with time zone)'),
+  ('public.vencidos_sin_notificar(uuid,timestamp with time zone)')
 ),
 definer AS (
   SELECT p.oid::regprocedure::text AS firma

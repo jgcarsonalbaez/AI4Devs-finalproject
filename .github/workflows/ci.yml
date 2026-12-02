@@ -179,6 +179,11 @@ jobs:
       # es lo que conserva HU-07.CA-20.
       - name: El registro del aviso (HU-06.3)
         run: python3 tests/base/prueba-registro-de-aviso.py
+      # El margen que la pantalla del consultor necesita para clasificar: un
+      # número, de su organización y con la fecha de ella en el instante del
+      # toque, sin abrirle la tabla de parámetros (D-143, D-146).
+      - name: El margen para el consultor (HU-06.4)
+        run: python3 tests/base/prueba-margen-vigente.py
       # La cara simétrica: la operación que escribe el no reportado. Existe
       # por el candado y por leer los avisos DENTRO de la transacción —la
       # condición 3—, no por el permiso de insertar, que la credencial del

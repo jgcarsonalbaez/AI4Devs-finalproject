@@ -91,9 +91,9 @@ regla_buena AS (
         = CASE WHEN t.es_organizacion THEN 'public.es_mi_organizacion(id)'
                ELSE 'public.es_mi_organizacion(organizacion_id)' END
 ),
--- Lista cerrada de funciones con los privilegios de su dueño (D-74). Solo la
--- operación de registro del aviso y auxiliares que responden sí o no sobre
--- quien consulta.
+-- Lista cerrada de funciones con los privilegios de su dueño (D-74). Solo
+-- auxiliares que responden sí o no sobre quien consulta, y las operaciones que
+-- una decisión aprobó, cada una con su motivo escrito aquí al lado.
 funciones_permitidas(firma) AS (VALUES
   ('public.sesion_abierta()'),
   ('public.es_mi_organizacion(uuid)'),
@@ -151,7 +151,12 @@ funciones_permitidas(firma) AS (VALUES
   -- que las de arriba: la credencial recibe EXECUTE sobre la operación, que
   -- marca una fila de la organización que se le dice, y nada más. Solo la
   -- ejecuta service_role.
-  ('public.marcar_no_reportado_notificado(uuid,uuid,timestamp with time zone)')
+  ('public.marcar_no_reportado_notificado(uuid,uuid,timestamp with time zone)'),
+  -- HU-06.4 · D-143, D-146: el margen para la pantalla del consultor. Es
+  -- DEFINER porque solo la dirección lee public.parametro, y así la persona
+  -- recibe UN número y no la tabla. Solo lee, exige ella misma consultor
+  -- activo con su rol y su sesión, y la ejecuta solo authenticated.
+  ('public.margen_vigente(timestamp with time zone)')
 ),
 definer AS (
   SELECT p.oid::regprocedure::text AS firma

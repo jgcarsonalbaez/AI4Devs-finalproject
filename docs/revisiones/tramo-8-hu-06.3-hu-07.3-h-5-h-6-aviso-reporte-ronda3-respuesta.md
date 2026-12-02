@@ -51,7 +51,7 @@ altos, 6 MEDIOS y 8 BAJOS**. Cada uno se comprobó contra la fuente antes de cor
 | B1 | N16 no comprobaba la fecha que el spec le atribuye | **Corregido**, con su mutante en rojo |
 | B2 | Si faltan los dos parámetros se nombra solo el intervalo; y si falta el margen y no le toca, no se anota nada | **Aceptado como riesgo, con característica futura** (D-141): ya existía y cambiarlo altera el recorrido. El escenario lleva la excepción |
 | B3, B4, B5, B7, B8 | Textos vecinos viejos o sin la excepción | **Corregidos.** B8: la migración no se edita; la nombra el spec |
-| B6 | El README no lista `orquestacion.test.ts` y otras | **Pendiente:** es el cierre del README del tramo 8 |
+| B6 | El README no lista `orquestacion.test.ts` y otras | **Corregido** en el cierre del README del tramo 8 (02/12/2026): entraron las cinco que faltaban, y todas las cifras de la tabla se volvieron a medir |
 
 ## Comprobación
 
@@ -68,8 +68,9 @@ altos, 6 MEDIOS y 8 BAJOS**. Cada uno se comprobó contra la fuente antes de cor
   ellas. El 02/12/2026 se neutralizaron como en el de la ronda 3; solo cambian las cuatro líneas
   «Archivo» de cada cabecera. El historial las conserva, riesgo aceptado en D-97. El mismo día se
   neutralizaron también los **seis informes ya unidos** de los tramos 4, 5 y 6: 20 líneas «Archivo»
-  (2, 2, 4, 4, 4 y 4), y nada más. El historial de la rama de la entrega las conserva, y D-97 habla
-  solo de la primera versión del PR de trazabilidad: **ampliar su alcance queda por decidir**. La
+  (2, 2, 4, 4, 4 y 4), y nada más. El historial de la rama de la entrega las conserva. D-97 hablaba
+  solo de la primera versión del PR de trazabilidad, así que no cubría ni esas ni las del tramo 8: la
+  Dirección la **amplió a los informes de los tramos 4, 5, 6 y 8** el 02/12/2026. La
   línea 13 de `supabase/migrations/20261201222500_aviso_con_inicio.sql` nombra una carpeta de
   respaldo y no se edita: la migración ya está empujada.
 

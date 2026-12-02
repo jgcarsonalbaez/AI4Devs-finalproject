@@ -558,13 +558,19 @@ asignación. No se mide ni se corrige. **Y no cuenta contra la tolerancia de cin
 lista de arriba: el reloj de la base se lee al entrar, antes del candado. *Corregido el 01/12/2026
 (hallazgo 2 —ALTO— de la ronda 2 de Thibaut del tramo 8).*
 
-⚠️ **Por la vía real la espera tiene un tope que llega antes: 8 segundos** (D-102). La petición
-entra por la API con el rol `authenticator`, que tiene `lock_timeout` y `statement_timeout` de 8 s
-(los exige el caso P9 de `tests/base/prueba-acceso-organizacion.py`). Si el candado no se suelta en
-8 s, la base cancela la espera con `55P03` —medido el 01/12/2026 con ese mismo `lock_timeout`
-sobre un candado retenido—, la operación no escribe nada y el servidor responde con su mensaje de
-error, no con una confirmación (HU-06.CA-11). Un reintento devuelve el aviso que la otra petición
-registró. Así, el escenario «dos peticiones a la vez» se cumple mientras la espera no pase de 8 s;
+⚠️ **Por la vía real la espera tiene un tope que llega antes: 8 segundos** (D-102, medido solo en
+la base local). La petición entra por la API con el rol `authenticator`, que tiene
+`statement_timeout` y `lock_timeout` de 8 s; el caso P9 de `tests/base/prueba-acceso-organizacion.py`
+exige el `statement_timeout` —el `lock_timeout` viene de la configuración de Supabase y ninguna prueba
+lo fija—. Como el tope de la sentencia empieza a contar antes que el de la espera, **el que corta es
+el `statement_timeout`**: si el candado no se suelta, la base cancela la sentencia con `57014` a los
+8 s de empezada —medido el 01/12/2026 en la base local, con los dos topes en 8 s sobre un
+candado retenido; una medición anterior daba `55P03` porque usó solo `lock_timeout`—. La operación
+no escribe nada y el servidor responde con su mensaje de error, no con una confirmación
+(HU-06.CA-11). Si quien retenía el candado era otra petición de aviso, un reintento devuelve el aviso
+que esa petición registró; si era una clasificación, el reintento se resuelve como una petición
+nueva: registra el aviso o, si la clasificación creó el no reportado y el aviso sale puntual, recibe
+`CT001` (D-133). Así, el escenario «dos peticiones a la vez» se cumple mientras la espera no pase de 8 s;
 retener el candado más tiempo pide una clasificación de una asignación que tarde más que eso, y no
 está medido cuánto tarda. Los casos P7 y N4 de `tests/base/prueba-candados-concurrencia.py` corren
 como el dueño de la base, **sin** esos topes: prueban que la espera no cuenta contra la tolerancia,

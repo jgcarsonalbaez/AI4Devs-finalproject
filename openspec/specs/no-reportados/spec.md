@@ -313,7 +313,10 @@ un tope de tiempo. **Para que no pase en silencio:** la respuesta de la llamada 
 desde el minuto de la rejilla en que cae la llamada, cuánto tardó cada organización y cuánto había
 pasado desde el inicio de la llamada al terminarla, y cada vez que una llamada salta una
 organización porque su turno está tomado. **Solo la respuesta:** el registro del servidor recibe
-únicamente los fallos —la organización, el paso y el código del motor—, y no hay registro
+únicamente los fallos —de cada organización, la organización, el paso y el código del motor; y de
+la ruta, cuando la llamada no arranca o se detiene entera, el error completo, que solo puede ser de
+configuración (nombra la variable, nunca su valor), del instante o de la lectura de organizaciones
+(sin columnas de personas); comprobado leyendo el código el 01/12/2026, sin prueba que lo fije—, y no hay registro
 persistente (más abajo, «Lo que la respuesta anota y lo que NO queda guardado»). *Corregido el
 01/12/2026 (revisión interna de las correcciones de la ronda 2 de Thibaut del tramo 8, MEDIO-5):
 decía «la respuesta y el registro de la ejecución anotan», y el código solo registra los fallos.*
@@ -657,7 +660,7 @@ haber sido reportado».
 | E-5 · correo aceptado sin confirmación | Se repite, en «Correo agrupado al supervisor». **Decidido por la Dirección: D-82** | Un silencio deja a una persona sin la llamada |
 | E-6 · credencial de la ejecución | Requisito «Protección de la ejecución recurrente» | Excepción escrita de la Definition of Done |
 | E-9 · quién suple al supervisor desactivado | No aplica en esta entrega: la suplencia (HU-07.7) está diferida. Se decide cuando se construya | D-73 |
-| Registro de la ejecución | La respuesta de la operación lleva, por organización, cuántos no reportados nuevos hubo, cuántos correos salieron, cuántos fallaron y cuántos no reportados pasaron de 24 horas sin notificar. El registro del servidor lleva solo los fallos: la organización, el paso y el código del motor. Sin datos de personas en ninguno de los dos. *Corregido el 01/12/2026 (revisión interna de las correcciones de la ronda 2, MEDIO-5): decía que el registro del servidor llevaba también los conteos* | Permite ver un correo que no salió, mientras no exista el reintento garantizado |
+| Registro de la ejecución | La respuesta de la operación lleva, por organización, cuántos no reportados nuevos hubo, cuántos correos salieron, cuántos fallaron y cuántos no reportados pasaron de 24 horas sin notificar. El registro del servidor lleva solo los fallos: por organización, la organización, el paso y el código del motor; y, desde la ruta, el error completo cuando la llamada no arranca o se detiene entera (configuración, instante o lectura de organizaciones; «Ejecución recurrente»). Sin datos de personas en ninguno de los dos. *Corregido el 01/12/2026 (revisión interna de las correcciones de la ronda 2, MEDIO-5): decía que el registro del servidor llevaba también los conteos* | Permite ver un correo que no salió, mientras no exista el reintento garantizado |
 
 ## Riesgos aceptados
 

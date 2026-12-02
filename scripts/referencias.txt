@@ -71,6 +71,7 @@ tramo-4/hu-01.2-hu-06.1-sesion-aviso  # rama del tramo 4 (HU-01.2 y HU-06.1)
 tramo-5/hu-01.3-hu-02.1-hu-06.2-entrada-roles-regla  # rama del tramo 5 (HU-01.3, HU-02.1 y HU-06.2)
 tramo-6/h-3-hu-02.2-hu-07.1-datos-de-arranque  # rama del tramo 6 (H-3, HU-02.2 y HU-07.1)
 tramo-7/hu-02.4-hu-03.3-hu-07.2-permisos-separacion-reporte  # rama del tramo 7 (HU-02.4, HU-03.3 y HU-07.2)
+tramo-8/hu-06.3-hu-07.3-h-5-h-6-aviso-reporte  # rama del tramo 8 (su nombre lleva h-6, que pasó al tramo 10)
 refs/pull/1/head  # referencia de git del PR en GitHub
 # Los informes y encargos de las rondas de Thibaut viven en el repositorio de
 # trabajo del advisor, no en este: se citan por su nombre para poder encontrarlos,

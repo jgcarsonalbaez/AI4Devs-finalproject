@@ -657,11 +657,14 @@ def main() -> int:
         # ⚠️ EL LÍMITE DE ESTOS DOS, DICHO: las sesiones entran como `postgres`
         # y luego `set local role authenticated`, y un SET ROLE no carga la
         # configuración del rol. Así que aquí la espera NO tiene el tope de 8 s
-        # (`lock_timeout` de `authenticator`, D-102) que tiene por la API, y
-        # por eso puede durar 30 s. P7 y N4 prueban que la espera no cuenta
-        # contra la tolerancia; NO prueban el camino de la API, donde a los 8 s
-        # la base cancela con 55P03 (aviso-inicio/spec.md, «Registrar el
-        # aviso»; revisión interna de las correcciones de la ronda 2, ALTO-1).
+        # (`statement_timeout` de `authenticator`, D-102, medido solo en local)
+        # que tiene por la API, y por eso puede durar 30 s. P7 y N4 prueban que
+        # la espera no cuenta contra la tolerancia; NO prueban el camino de la
+        # API, donde a los 8 s la base cancela la sentencia con 57014: el
+        # tope de la sentencia corta antes que el `lock_timeout`, medido el
+        # 01/12/2026 (aviso-inicio/spec.md, «Registrar el aviso»; revisión
+        # interna de las correcciones de la ronda 2, ALTO-1, y relectura del
+        # paso 3 de G6, que corrigió el 55P03).
         zona_del_mediodia = psql_ok(
             "select case when 12 - u = 0 then 'UTC' when 12 - u > 0 then 'Etc/GMT-' || (12 - u) "
             "else 'Etc/GMT+' || (u - 12) end "

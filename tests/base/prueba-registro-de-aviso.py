@@ -60,7 +60,7 @@ medir lo que caza LA SUITE y no lo que caza la migración (01/12/2026):
 | MD · volver a elegir el margen con el día del cliente (`vigente_desde <= dia`) | P10, N24 y P11 (y solo esos; medido el 01/12/2026, ALTO-1 y BAJO-7). Con la función anterior a `20261202003000` cayeron igual, con la organización detrás y delante de su cliente. Desde la ronda 2 de Thibaut caen también P14 y N27 |
 | MT10 · la tolerancia ensanchada a 10 minutos | N25 y N26 (y solo esos; medido el 01/12/2026, hallazgo 4 de la ronda 2 de Thibaut del tramo 8) |
 | MT4 · la tolerancia estrechada a 4 minutos | P12 y P13 (y solo esos; mismo día y hallazgo) |
-| MG · el margen con `greatest(hoy_de_la_organizacion, dia)`: bien con la organización delante, mal con ella detrás | P14 y N27 **a cualquier hora**; P10 y N24 solo si la corrida es antes de las 10 UTC (medido a la 01:13 UTC del 02/12/2026, hallazgo 3 de la ronda 2). La cobertura a toda hora de P14 es por construcción, comprobada contra el motor en las 24 horas UTC |
+| MG · el margen con `greatest(hoy_de_la_organizacion, dia)`: bien con la organización delante, mal con ella detrás | P14 y N27 **a cualquier hora**; P10 y N24 solo si la corrida es antes de las 10 UTC (medido a la 01:14 UTC del 02/12/2026, hallazgo 3 de la ronda 2). La cobertura a toda hora de P14 es por construcción, comprobada contra el motor en las 24 horas UTC |
 | Quitar el `FOR NO KEY UPDATE` | ninguno de ESTA suite — ver abajo. **Lo tumba N3 de `tests/base/prueba-candados-concurrencia.py`** (dos peticiones a la vez de punta a punta: sin el candado la segunda muere por la unicidad), medido el 01/12/2026 por el hallazgo 9 de la ronda 1 del tramo 8 |
 
 **Lo que la medición corrigió, y es lo que hay que leer de esta tabla.** Yo

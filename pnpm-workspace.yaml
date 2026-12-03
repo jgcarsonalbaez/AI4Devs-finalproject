@@ -1,2 +1,10 @@
 allowBuilds:
   esbuild: true
+
+# next 15.5.29 fija postcss 8.4.31, con cuatro avisos de seguridad (2 altos y
+# 2 moderados, medidos con `pnpm audit --prod` el 03/12/2026); el más exigente se
+# corrige en 8.5.23. Se usa la 8.5.33, que el proyecto ya instalaba por Tailwind.
+# La clave lleva la versión de next a propósito: al cambiar next, esta línea deja
+# de aplicar y hay que volver a medir.
+overrides:
+  "next@15.5.29>postcss": 8.5.33

@@ -367,6 +367,11 @@ Origen: HU-07.CA-1, HU-07.CA-15, RNF-3, D-51; excepción de la Definition of Don
 - **CUANDO** corre la llamada
 - **ENTONCES** la segunda queda procesada y la respuesta nombra a la que falló
 
+#### Scenario: una organización con 1.000 asignaciones o más
+- **DADO** dos organizaciones a las que les toca, y la primera tiene 1.000 asignaciones o más, contando las terminadas
+- **CUANDO** corre la llamada
+- **ENTONCES** la primera sale como fallo sin clasificar a nadie, y la segunda queda procesada (D-154)
+
 ### Requirement: Protección de la ejecución recurrente
 
 El sistema DEBE proteger la operación interna así (punto E-6):
@@ -439,12 +444,14 @@ usuario. `vencidos_sin_notificar(uuid,timestamptz)` devuelve solo **cuántos** p
 notificar. Las dos se detienen con mensaje propio si falta la organización, o si el instante no está
 entre 0001-01-02 00:00Z, que entra, y 9999-12-31 00:00Z, que no entra (D-153).
 
-⚠️ **Límite conocido, sin decidir al 03/12/2026:** la API corta toda lista en 1.000 filas sin decirlo
-(`max_rows`, en `supabase/config.toml`), y la ejecución no lo comprueba. `asignaciones_de_la_organizacion`
-devuelve también las terminadas: con más de 1.000 en una organización, las de identificador más alto no se
-clasificarían, y la organización saldría «procesada». Las otras dos lecturas de lista tampoco lo
-comprueban. Deducido del código y la configuración, sin reproducir (revisión interna de las correcciones
-de la ronda 1 de Thibaut sobre el tramo 9).
+**El tope de 1.000 filas de la API** (D-154, 03/12/2026). La API corta toda lista en 1.000 filas sin decirlo
+(`max_rows`, en `supabase/config.toml`), y `asignaciones_de_la_organizacion` devuelve también las
+terminadas. Si esa lista llega a 1.000, la lectura se detiene: la organización sale como fallo, sin
+clasificar a nadie, y las demás siguen. Antes, las que faltaran no se clasificaban y la organización salía
+«procesada». Un corte en los movimientos no altera lo que se escribe: la base vuelve a mirar al registrar.
+**Límite declarado:** la lista de organizaciones no se comprueba. Casos N25 de
+`tests/unit/separacion-sistema.test.ts` y N18 de `tests/unit/orquestacion.test.ts`. El corte de la API se
+lee en la configuración; no se reprodujo contra la base.
 
 El turno vive en `public.turno_de_ejecucion` y **no** en un candado de consejo del motor: el de
 transacción muere al terminar la transacción —y cada llamada del cliente oficial es la suya—, y el
@@ -753,3 +760,4 @@ haber sido reportado».
 | **La ejecución recurrente nombra un solo parámetro que falta**: si faltan el intervalo y el margen, solo el intervalo; y si falta solo el margen y a la organización no le toca en esa llamada, no dice nada de él | **D-141** (02/12/2026) | La falla es segura: esa organización no se clasifica y las demás sí. Se descubre sola: la primera llamada que le toque con el intervalo vigente nombra el margen. Con el intervalo de 5 de esta entrega el segundo caso no se alcanza. Para versiones futuras (D-48): comprobar los dos parámetros antes de decidir si le toca, con su caso para cada situación |
 | **Un supervisor que pierde el rol o queda inactivo entre la lectura y el envío recibe el correo de esa llamada**, con nombre, teléfono y cliente de sus supervisados | **D-149** (03/12/2026) | No se encontró un camino en servicio para quitar un rol ni desactivar a alguien: medido el 03/12/2026, `authenticated` y `service_role` no tienen `INSERT`, `UPDATE` ni `DELETE` en `usuario` ni en `usuario_rol`; `service_role` conserva `TRUNCATE`, que la API no ofrece. La ventana es la de los correos de esa organización en esa llamada. Para versiones futuras (D-48): leer otra vez antes de cada correo, con su positivo y su negativo; reduce la ventana y no la cierra |
 | **Las dos lecturas del correo y `margen_vigente` rechazan instantes del 01/01/0001 y del 31/12/9999 (UTC)**, y su mensaje dice «entre los años 1 y 9999» | **D-153** (03/12/2026) | Ningún instante real cae ahí. Para versiones futuras (D-48): el mensaje con el rango exacto |
+| **Con 1.000 asignaciones o más en una organización, contando las terminadas, no se clasifica a nadie de ella ni le salen correos** | **D-154** (03/12/2026) | Se ve: la respuesta la da como fallo en cada llamada que le toca, y el registro del servidor lo anota. El máximo por organización en la base local es 3 (medido el 03/12/2026). Para versiones futuras (D-48): paginar las lecturas, o que la base devuelva solo las vigentes ese día |

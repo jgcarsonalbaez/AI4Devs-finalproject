@@ -48,8 +48,8 @@ Un agente sin contexto revisó `5bf8d98..0584322` con las instrucciones de Thiba
 
 | # | Nivel | Qué señaló | Cierre |
 |---|---|---|---|
-| 1 | ALTO | La ejecución recurrente no comprueba el corte de 1.000 filas de la API: con más asignaciones en una organización, algunas no se clasificarían y nadie lo vería | **ABIERTO: espera decisión de la Dirección.** Es de HU-07.3 (tramo 8), no de estas correcciones. Escrito como límite conocido en `no-reportados`. Deducido del código y la configuración, sin reproducir |
-| 2 | MEDIO | El total de escenarios cambió y sus partes no | **Corregido** en el README: 134 + 21 = 155 |
+| 1 | ALTO | La ejecución recurrente no comprueba el corte de 1.000 filas de la API: con más asignaciones en una organización, algunas no se clasificarían y nadie lo vería | **Corregido** — D-154, decidido por la Dirección el 03/12/2026: esa organización sale como fallo y las demás siguen. Es código de HU-07.3 (tramo 8). N25 de `tests/unit/separacion-sistema.test.ts` y N18 de `tests/unit/orquestacion.test.ts`, en rojo contra el código anterior. El corte de la API se lee en la configuración, sin reproducir contra la base |
+| 2 | MEDIO | El total de escenarios cambió y sus partes no | **Corregido** en el README: 134 + 21 = 155. Con el escenario de D-154 son 134 + 22 = 156 |
 | 3 | MEDIO | `service_role` conserva `TRUNCATE` en `usuario` y `usuario_rol`, y D-149 decía que nadie en servicio puede | **Corregido el fundamento** de D-149 y su fila. La decisión no cambia |
 | 4 | MEDIO | Las operaciones que leen o manejan el turno no son cinco | **Corregido:** la frase dice ahora cuáles cinco |
 | 5 | MEDIO | D-152 no decía que esa persona tampoco puede avisar, y que se la reporta | **Corregido** en D-152 y en su fila |

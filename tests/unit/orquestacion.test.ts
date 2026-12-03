@@ -204,6 +204,29 @@ describe("ejecutar: el recorrido de las organizaciones", () => {
     expect(porOrg.get(ORG_B)).toMatchObject({ estado: "procesada", creados: 1 });
   });
 
+  it("N18 una organización con la lista en el tope de la API sale como fallo, sin clasificar a nadie, y la otra sigue (D-154)", async () => {
+    const { cliente, pedidas } = clienteGuiado({
+      organizaciones: {
+        data: [
+          ...filasDeOrganizacion(ORG_A, "America/Panama", 30, 5),
+          ...filasDeOrganizacion(ORG_B, "America/Panama", 30, 5),
+        ],
+      },
+      asignaciones: {
+        [ORG_A]: { data: Array(1000).fill(filaDeAsignacion(ASIG_1)) },
+        [ORG_B]: { data: [filaDeAsignacion(ASIG_1)] },
+      },
+    });
+    const r = await ejecutar(cliente, MARTES_1405_UTC, { reloj: relojDePrueba() });
+
+    const porOrg = new Map(r.organizaciones.map((o) => [o.organizacionId, o]));
+    expect(porOrg.get(ORG_A)).toMatchObject({ estado: "fallo" });
+    expect(porOrg.get(ORG_B)).toMatchObject({ estado: "procesada", creados: 1 });
+    expect(pedidas.filter((p) => p.nombre === "registrar_no_reportado")).toHaveLength(1);
+    // El turno se suelta igual: la llamada siguiente vuelve a decirlo.
+    expect(pedidas.filter((p) => p.nombre === "soltar_turno_de_la_organizacion")).toHaveLength(2);
+  });
+
   it("P4 una asignación que falla no tumba a las otras de su organización", async () => {
     // La primera trae un `fin` que no existe en el calendario: la regla la
     // detiene (medido en N6 de esta misma suite). La segunda está bien.

@@ -392,8 +392,9 @@ export async function organizacionesDeLaEjecucion(
  * pueden ser ninguna. Una organización desconocida devuelve ninguna, igual que
  * una vacía: es D-67 —lo ajeno y lo inexistente responden igual—.
  *
- * SE DETIENE ante una organización mal formada —antes de llamar—, y ante
- * cualquier campo ilegible: identificadores, fechas que no sean AAAA-MM-DD,
+ * SE DETIENE ante una organización mal formada —antes de llamar—, ante una
+ * lista que llega al tope de filas de la API y puede venir cortada (D-154), y
+ * ante cualquier campo ilegible: identificadores, fechas que no sean AAAA-MM-DD,
  * horas que no sean HH:MM(:SS) o días laborables que no sean enteros. `fin`
  * nulo SIGNIFICA «sin fecha de fin» y se conserva como nulo.
  * RADIO: una organización, si quien recorre la aísla.
@@ -411,6 +412,12 @@ export async function asignacionesDeLaOrganizacion(
     );
   }
   const filas = await filasDeLaOperacion(cliente, OP, { organizacion: organizacionId.toLowerCase() });
+  if (filas.length >= TOPE_DE_FILAS) {
+    throw new Error(
+      `La lista de asignaciones llegó al tope de ${TOPE_DE_FILAS} filas y puede venir cortada: `
+      + "a quien faltara no se le clasificaría, y nadie lo vería.",
+    );
+  }
 
   return filas.map((fila) => asignacionDeLaFila(OP, fila));
 }

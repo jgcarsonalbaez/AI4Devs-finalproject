@@ -193,6 +193,12 @@ describe("asignacionesDeLaOrganizacion: la organización es obligatoria", () => 
     }]);
   });
 
+  it("N25 una lista en el tope de la API se detiene, porque puede venir cortada; una menos pasa (D-154)", async () => {
+    const lista = (cuantas: number) => operacionesFalsas({ data: Array(cuantas).fill(fila), error: null }).cliente;
+    await expect(asignacionesDeLaOrganizacion(lista(1000), ORG_A)).rejects.toThrow(/tope de 1000 filas/);
+    await expect(asignacionesDeLaOrganizacion(lista(999), ORG_A)).resolves.toHaveLength(999);
+  });
+
   it("N10 sin una organización válida no se pide la operación", async () => {
     for (const mala of ["", "no-es-un-identificador"]) {
       const { cliente, anotado } = operacionesFalsas({ data: [], error: null });

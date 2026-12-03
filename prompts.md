@@ -5,7 +5,7 @@ Puedes añadir adicionalmente la conversación completa como link o archivo adju
 >
 > **Regla del proyecto:** el agente propone, la Dirección decide. Cada decisión registrada lleva su fundamento; las superadas se tachan, no se borran.
 >
-> **Actualización del jueves 19/11/2026.** Las secciones 1 a 7 son las de la entrega 1 y citan las decisiones de entonces (D-1 a D-17). Desde noviembre el trabajo se registra en la sección 8, pieza por pieza. **Todo lo que este archivo cita se puede comprobar en el repositorio:** el registro de decisiones (hoy D-1 a D-153) está en `docs/trazabilidad/01-Discovery/discovery-controlador-tiempo.md`, y cada paso del método —PRD, backlog, tickets, especificación— está en `docs/trazabilidad/` con sus revisiones. Las revisiones adversariales las hace un modelo de otro proveedor, distinto del que redacta; el modelo exacto de cada una está en su cabecera.
+> **Actualización del jueves 19/11/2026.** Las secciones 1 a 7 son las de la entrega 1 y citan las decisiones de entonces (D-1 a D-17). Desde noviembre el trabajo se registra en la sección 8, pieza por pieza. **Todo lo que este archivo cita se puede comprobar en el repositorio:** el registro de decisiones (hoy D-1 a D-154) está en `docs/trazabilidad/01-Discovery/discovery-controlador-tiempo.md`, y cada paso del método —PRD, backlog, tickets, especificación— está en `docs/trazabilidad/` con sus revisiones. Las revisiones adversariales las hace un modelo de otro proveedor, distinto del que redacta; el modelo exacto de cada una está en su cabecera.
 
 ## Índice
 
@@ -930,7 +930,13 @@ Sigue con revisión interna, la respuesta escrita y el PR.
 
 *Dos correcciones del agente a sí mismo:* **(1)** cambió las cabeceras de dos migraciones ya subidas, y esas no se editan; las devolvió a su texto. **(2)** Al contar las operaciones del sistema, el hallazgo decía ocho y el catálogo dio **nueve**.
 
-*La revisión interna:* otro agente, sin contexto, revisó las correcciones y dio 15 hallazgos, **10 nacidos de ellas**. El más serio no lo es: la ejecución recurrente, del tramo 8, no comprueba el corte de 1.000 filas de la API. Queda escrito como límite conocido y espera decisión.
+*La revisión interna:* otro agente, sin contexto, revisó las correcciones y dio 15 hallazgos, **10 nacidos de ellas**. El más serio no lo es: la ejecución recurrente, del tramo 8, no comprueba el corte de 1.000 filas de la API. Se escribió como límite conocido y se llevó a la Dirección, con la recomendación de corregirlo.
+
+```text
+Sí, corrígelo
+```
+
+*Qué cambió:* **D-154**. Al llegar a 1.000 asignaciones, esa organización sale como fallo y las demás siguen. Los dos casos se vieron primero en rojo: la organización salía «procesada».
 
 ---
 

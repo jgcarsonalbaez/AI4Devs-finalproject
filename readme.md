@@ -9,9 +9,9 @@
 6. [Tickets de trabajo](#6-tickets-de-trabajo)
 7. [Pull requests](#7-pull-requests)
 
-> **Estado al miércoles 02/12/2026.**
+> **Estado al jueves 03/12/2026.**
 >
-> - **Lo que ya está construido:** la estructura de la aplicación (Next.js, ticket H-2), la integración continua en verde en el fork, el harness (reglas de `CLAUDE.md`, hook de datos que no salen, plantilla de migración controlada, verificador de referencias) y la **especificación aprobada** (D-89): `openspec/specs/acceso/spec.md`, `openspec/specs/aviso-inicio/spec.md` y `openspec/specs/no-reportados/spec.md`, con **32 requisitos y 150 escenarios**, tras siete rondas de revisión adversarial. (Al aprobarse eran 134; los 16 siguientes los agregaron decisiones y rondas de revisión entre el 25/11 y el 02/12/2026, 7 de ellos en el tramo 8. Contados en los tres archivos el 02/12/2026.) Construido después: en la base, la organización con su regla de separación (HU-03.1, tramo 2), el usuario con su correo y su organización (HU-01.1, tramo 3) y el cliente, la asignación y el aviso de inicio, que nadie edita ni quita (HU-06.1, tramo 4); en el código, el filtro por organización en un solo lugar (HU-03.2, tramo 3) y la sesión vigente, entrar y cerrar (HU-01.2, tramo 4). En el tramo 5: la pantalla de entrada y la de cierre (HU-01.3), los roles en la base con sus reglas por rol (HU-02.1) y la regla del aviso de inicio (HU-06.2). Y en el tramo 6: los datos de arranque (H-3), la autorización por rol en un solo lugar del código (HU-02.2) y el modelo del no reportado y de los parámetros, con sus reglas por rol (HU-07.1). En el tramo 7: la matriz de permisos completa (HU-02.4), la separación probada con datos en dos organizaciones (HU-03.3) y el núcleo de la clasificación (HU-07.2). Y en el tramo 8: la operación de la base que registra el aviso y la decisión del servidor ante la petición (HU-06.3), la ejecución recurrente que crea los no reportados, con su ruta protegida (HU-07.3), y la red de pruebas de concurrencia (H-5). Todavía no hay pantallas más allá de entrar y cerrar: la del consultor, que es la que conecta el aviso, llega con HU-06.4.
+> - **Lo que ya está construido:** la estructura de la aplicación (Next.js, ticket H-2), la integración continua en verde en el fork, el harness (reglas de `CLAUDE.md`, hook de datos que no salen, plantilla de migración controlada, verificador de referencias) y la **especificación aprobada** (D-89): `openspec/specs/acceso/spec.md`, `openspec/specs/aviso-inicio/spec.md` y `openspec/specs/no-reportados/spec.md`, con **32 requisitos y 154 escenarios**, tras siete rondas de revisión adversarial. (Al aprobarse eran 134; los 20 siguientes los agregaron decisiones y rondas de revisión entre el 25/11 y el 02/12/2026, 7 de ellos en el tramo 8 y 4 en el 9. Contados en los tres archivos el 03/12/2026.) Construido después: en la base, la organización con su regla de separación (HU-03.1, tramo 2), el usuario con su correo y su organización (HU-01.1, tramo 3) y el cliente, la asignación y el aviso de inicio, que nadie edita ni quita (HU-06.1, tramo 4); en el código, el filtro por organización en un solo lugar (HU-03.2, tramo 3) y la sesión vigente, entrar y cerrar (HU-01.2, tramo 4). En el tramo 5: la pantalla de entrada y la de cierre (HU-01.3), los roles en la base con sus reglas por rol (HU-02.1) y la regla del aviso de inicio (HU-06.2). Y en el tramo 6: los datos de arranque (H-3), la autorización por rol en un solo lugar del código (HU-02.2) y el modelo del no reportado y de los parámetros, con sus reglas por rol (HU-07.1). En el tramo 7: la matriz de permisos completa (HU-02.4), la separación probada con datos en dos organizaciones (HU-03.3) y el núcleo de la clasificación (HU-07.2). Y en el tramo 8: la operación de la base que registra el aviso y la decisión del servidor ante la petición (HU-06.3), la ejecución recurrente que crea los no reportados, con su ruta protegida (HU-07.3), y la red de pruebas de concurrencia (H-5). Y en el tramo 9: la pantalla del consultor, que conecta el aviso (HU-06.4), el correo agrupado al supervisor (HU-07.4) y la clasificación probada de punta a punta (HU-07.5). Las pantallas que existen son dos: la de entrada y la del consultor.
 > - **Tramo 2 (HU-03.1):** la primera tabla de la base, `organizacion`, con su regla de separación forzada, y la **comprobación de estructura**, que corre en cada cambio y falla si una tabla de negocio nace sin organización o sin su regla. Hasta el tramo 3 la regla no dejó ver nada a nadie, porque no existía la tabla de usuarios de la que sale la organización de quien consulta (D-100).
 > - **Lo que se construye para la entrega:** un recorte del MVP con 25 tickets en 11 tramos (`docs/trazabilidad/05-Tickets/Recorte-Entrega-20261203-v7.md`, decisiones D-73 a D-75, D-108 y D-114 en la versión 5, D-118 y D-119 en la 6, y D-145 y D-147 en la 7). Una persona entra con su cuenta, el consultor avisa su inicio con un toque y, al vencer el margen, cada supervisor recibe un correo con los suyos que no avisaron. Todo queda separado por organización y por rol; no queda desplegado (D-145). Meta interna: sábado 05/12/2026 (D-75). Entrega: miércoles 09/12/2026 (R-1).
 > - **Cómo se trabaja:** cada tramo se construye en su propia rama y vuelve por un pull request dentro del fork, con su revisión adversarial guardada (D-90).
@@ -108,7 +108,7 @@ https://github.com/jgcarsonalbaez/AI4Devs-finalproject — fork del repositorio 
 
 ### **1.3. Diseño y experiencia de usuario:**
 
-**Cuándo se ven las pantallas.** Los tramos 2 a 4 no tienen pantalla: construyen la base, las reglas y la sesión. La **pantalla de entrada** llega en el tramo 5 (HU-01.3) y la **pantalla del consultor**, con el botón de aviso, en el tramo 9 (HU-06.4). Las imágenes y el vídeo se agregan aquí cuando existan.
+**Cuándo se ven las pantallas.** Los tramos 2 a 4 no tienen pantalla: construyen la base, las reglas y la sesión. La **pantalla de entrada** llegó en el tramo 5 (HU-01.3) y la **pantalla del consultor**, con el botón de aviso, en el tramo 9 (HU-06.4). El video se agrega aquí cuando exista (H-4).
 
 **Restricción que manda sobre todo lo demás:** el consultor no gana nada registrando; el valor lo cobran las empresas. Si el incentivo es externo, la adopción depende de que registrar **no cueste nada** (D-3, D-4). Por eso la fricción mínima es restricción de diseño, no deseo.
 
@@ -262,7 +262,7 @@ flowchart LR
   SAL --> MAIL
 ```
 
-Hoy existe la aplicación base (H-2). Cada caja dice el ticket que la construye.
+Cada caja dice el ticket que la construyó. **Lo que no existe en esta entrega** es el disparador programado y un servicio de correo real (D-145): en local, la llamada se hace a mano y el correo llega al buzón de prueba.
 
 **Patrón: una sola aplicación, con la separación garantizada en la base** (R-3, D-27). La regla de cada tabla no vive solo en el código: la base tiene en toda tabla de negocio la organización y una regla por fila que deja ver y cambiar solo lo de la organización de quien consulta, sea cual sea su rol, forzada también para el dueño de la tabla (`openspec/specs/acceso/spec.md`, «Separación por organización en la base»). Se eligió así por tres razones:
 
@@ -288,7 +288,7 @@ Hoy existe la aplicación base (H-2). Cada caja dice el ticket que la construye.
 
 | Componente | Tecnología | Responsabilidad | Estado |
 |---|---|---|---|
-| **Aplicación web** | Next.js 15, React 19, TypeScript, Tailwind 4 (`package.json`) | Pantallas y operaciones del servidor. Una sola aplicación desplegada (R-3) | Existe la base (H-2) |
+| **Aplicación web** | Next.js 15, React 19, TypeScript, Tailwind 4 (`package.json`) | Pantallas y operaciones del servidor. Una sola aplicación (R-3) | H-2, HU-01.3, HU-06.4 |
 | **Sesión** | Cookie de sesión que gestiona el cliente oficial del servicio de autenticación (D-23) | En cada petición y en un solo lugar: el servicio reconoce la sesión (D-76), el usuario está activo y no pasaron más de `sesion_dias` días (D-69). Rechaza la petición que cambia datos si no viene del propio sitio | HU-01.2 |
 | **Autorización** | Código del servidor | Qué puede cada rol, en un solo lugar. Lo ajeno responde como inexistente. La operación no permitida se corta antes de cualquier cambio, pero **el mensaje en español todavía no llega a la persona**: convertirlo en respuesta es HU-02.3, fuera del recorte v7 | HU-02.2, HU-03.2 |
 | **Base de datos** | PostgreSQL en Supabase | Organización en toda tabla de negocio, reglas por fila forzadas, reglas por rol, operación de registro del aviso con su propio dueño, disparadores que impiden editar o quitar un aviso o un no reportado | HU-03.1, HU-01.1, HU-02.1, HU-06.1, HU-07.1 |
@@ -307,13 +307,16 @@ AI4Devs-finalproject/
 ├── CLAUDE.md                           # reglas de proceso del repositorio
 ├── .claude/hooks/datos-que-no-salen.py # bloquea secretos, nombres y dominios reales
 ├── .github/workflows/ci.yml            # guardarraíles, aplicación y base, en cada cambio
-├── app/                                # Next.js (App Router): entrada (HU-01.3), la zona con sesión y la ruta de la ejecución recurrente (HU-07.3)
+├── middleware.ts                       # la puerta: sin cookie, a la entrada; la ejecución recurrente es la excepción (HU-01.3, HU-07.5)
+├── app/                                # Next.js (App Router): entrada (HU-01.3), pantalla del consultor (HU-06.4) y ruta de la ejecución recurrente (HU-07.3)
 ├── lib/
 │   ├── datos/separacion.ts             # el único lugar por el que el código consulta la base (HU-03.2)
 │   ├── sesion/                         # sesión vigente, entrar y cerrar; reglas y cliente oficial (HU-01.2)
 │   ├── aviso/regla.ts                  # la regla del aviso de inicio: a quién le toca y por qué (HU-06.2)
 │   ├── aviso/registro.ts               # qué responde el servidor a una petición de aviso (HU-06.3)
+│   ├── aviso/pantalla.ts · avisar.ts   # qué muestra la pantalla del consultor, y la acción del botón (HU-06.4)
 │   ├── no-reportado/regla.ts           # el núcleo de la clasificación: qué margen rige y quién entra (HU-07.2)
+│   ├── no-reportado/correo.ts · canal-smtp.ts  # el correo agrupado y por dónde sale (HU-07.4)
 │   ├── no-reportado/ (los demás)       # la ejecución recurrente: rejilla, credencial, entorno y recorrido (HU-07.3)
 │   └── autorizacion/                   # qué puede cada rol, en un solo lugar, y la compuerta (HU-02.2)
 ├── openspec/
@@ -342,13 +345,7 @@ AI4Devs-finalproject/
 └── package.json · pnpm-lock.yaml · tsconfig.json · vitest.config.ts · eslint.config.mjs
 ```
 
-**Lo que se agrega, y quién lo crea:**
-
-```
-app/ (pantallas)          # HU-06.4 (consultor)
-```
-
-La organización interna del código del servidor se decide en el primer ticket que la necesita y se documenta aquí en su pull request. Hasta ahora: las consultas a la base, en `lib/datos/` (HU-03.2); la sesión, en `lib/sesion/` (HU-01.2); la regla del aviso de inicio y la respuesta a su petición, en `lib/aviso/` (HU-06.2, HU-06.3); la clasificación y la ejecución recurrente, en `lib/no-reportado/` (HU-07.2, HU-07.3); y la autorización por rol, en `lib/autorizacion/` (HU-02.2), partida en dos: `permisos.ts` toma la decisión, que es pura y se prueba sin levantar nada (su única frontera de E/S es `misRoles`, que lee los roles por el cliente que se le pasa), y `exigir.ts` es la compuerta que llaman las páginas y las acciones.
+La organización interna del código del servidor se decide en el primer ticket que la necesita y se documenta aquí en su pull request. Hasta ahora: las consultas a la base, en `lib/datos/` (HU-03.2); la sesión, en `lib/sesion/` (HU-01.2); la regla del aviso de inicio, la respuesta a su petición y lo que muestra su pantalla, en `lib/aviso/` (HU-06.2, HU-06.3, HU-06.4); la clasificación, la ejecución recurrente y el correo, en `lib/no-reportado/` (HU-07.2, HU-07.3, HU-07.4); y la autorización por rol, en `lib/autorizacion/` (HU-02.2), partida en dos: `permisos.ts` toma la decisión, que es pura y se prueba sin levantar nada (su única frontera de E/S es `misRoles`, que lee los roles por el cliente que se le pasa), y `exigir.ts` es la compuerta que llaman las páginas y las acciones.
 
 ### **2.4. Infraestructura y despliegue**
 
@@ -384,6 +381,7 @@ flowchart TB
 | **Ejecución recurrente** | Solo con su secreto, comparado sin que importe cuántos caracteres coinciden; la sesión de una persona no sirve; su respuesta no devuelve datos de personas | E-6 |
 | **Correo** | Solo texto sin formato, con seis datos; nada de lo que traen los datos se interpreta como enlace o formato | HU-07.CA-17, RNF-6 |
 | **Datos que no salen** | El hook detiene el commit con secretos, nombres o dominios reales, ficheros `.env` o binarios que no sean imágenes, y deja una línea en `docs/seguridad/registro-de-bloqueos.md`. La lista de nombres reales vive fuera del repositorio, que es público | R-5, RNF-8 |
+| **Dependencias** | `pnpm audit --prod` da **0 avisos** (medido el 03/12/2026). Eran 4, todos de la copia de `postcss` que fija `next` 15.5.29, y se forzó la versión corregida en `pnpm-workspace.yaml`. **Límite:** la auditoría se corre a mano, no en la integración continua; y sin `--prod` da 6 avisos, 3 críticos y 3 moderados, en herramientas de desarrollo que no viajan con la aplicación | Tramo 9 |
 | **Integridad referencial** | `scripts/verificar-referencias.py` falla si, en un documento vivo, una cita apunta a una ruta, decisión, requisito, criterio o ticket que no existe. En la integración continua falla además si una copia de `docs/trazabilidad/` cambió, cambió de tipo o desapareció frente a la rama base (el registro de decisiones, derivado, se pone al día por diseño). Comprueba las citas que hay, no si falta alguna; los documentos que revisa están en `scripts/referencias.txt` | D-91, D-97 |
 
 ### **2.6. Tests**
@@ -453,6 +451,8 @@ El paso de pruebas de la aplicación (`pnpm test`) corre las pruebas de `tests/u
 | **Estructura y permisos** | Comprobación de estructura en cada cambio; matriz rol por operación; separación con dos organizaciones en las dos capas | HU-03.1, HU-02.4, HU-03.3 |
 | **De punta a punta de la clasificación** | 08:59, 09:00, 09:02, sin aviso y caída, con reloj controlado | HU-07.5 |
 | **A mano, en local (D-147)** | El correo llega al buzón de prueba; avisar toma menos de 5 segundos | H-4 |
+
+**La ejecución recurrente, llamada por HTTP a mano** (02/12/2026, 23:30:02, en local y con el servidor en marcha). Sin el secreto respondió 401. Con él dejó en la base **4 no reportados, todos marcados como notificados, y 2 correos** en el buzón de prueba, uno por supervisor. **Su límite:** la respuesta 200 no se vio; lo que consta es lo que quedó en la base y en el buzón. El detalle está en `prompts.md`, en la entrada de HU-07.5.
 
 **Pendiente de decidir:** D-26 prevé además una prueba de punta a punta de las pantallas, en el navegador, sobre el flujo recortado. Ningún ticket del recorte la tiene todavía.
 
@@ -697,7 +697,7 @@ HU-03.CA-5, CA-6 y CA-7 dependen de historias que no entran en esta entrega (HU-
 | 6 | H-3, HU-02.2, HU-07.1 | Datos de prueba; autorización; modelo del no reportado | ✅ Cerrado (pull request #6). Ronda 1 de revisión adversarial: dos corridas, 11 hallazgos distintos, 6 altos; respuesta en `docs/revisiones/` |
 | 7 | HU-02.4, HU-03.3, HU-07.2 | Permisos y separación probados; núcleo del reporte | ✅ Cerrado (pull request #8) |
 | 8 | HU-06.3, HU-07.3, H-5 | El aviso se registra —y solo lo ve quien conserva su rol (D-118)— y el reporte se genera; la red de pruebas de concurrencia y de limpieza, arreglada | ✅ Cerrado (pull request #9). Revisión adversarial cerrada tras tres rondas (D-135; respuestas en `docs/revisiones/`). Thibaut no vio las correcciones de la tercera. La pantalla que conecta el aviso es HU-06.4. |
-| 9 | HU-06.4, HU-07.4, HU-07.5 | El consultor avisa; sale el correo; clasificación probada de punta a punta | |
+| 9 | HU-06.4, HU-07.4, HU-07.5 | El consultor avisa; sale el correo; clasificación probada de punta a punta | Los tres tickets construidos. Faltan la revisión adversarial y el pull request |
 | 10 | H-4, H-6 | El video y las dos comprobaciones en local (D-145, D-147); la deuda del tramo 5 cerrada del todo | |
 
 **Suma:** 2 + 1 + 1 + 2 + 2 + 3 + 3 + 3 + 3 + 3 + 2 = 25. Tallas: 7 S y 18 M, unas 86 horas de construcción, sin contar la revisión de cada tramo (recorte v7, sección 5). En el plan completo `H-6` figura en el tramo 8 porque ese documento ordena por dependencias; aquí baja al 10 por decisión (D-119).

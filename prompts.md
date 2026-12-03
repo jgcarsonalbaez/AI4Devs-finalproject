@@ -765,6 +765,145 @@ De acuerdo, en el tramo 10, no quería reescribir por eso.
 
 *Lo que queda para `H-6`:* el caso P4 de `tests/base/prueba-matriz-permisos.py` imprime «24 de 24 celdas» y ya recorre **27**, porque el tramo agregó una tabla. El veredicto es correcto y el mensaje no. La última de las tres respuestas de arriba lo lleva al tramo 10 (**D-142**), calculado y no escrito a mano.
 
+**Tramo 9 · Las decisiones antes del código: D-143 a D-147 (02/12/2026)**
+
+```text
+Procede con tu recomenación en E1, E2 y E3.
+```
+
+```text
+Vamos con tus recomendaciones.
+```
+
+*A qué contestaba la primera:* a tres preguntas que frenaban el tramo, cada una con sus opciones y su costo. De dónde saca la pantalla el margen, que el consultor no puede leer (**D-143**); por dónde sale el correo, sin proveedor elegido (**D-144**); y si `H-4` sigue siendo un despliegue, cuando el curso acepta un video (**D-145**).
+
+*A qué contestaba la segunda:* a dos huecos que el agente encontró al releer esas decisiones antes de construir. D-143 no decía **con qué instante** se elige el margen: con el reloj de la base, la pantalla y el registro podían elegir márgenes distintos en la medianoche en que entra uno nuevo (**D-146**). Y D-145 no nombraba dos comprobaciones de `H-4` que sí se pueden hacer en local (**D-147**).
+
+*Lo que se verificó y no se usó:* un subagente citó unas líneas del recorte que no existen. El agente comprueba las líneas citadas antes de usarlas, y ese dato se descartó.
+
+**HU-06.4 · La pantalla del consultor (tramo 9, 02/12/2026)**
+
+```text
+Ticket HU-06.4: Pantalla del consultor, primero para teléfono: botón único con el cliente,
+confirmación con la hora, motivo cuando no hay botón, aviso de fallo con reintento, y nada que diga
+que fue reportado.
+```
+
+*Orden de trabajo:* primero la especificación y las pruebas, en su propio commit, y después el código. `tests/base/prueba-margen-vigente.py` dio **0 de 16** sin la operación y **16 de 16** con ella. De 12 controles rotos a propósito cayeron 11; el otro es equivalente y está declarado en la cabecera.
+
+*Decisión del agente:* la acción toma **un solo instante**, antes de esperar nada, y con él pide el margen, decide y registra. Así las tres cosas no pueden hablar de días distintos.
+
+*Lo que se vio en el navegador, en tamaño de teléfono:* el botón con el cliente que tocaba a esa hora, el fallo sin conexión y la pantalla que quedó vieja. El aviso real se hizo después, con HU-07.5.
+
+*Lo que el agente hizo mal:* editó siete ficheros con un guion en vez de con la herramienta de edición, contra sus propias reglas. Lo dijo, y revisó el resultado con las pruebas, las referencias y el resumen del `diff`, **no línea por línea**.
+
+**HU-07.4 · El correo agrupado al supervisor (tramo 9, 02/12/2026)**
+
+```text
+Ticket HU-07.4: Correo agrupado: uno por supervisor y ejecución, solo con lo nuevo, solo con los
+supervisados de quien lo recibe, con el contenido mínimo, y ninguno cuando no hay nada nuevo.
+Incluye entregarlo al servicio de correo desde la ejecución recurrente.
+```
+
+```text
+Aprobado E1 y E2
+
+Sigue con HU-07-.4
+
+El traspaso lo hacemos después.
+```
+
+*A qué contestaba:* E1 era subir HU-06.4 para que corriera la integración continua. E2, registrar un aviso real en la base local y reconstruirla después, porque un aviso no se puede borrar.
+
+*Decisiones del agente, dichas a la Dirección para que las objetara:* el asunto lleva la fecha de **hoy de la organización**, que D-144 no precisaba; y un servidor de correo mal configurado **no detiene la clasificación**, sino que esos correos cuentan como fallidos. La biblioteca es `nodemailer` 10.6.0, en versión exacta: la 10.6.3 había salido ese mismo día y no se tomó.
+
+*Lo que se torció:* el primer commit de las pruebas decía que el rojo era por los módulos que faltaban, y era un **error de sintaxis del agente**. Se corrigió y se enmendó antes de subir nada. Desde entonces se lee el mensaje del fallo antes de llamarlo rojo.
+
+**Tramo 9 · D-148: el correo también exige el rol (02/12/2026)**
+
+```text
+Empuja F1 y F2 de acuerdo.
+
+Prepara traspaso.
+```
+
+```text
+C3, La prórroga la pido mañana.
+
+C4, procede.
+
+El F2 ya estaba aprobado desde la sesión anterior.
+
+Que falta para cerrar el tramo 8?
+```
+
+*Qué decidió:* F1 era subir HU-07.4. F2 es **D-148**: al supervisor que ya no tiene el rol no le sale el correo, aunque siga activo. D-118 lo exigía para ver las asignaciones y los avisos en la aplicación, y el correo lleva los mismos datos de personas.
+
+*Cómo se probó:* el caso N14 de `tests/base/prueba-lecturas-del-correo.py` falló primero por la razón correcta: devolvía la fila de ese supervisor. Con la migración, **20 de 20**. De seis mutantes cayeron cinco; el otro es equivalente, porque la llave foránea ya ata el rol a la organización.
+
+*Dos errores del agente que la Dirección cortó:* volvió a preguntar por F2, ya aprobada, y propuso que el revisor externo viera las correcciones de la ronda 3 del tramo 8, cuando ya estaba decidido cerrar sin cuarta ronda. Lo retiró.
+
+**HU-07.5 · La clasificación de punta a punta, y el defecto que destapó (tramo 9, 02/12/2026)**
+
+```text
+Ticket HU-07.5: Escenarios de punta a punta de la clasificación, con reloj controlado sobre el
+ejemplo de inicio 08:00, margen 60 e intervalo 5: 08:59, 09:00, 09:02, sin aviso, aviso posterior,
+caída y concurrencia.
+```
+
+*Lo que no entra, por el recorte v7:* el aviso posterior de punta a punta y la concurrencia.
+
+*El defecto:* **la ejecución recurrente no se podía llamar por HTTP.** `middleware.ts` mandaba a `/entrar`, con un 307, toda llamada sin cookie, y el disparador no trae cookie. Las pruebas llamaban a la ruta directamente y no lo veían; apareció con el servidor en marcha. La especificación ya declaraba esa ruta como excepción, así que se corrigió sin abrir una decisión: pasa solo la ruta exacta, y su compuerta sigue siendo el secreto. `tests/integration/clasificacion.test.ts` pasa ahora por la puerta antes de llegar a la ruta, y se vio en rojo.
+
+*Los mutantes:* 7 de 8 cazados. Sobrevive que la regla no mire los avisos, porque la base los vuelve a mirar. Está declarado en la cabecera de la prueba.
+
+*Una prueba que fallaba al azar:* N13 de `tests/unit/correo.test.ts` buscaba un teléfono en el texto y a veces lo encontraba en los decimales de una duración. Con el reloj de la medición fijo pasó **25 de 25**.
+
+```text
+salio esto
+```
+
+```text
+Esto es parte del tramo 9?
+```
+
+```text
+Sí, súbelos
+```
+
+*La llamada real, que corrió la Dirección* (02/12/2026, 23:30:02, con el servidor en marcha). Sin el secreto, **401**. Con él, lo leído después en la base y en el buzón de prueba: **4 no reportados, todos marcados como notificados, y 2 correos**, uno por supervisor.
+
+| Persona (datos de arranque) | Inicio | Minutos de retraso |
+|---|---|---|
+| Consultoría Alfa | 08:00 | 930 |
+| Consultoría Alfa | 13:00 | 630 |
+| Supervisión Alfa con asignación | 09:00 | 870 |
+| Consultoría Beta | 08:00 | 930 |
+
+*Su límite:* la captura de la Dirección llega hasta el 401. La respuesta **200 no se vio**; lo que prueba que la ejecución corrió es lo que dejó en la base y en el buzón.
+
+*El aviso real:* lo pulsó el agente en el navegador sobre una asignación temporal de las 22:00. Quedó guardado a las 22:24:58 como puntual, la pantalla lo mostró al recargar y no entró al reporte. Después se reconstruyó la base local.
+
+**Tramo 9 · El cierre documental: recorte v7, `postcss` y estos dos documentos (03/12/2026)**
+
+```text
+De acuerdo, con la S1 acotada.
+
+Luego, seguir con el recorte v7.
+```
+
+```text
+Sigamos con C4, readme y prompts.
+```
+
+*Qué es cada cosa:* S1 es una regla de trabajo del agente y no toca este repositorio. El recorte v7 escribe lo que decidieron D-145 y D-147, y nombra **nueve** comprobaciones que quedan como riesgo aceptado. La novena no la nombraba D-145: son cuatro casos de `tests/base/prueba-usuario.py` que también exigen el servicio gestionado.
+
+*C4, medido antes de decidir:* `pnpm audit --prod` daba **4 avisos**, 2 altos y 2 moderados, todos de la copia de `postcss` que fija `next` 15.5.29. Ninguna versión 15.5 de `next` trae una corregida, y pasar a la 16 es un salto de versión mayor. Se forzó la 8.5.33, que el proyecto ya instalaba por Tailwind (`pnpm-workspace.yaml`). Los avisos pasaron de **4 a 0**, y el CSS compilado es idéntico byte a byte antes y después.
+
+*Lo que apareció de paso y no se tocó:* sin `--prod`, la auditoría da **6 avisos en las herramientas de desarrollo**, 3 críticos y 3 moderados. Llegan por Vitest y por ESLint, y no viajan con la aplicación. C4 no los cubría: los decide la Dirección.
+
+*Lo que no pasó por la revisión adversarial:* nada del tramo 9 al escribir esta entrada. Su ronda se corre después.
+
 ---
 
 > **El prompt que no funcionó (se registra a propósito).** El 17/10/2026 el agente intentó obtener tres decisiones de la Dirección con un cuadro de opciones (stack, visibilidad del repositorio, resultado de la reunión del 16/09). El cuadro se cerró dos veces sin respuesta porque llegaron mensajes del usuario mientras estaba abierto. Se procedió con las recomendaciones del agente como **supuestos declarados** en el README, revisables sección por sección. Lección: con el reloj puesto, preguntar en texto plano y seguir; no bloquear el trabajo en un diálogo.

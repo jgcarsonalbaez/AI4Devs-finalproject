@@ -912,6 +912,26 @@ Realicemos los push y procedamos con las correcciones.
 
 *Lo que no pasó por la revisión adversarial:* nada del tramo 9 al escribir esta entrada. Su ronda se corre después.
 
+**Tramo 9 · Ronda 1 de la revisión adversarial: D-149 a D-153 (03/12/2026)**
+
+```text
+Prepara la ronda para Thibaut
+```
+
+```text
+Aprobadas las recomendaciones para T1 a T5.
+
+Sigue con revisión interna, la respuesta escrita y el PR.
+```
+
+*Lo que volvió:* **10 hallazgos**, 1 alto y 9 medios. El agente los comprobó uno a uno contra el código o la base antes de llevar a la Dirección los que pedían decisión. T1 a T5 son **D-149 a D-153**. El detalle está en `docs/revisiones/tramo-9-hu-06.4-hu-07.4-hu-07.5-pantalla-correo-ronda1-respuesta.md`.
+
+*El que más enseñó:* la prueba de punta a punta recorre todas las organizaciones, y suponía que ninguna otra tenía parámetros en 2025. Con una organización ajena sembrada a propósito, la ejecución la procesó y la suite lo dijo **después**. Ahora lo comprueba antes de llamar.
+
+*Dos correcciones del agente a sí mismo:* **(1)** cambió las cabeceras de dos migraciones ya subidas, y esas no se editan; las devolvió a su texto. **(2)** Al contar las operaciones del sistema, el hallazgo decía ocho y el catálogo dio **nueve**.
+
+*La revisión interna:* otro agente, sin contexto, revisó las correcciones y dio 15 hallazgos, **10 nacidos de ellas**. El más serio no lo es: la ejecución recurrente, del tramo 8, no comprueba el corte de 1.000 filas de la API. Queda escrito como límite conocido y espera decisión.
+
 ---
 
 > **El prompt que no funcionó (se registra a propósito).** El 17/10/2026 el agente intentó obtener tres decisiones de la Dirección con un cuadro de opciones (stack, visibilidad del repositorio, resultado de la reunión del 16/09). El cuadro se cerró dos veces sin respuesta porque llegaron mensajes del usuario mientras estaba abierto. Se procedió con las recomendaciones del agente como **supuestos declarados** en el README, revisables sección por sección. Lección: con el reloj puesto, preguntar en texto plano y seguir; no bloquear el trabajo en un diálogo.

@@ -695,8 +695,8 @@ function argumentosDelCorreo(organizacionId: string, ahora: Date): { organizacio
 
 /**
  * Lo que falta notificar de una organización, por
- * `public.no_reportados_por_notificar(uuid, timestamptz)` (HU-07.4): dentro de
- * las 24 horas y con el supervisor activo y con su rol (D-148), que es lo que
+ * `public.no_reportados_por_notificar(uuid, timestamptz)` (HU-07.4): desde 24
+ * horas antes del instante, sin tope hacia adelante (D-150), y con el supervisor activo y con su rol (D-148), que es lo que
  * decide la operación.
  *
  * Es la lectura que más datos de personas mueve, y solo para armar el correo.

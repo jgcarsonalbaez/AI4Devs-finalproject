@@ -406,7 +406,7 @@ ejecución en el sistema desplegado**.
 
 **Lo que se construyó, y qué resolvió de lo que D-126 dejó abierto.** La decisión fijó que toda
 lectura pasa por una operación y dejó para la construcción «cuántas operaciones son y qué devuelve
-cada una». Las de **leer y tomar el turno** son cinco, agrupadas por **qué datos mueve cada una** y no
+cada una». Las que ese ticket construyó para **leer lo que clasifica y manejar el turno** son cinco, agrupadas por **qué datos mueve cada una** y no
 por cuántas tablas toca, porque el punto E-6 es sobre los datos. **En total son nueve** las que ejecuta
 la credencial del sistema y ninguna persona: estas cinco, `registrar_no_reportado`, la de la marca y
 las dos del correo, que siguen abajo. *(Medido en el catálogo el 03/12/2026. Corregido ese día,
@@ -438,6 +438,13 @@ identificador de la fila y el correo del supervisor, que son para enviarlo y mar
 usuario. `vencidos_sin_notificar(uuid,timestamptz)` devuelve solo **cuántos** pasaron ese tope sin
 notificar. Las dos se detienen con mensaje propio si falta la organización, o si el instante no está
 entre 0001-01-02 00:00Z, que entra, y 9999-12-31 00:00Z, que no entra (D-153).
+
+⚠️ **Límite conocido, sin decidir al 03/12/2026:** la API corta toda lista en 1.000 filas sin decirlo
+(`max_rows`, en `supabase/config.toml`), y la ejecución no lo comprueba. `asignaciones_de_la_organizacion`
+devuelve también las terminadas: con más de 1.000 en una organización, las de identificador más alto no se
+clasificarían, y la organización saldría «procesada». Las otras dos lecturas de lista tampoco lo
+comprueban. Deducido del código y la configuración, sin reproducir (revisión interna de las correcciones
+de la ronda 1 de Thibaut sobre el tramo 9).
 
 El turno vive en `public.turno_de_ejecucion` y **no** en un candado de consejo del motor: el de
 transacción muere al terminar la transacción —y cada llamada del cliente oficial es la suya—, y el
@@ -530,7 +537,7 @@ servidor en marcha, se llamó a mano el 02/12/2026 (`readme.md`, sección 2.6).
 
 El sistema DEBE, al terminar la clasificación de una organización, enviar a cada supervisor **un
 solo correo** con los no reportados de las asignaciones que él supervisa que estén sin notificar y
-se hayan detectado en las últimas 24 horas.
+se hayan detectado desde 24 horas antes del instante de la ejecución.
 
 **Decidido aquí:** el tope de 24 horas. Sin tope, un no reportado que nunca pudo notificarse
 saldría semanas después; con el día en curso como tope, uno rechazado cerca de la medianoche no
@@ -744,5 +751,5 @@ haber sido reportado».
 | **Que la comparación del secreto sea de tiempo constante (punto 1 de «Protección de la ejecución recurrente») lo vigila un control por texto con falsos verdes conocidos.** El caso N13 de `tests/unit/ejecucion.test.ts` busca `timingSafeEqual(` y las comparaciones directas entre `recibida` y `esperada`; un cuerpo que llamara a `timingSafeEqual` sin usar su resultado, o comparara con otros nombres, lo pasaría; y como lee desde `credencialValida` hasta el final del archivo, también un `timingSafeEqual(` en otra función escrita después (hoy es la última) | **D-132** (01/12/2026) | Una comparación con `===` da las mismas respuestas —solo cambia cuánto tarda—, así que ninguna prueba funcional la distingue. `credencialValida` es una función corta que solo se cambia en su ticket; P9 comprueba que el detector sí ve una comparación directa, y P7, P8 y N8 a N12 fijan sus respuestas. Para versiones futuras (D-48): el control con el árbol sintáctico, que compruebe que el resultado de `timingSafeEqual` es el que decide |
 | **La ejecución recurrente no deja un registro persistente**: los conteos de cada llamada viven solo en su respuesta, y una vez respondida nada los guarda | **D-138** (01/12/2026) | La respuesta trae los conteos por organización, y los fallos van al registro del servidor («Lo que la respuesta anota y lo que NO queda guardado»). Para versiones futuras (D-48): un registro persistente de cada ejecución —instante, organizaciones, conteos y fallos— |
 | **La ejecución recurrente nombra un solo parámetro que falta**: si faltan el intervalo y el margen, solo el intervalo; y si falta solo el margen y a la organización no le toca en esa llamada, no dice nada de él | **D-141** (02/12/2026) | La falla es segura: esa organización no se clasifica y las demás sí. Se descubre sola: la primera llamada que le toque con el intervalo vigente nombra el margen. Con el intervalo de 5 de esta entrega el segundo caso no se alcanza. Para versiones futuras (D-48): comprobar los dos parámetros antes de decidir si le toca, con su caso para cada situación |
-| **Un supervisor que pierde el rol o queda inactivo entre la lectura y el envío recibe el correo de esa llamada**, con nombre, teléfono y cliente de sus supervisados | **D-149** (03/12/2026) | Ninguna credencial en servicio puede quitar un rol ni desactivar a alguien: medido el 03/12/2026, `authenticated` y `service_role` no escriben `usuario` ni `usuario_rol`. La ventana es la de los correos de esa organización en esa llamada. Para versiones futuras (D-48): leer otra vez antes de cada correo, con su positivo y su negativo; reduce la ventana y no la cierra |
+| **Un supervisor que pierde el rol o queda inactivo entre la lectura y el envío recibe el correo de esa llamada**, con nombre, teléfono y cliente de sus supervisados | **D-149** (03/12/2026) | No se encontró un camino en servicio para quitar un rol ni desactivar a alguien: medido el 03/12/2026, `authenticated` y `service_role` no tienen `INSERT`, `UPDATE` ni `DELETE` en `usuario` ni en `usuario_rol`; `service_role` conserva `TRUNCATE`, que la API no ofrece. La ventana es la de los correos de esa organización en esa llamada. Para versiones futuras (D-48): leer otra vez antes de cada correo, con su positivo y su negativo; reduce la ventana y no la cierra |
 | **Las dos lecturas del correo y `margen_vigente` rechazan instantes del 01/01/0001 y del 31/12/9999 (UTC)**, y su mensaje dice «entre los años 1 y 9999» | **D-153** (03/12/2026) | Ningún instante real cae ahí. Para versiones futuras (D-48): el mensaje con el rango exacto |

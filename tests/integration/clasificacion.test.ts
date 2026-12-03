@@ -13,7 +13,8 @@
 // los tienen las de esta suite, sembradas a propósito: a las demás no se les toma
 // el turno ni se les escribe nada. Se comprueba ANTES de la primera llamada: si otra
 // organización tiene un parámetro vigente en 2025, la suite se detiene sin llamar a
-// la ruta. I1 lo vuelve a comprobar con lo que respondió.
+// la ruta. I1 lo vuelve a comprobar con lo que respondió. Visto el 03/12/2026 con una
+// organización ajena sembrada: sin esta comprobación la ejecución la procesó.
 //
 // LO QUE NO PRUEBA, DICHO. El aviso se siembra por INSERT directo, con el retraso
 // que calcula la regla de la aplicación: `public.registrar_aviso_inicio` exige un
@@ -210,7 +211,7 @@ describe.skipIf(!ACTIVA)("la clasificación de punta a punta, con reloj controla
     );
     if (ajenas !== "") {
       throw new Error(
-        `Hay organizaciones ajenas a esta suite con parámetros vigentes en 2025, y la ejecución las procesaría: ${ajenas.split("\n").join(", ")}. No se llamó a la ruta.`,
+        `Hay organizaciones con parámetros vigentes en 2025 que no sembró esta corrida, y la ejecución las procesaría: ${ajenas.split("\n").join(", ")}. No se llamó a la ruta. Si son restos de una corrida interrumpida, se quitan volviendo a levantar la base local.`,
       );
     }
     env = entorno();

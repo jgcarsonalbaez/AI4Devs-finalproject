@@ -71,7 +71,8 @@ export function leerConfiguracionDelCorreo(
   if (!/^[^\s@<>,;]+@[^\s@<>,;]+$/.test(remitente)) {
     throw new Error(`La variable ${V.remitente} tiene que ser una sola dirección de correo, sin nombre.`);
   }
-  // Tal cual: un espacio en el borde puede ser parte de la clave.
+  // Tal cual, sin recortar: un espacio en el borde puede ser parte de la clave. Un
+  // salto de línea que se cuele en el secreto también viaja.
   const usuario = entorno[V.usuario] ?? "";
   const credencial = entorno[V.credencial] ?? "";
   if ((usuario === "") !== (credencial === "")) {

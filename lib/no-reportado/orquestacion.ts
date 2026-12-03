@@ -32,9 +32,11 @@
 // dos organizaciones del mismo intervalo podrían caer en tramos distintos de
 // la rejilla, y el recorrido dejaría de ser explicable.
 //
-// LA ÚNICA EXCEPCIÓN ES EL RELOJ DE LA MEDICIÓN, y es deliberada: el tiempo
+// HAY DOS EXCEPCIONES, y son deliberadas. El reloj de la medición: el tiempo
 // que tarda cada organización se mide con un reloj monótono, que es para lo
-// que sirve, y NO entra en ninguna decisión. Mide, no decide.
+// que sirve, y NO entra en ninguna decisión. Mide, no decide. Y
+// `instanteDeAceptacion` (HU-07.4): `notificado_en` es cuándo el servicio de
+// correo aceptó el mensaje, que es posterior al instante de la llamada.
 //
 // ============================================================
 // LA RESPUESTA NO LLEVA DATOS DE PERSONAS (punto E-6)

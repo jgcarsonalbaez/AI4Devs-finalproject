@@ -176,8 +176,12 @@ Origen: HU-01.CA-2; excepción de la Definition of Done para HU-07.3.
    Una cookie vieja o falsificada pasa la primera capa y cae en esta.
 
 La pantalla de entrada (`app/entrar/`) vive fuera del grupo: es la excepción 1. La raíz `/` no
-muestra nada, lleva a `/inicio`. La operación interna de la ejecución recurrente, excepción 2, no
-existe hasta HU-07.3.
+muestra nada, lleva a `/inicio`. La operación interna de la ejecución recurrente, excepción 2,
+existe desde HU-07.3, y la primera capa la deja pasar por su ruta exacta
+(`RUTA_DE_LA_EJECUCION`, en `lib/sesion/desvio.ts`). *Corregido el 02/12/2026, al construir HU-07.5:
+hasta ese día la puerta la desviaba a `/entrar` y la ejecución no se podía llamar por HTTP. Las
+pruebas llamaban a la ruta directamente y no lo veían; ahora `tests/integration/clasificacion.test.ts`
+pasa primero por `middleware.ts`.*
 
 #### Scenario: página sin sesión
 - **CUANDO** alguien sin sesión abre cualquier página
@@ -623,8 +627,8 @@ materializada, o una función que corra con los privilegios de su dueño y no es
 cerrada escrita en la comprobación. En la lista solo pueden estar, si las reglas de la base las
 necesitan, funciones auxiliares que solo responden sí o no sobre quien consulta (por ejemplo, si su
 sesión sigue abierta) y no devuelven filas, y las operaciones que una decisión registrada aprobó: la
-de registro del aviso (D-124), las de la ejecución recurrente (D-126, D-129) y la que entrega el
-margen al consultor (D-143, D-146). Agregar una función a la lista es un cambio que se revisa en su
+de registro del aviso (D-124), las de la ejecución recurrente (D-126, D-129) —incluidas las dos
+lecturas del correo (HU-07.4)— y la que entrega el margen al consultor (D-143, D-146). Agregar una función a la lista es un cambio que se revisa en su
 ticket (D-74). *Corregido el 02/12/2026, al construir HU-06.4: nombraba solo la de registro del
 aviso, y las de la ejecución recurrente ya estaban en la lista desde HU-07.3.*
 

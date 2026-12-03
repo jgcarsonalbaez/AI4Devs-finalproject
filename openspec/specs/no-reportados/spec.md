@@ -500,6 +500,13 @@ Origen: HU-07.CA-11, RNF-4, RA-6.
 **Límite que el backlog ya acepta:** puede aparecer quien no pudo avisar porque la aplicación no
 estaba disponible, y puede repetirse un correo.
 
+*Probado de punta a punta en HU-07.5 (02/12/2026), con reloj controlado:*
+`tests/integration/clasificacion.test.ts` recorre el ejemplo de inicio 08:00, margen 60 e intervalo 5
+(08:59, 09:00, 09:02 y sin aviso), la caída de 08:55 a 10:30 y que lo de ayer no se recupera. Pasa por
+`middleware.ts`, la ruta, la base real y el buzón de prueba. **Límites declarados:** el aviso se
+siembra, porque la operación que lo registra exige un instante cercano al reloj de la base (D-127); y
+quedan fuera el aviso posterior y la concurrencia (recorte v6).
+
 #### Scenario: caída durante el vencimiento
 - **DADO** que el sistema no corrió ninguna ejecución entre las 08:55 y las 10:30
 - **CUANDO** corre la de las 10:30 y el consultor no ha avisado

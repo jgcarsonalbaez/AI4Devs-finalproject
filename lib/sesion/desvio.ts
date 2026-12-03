@@ -17,6 +17,12 @@
 /** La pantalla de entrada: lo único que una persona usa sin sesión. */
 export const RUTA_DE_ENTRADA = "/entrar";
 
+/**
+ * La excepción 2 del requisito: la operación interna de la ejecución recurrente.
+ * Su compuerta es el secreto, que comprueba la propia ruta antes de hacer nada.
+ */
+export const RUTA_DE_LA_EJECUCION = "/api/ejecucion/no-reportados";
+
 /** Prefijos de lo que no es una página del sistema: lo sirve el entorno. */
 const DEL_SISTEMA = ["/_next/", "/favicon.ico", "/robots.txt", "/sitemap.xml"];
 
@@ -48,10 +54,12 @@ export function hayCookieDeSesion(nombres: string[]): boolean {
  * toda página va a la entrada; la pantalla de entrada no se desvía a sí misma.
  *
  * La comparación con la ruta de entrada es exacta o por segmento: `/entrarme`
- * es otra página y se desvía.
+ * es otra página y se desvía. La de la ejecución recurrente es exacta: el
+ * disparador no trae cookie, y sin esta línea nunca llegaba a la ruta.
  */
 export function decidirDesvio(ruta: string, hayCookieDeSesion: boolean): string | null {
   if (esRutaDelSistema(ruta)) return null;
+  if (ruta === RUTA_DE_LA_EJECUCION) return null;
   if (hayCookieDeSesion) return null;
   if (ruta === RUTA_DE_ENTRADA || ruta.startsWith(`${RUTA_DE_ENTRADA}/`)) return null;
   return RUTA_DE_ENTRADA;

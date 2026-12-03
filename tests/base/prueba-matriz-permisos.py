@@ -62,7 +62,8 @@ tres personas en `public.usuario` y le da a cada una su fila de
 celda, con el pase de cada persona y a través de `public.tengo_rol` —el camino por
 el que la aplicación lee el rol—, en sus dos caras: que cada una tenga el suyo y
 que no tenga los otros dos. Visto fallar primero sin el alta de roles: las tres
-daban `f, f, f`. Así las 72 etiquetas corresponden al estado probado.
+daban `f, f, f`. Así las etiquetas de las celdas corresponden al estado probado
+(eran 72 con ocho tablas; con nueve son 81, y N2 las cuenta del catálogo).
 
 **El límite que SÍ queda, y es el de arriba:** los tres roles de persona
 comparten el rol de la base `authenticated`, así que las nueve celdas de una
@@ -305,11 +306,11 @@ def main() -> int:
             print("prueba-matriz-permisos: 0 casos corridos; la preparación falló.")
             return 1
 
-        # P6 va ANTES de las celdas porque es lo que sostiene que sus 72
+        # P6 va ANTES de las celdas porque es lo que sostiene que sus
         # etiquetas digan la verdad. **No es una compuerta, y conviene no
-        # llamarlo así:** si falla, las 72 celdas se miden igual y la batería
+        # llamarlo así:** si falla, las celdas se miden igual y la batería
         # sale en rojo por P6, no se detiene. Se deja medir a propósito —un
-        # rojo con las 72 celdas medidas dice más que un rojo solo— y queda
+        # rojo con todas las celdas medidas dice más que un rojo solo— y queda
         # dicho aquí porque la versión anterior de este comentario lo llamaba
         # «condición previa», que describe una compuerta que no existe
         # (hallazgo H8 de la revisión interna del paso 7, 30/11/2026).
@@ -322,10 +323,10 @@ def main() -> int:
         # tenga los otros dos, porque una fila de más haría que las tres celdas
         # de una tabla midieran lo mismo otra vez.
         #
-        # Y es lo ÚNICO que lo sostiene: ninguna de las 72 celdas lee el rol de
+        # Y es lo ÚNICO que lo sostiene: ninguna de las celdas lee el rol de
         # aplicación —el privilegio es del rol de la base, que los tres
         # comparten, y por eso P4 dice que repetirlo por rol sería la misma
-        # medición tres veces—. Si P6 cae, las 72 siguen midiendo bien el
+        # medición tres veces—. Si P6 cae, las celdas siguen midiendo bien el
         # privilegio; lo que deja de ser cierto es su rótulo.
         sin_rol = []
         for rol in ROLES_DE_PERSONA:
@@ -360,7 +361,7 @@ def main() -> int:
         # La completitud se mide contra el catálogo y los literales, NO contra
         # lo que el bucle acaba de recorrer: si saliera de ahí, una celda que
         # no se intentó encogería los dos lados de la resta (hallazgo 4).
-        # Control de N1: que esas 72 celdas midan algo. Con el privilegio
+        # Control de N1: que esas celdas midan algo. Con el privilegio
         # abierto —dentro de una transacción que se deshace, así que el permiso
         # no sobrevive al caso— la celda DEJA DE DECIR que la cortó el
         # privilegio. Sin este control, un verde de N1 no distinguiría «el
@@ -374,11 +375,19 @@ def main() -> int:
         # no de privilegio. Lo que el control necesita no es que pase, sino
         # que la celda se ponga roja. (b) Corría sin el pase que N1 sí pone,
         # así que no medía en las mismas condiciones. (c) Controlaba 1 de las
-        # 24 sentencias; ahora las 24 —ocho tablas por tres operaciones—. Los
-        # tres roles comparten el rol de la base, así que repetirlo por rol
-        # sería la misma medición tres veces: es el límite declarado arriba.
+        # sentencias; ahora todas, una por tabla y operación. Los tres roles
+        # comparten el rol de la base, así que repetirlo por rol sería la misma
+        # medición tres veces: es el límite declarado arriba.
+        #
+        # EL TOTAL SE CALCULA de las tablas del catálogo y de las operaciones
+        # (D-142, H-6). Estaba escrito a mano, «24», de cuando eran ocho tablas;
+        # con `turno_de_ejecucion` (HU-07.3, D-126) son nueve y el caso recorría
+        # 27 sentencias diciendo «24 de 24». El veredicto era correcto —sale de
+        # `sin_control`—; lo falso era el mensaje, y si fallara una celda habría
+        # dicho mal cuántas quedan.
         rol_control = ROLES_DE_PERSONA[0]
         sin_control = []
+        sentencias = len(tablas) * len(OPERACIONES)
         for tabla in sorted(tablas):
             for operacion in OPERACIONES:
                 abierto, _ = rechaza_por_privilegio(
@@ -386,15 +395,17 @@ def main() -> int:
                     preparacion=f"grant {PRIVILEGIO[operacion]} on {tabla} to authenticated;\n")
                 if abierto:
                     sin_control.append(f"{tabla}.{operacion}")
-        p.caso("P4 control de N1: con el privilegio abierto, ninguna de las 24 celdas "
-               "sigue diciendo que la cortó el privilegio",
+        p.caso(f"P4 control de N1: con el privilegio abierto, ninguna de las {sentencias} "
+               "sentencias sigue diciendo que la cortó el privilegio",
                not sin_control,
-               f"{24 - len(sin_control)} de 24 celdas distinguen"
+               f"{sentencias - len(sin_control)} de {sentencias} sentencias distinguen "
+               f"({len(tablas)} tablas × {len(OPERACIONES)} operaciones)"
                + (f"; NO distinguen {sin_control}" if sin_control else ""))
 
         # Control del control: que P4 no haya dejado abierto nada. Abre el
-        # privilegio 24 veces dentro de transacciones que se deshacen, y que
-        # se deshicieran es justo lo que nadie volvía a medir (hallazgo B4).
+        # privilegio una vez por tabla y operación dentro de transacciones que
+        # se deshacen, y que se deshicieran es justo lo que nadie volvía a medir
+        # (hallazgo B4).
         abiertos = psql(
             "select n.nspname || '.' || c.relname || '.' || p.priv from pg_class c "
             "join pg_namespace n on n.oid = c.relnamespace "

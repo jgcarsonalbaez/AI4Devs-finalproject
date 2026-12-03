@@ -250,6 +250,12 @@ export async function entrar<Q extends Filtrable<Q> & UnaFila>(
   return identidad ? { estado: "dentro", identidad } : NO_ENTRA;
 }
 
+/** Lo que puede pasar al cerrar: quedó cerrada, no se pudo, o el origen no vale. */
+export type ResultadoDeCerrar =
+  | { estado: "cerrada" }
+  | typeof NO_SE_CERRO
+  | typeof ORIGEN_RECHAZADO;
+
 /**
  * Cierra la sesión de este navegador: el pase que tenía deja de servir. Solo
  * desde el propio sitio.
@@ -268,12 +274,6 @@ export async function entrar<Q extends Filtrable<Q> & UnaFila>(
  * copia podría usarlo. Mientras el usuario esté activo y dentro del plazo, las
  * tres condiciones de «Sesión vigente» lo darían por bueno.
  */
-/** Lo que puede pasar al cerrar: quedó cerrada, no se pudo, o el origen no vale. */
-export type ResultadoDeCerrar =
-  | { estado: "cerrada" }
-  | typeof NO_SE_CERRO
-  | typeof ORIGEN_RECHAZADO;
-
 export async function cerrar<Q extends Filtrable<Q> & UnaFila>(
   cliente: ClienteDeSesion<Q>,
   origen: string | null | undefined,

@@ -50,8 +50,8 @@ el alcance de HU-03.
   nadie escribe en ninguna tabla de negocio, y lo corta el PRIVILEGIO antes de
   mirar filas: un intento de cambiar una fila ajena y uno de cambiar una propia
   fallan igual, con `permission denied`, así que el caso no distinguiría
-  organizaciones y sería vacuo. Eso ya lo prueban las 72 celdas de
-  `prueba-matriz-permisos.py` (HU-02.4). Cuando una tabla admita escritura, su
+  organizaciones y sería vacuo. Eso ya lo prueban las celdas de
+  `prueba-matriz-permisos.py` (HU-02.4), nueve por tabla de negocio. Cuando una tabla admita escritura, su
   ticket agrega aquí el caso de cruce al cambiar.
 - **La capa de la aplicación.** La prueba `tests/integration/separacion.test.ts`,
   del mismo ticket, con el módulo `lib/datos/separacion.ts` y la base real.

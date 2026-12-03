@@ -19,7 +19,7 @@ docs/revisiones/*-respuesta.md
 docs/revisiones/ticket-deuda-*.md
 # Fuera a propósito: tests/ (sus datos de juguete citan cosas que no existen,
 # para probar que se detectan), el código de la aplicación y las migraciones
-# —que SÍ citan specs, pruebas y rutas en sus cabeceras desde el tramo 5, pero
+# —que SÍ citan specs, pruebas y rutas en sus cabeceras, pero
 # cuyas citas no se revisan todavía: meterlas en el índice es un cambio de
 # alcance que no pidió ningún ticket, y queda anotado como mejora— y
 # los informes del revisor (docs/revisiones/<rama>-ronda<N>.md y sus

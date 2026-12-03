@@ -693,8 +693,26 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
                    r.returncode != 0, primera(r.stderr) if r.returncode != 0 else "la base lo aceptó")
 
         # El discriminador: la zona cuya fecha hoy NO es la del servidor. A
-        # cualquier hora existe exactamente una de las dos, así que esta
-        # comprobación nunca se salta en silencio.
+        # cualquier hora existe AL MENOS una de las dos —entre las 10:00 y las
+        # 10:59 UTC, las dos; ver ADELANTE y ATRAS—, así que esta comprobación
+        # nunca se salta en silencio. *Hasta el 03/12/2026 este comentario
+        # decía «exactamente una»: la ronda 1 del tramo 6 corrigió esa frase
+        # arriba y no aquí.*
+        #
+        # LAS FECHAS SE VUELVEN A LEER DENTRO DE LA TRANSACCIÓN DEL CASO
+        # (candidato 9 de la ficha de deuda del tramo 5, `H-6`). `hoy` se lee al
+        # empezar la prueba, en otra transacción, y decide qué zona y qué
+        # sentencia se mandan; si entre las dos pasaba la medianoche de la zona
+        # o del servidor, el caso se ponía rojo con el código correcto y sin
+        # decir por qué. Dentro de una transacción `now()` y `current_date` no
+        # se mueven, y son los que lee el disparador (`a.fin >= (now() AT TIME
+        # ZONE c.zona_horaria)::date`, `public.impedir_quitar_rol_en_uso`,
+        # migración 20261127140000_usuario_rol.sql, líneas 510 y 522, leída el
+        # 03/12/2026): lo que se lee ahí es lo que decide. Si la relación ya no
+        # es la que se supuso, el caso dice que NO DISCRIMINÓ —en rojo, con esa
+        # razón— en vez de achacárselo a la base. Visto el 03/12/2026 con una
+        # medianoche simulada: antes daba rojo con «(sin mensaje)»; ahora lo da
+        # diciendo que no discriminó.
         distintas = [(z, f) for z, f in ((ADELANTE, hoy["adelante"]), (ATRAS, hoy["atras"]))
                      if f != hoy["servidor"]]
         if not distintas:
@@ -702,20 +720,32 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
                    f"ninguna de las dos zonas difiere hoy del servidor ({hoy}); el caso no discrimina")
         else:
             zona, fecha = distintas[0]
-            if fecha > hoy["servidor"]:
+            adelante = fecha > hoy["servidor"]
+            lectura = f"select (now() at time zone '{zona}')::date, current_date;\n"
+            if adelante:
                 # El cliente va por delante: con fin en la fecha del servidor,
                 # para el cliente la asignación terminó ayer → el rol se quita.
-                r = e.intentar(quitar_rol("sup2", "supervisor"), zona_de_c2=zona, fin_de_a2="current_date")
+                r = e.intentar(lectura + quitar_rol("sup2", "supervisor"), zona_de_c2=zona,
+                               fin_de_a2="current_date")
                 ok, dicho = r.returncode == 0, "el rol se quita"
             else:
                 # El cliente va por detrás: con fin ayer para el servidor, para
                 # el cliente todavía es hoy → el rol no se quita.
-                r = e.intentar(quitar_rol("sup2", "supervisor"), zona_de_c2=zona,
+                r = e.intentar(lectura + quitar_rol("sup2", "supervisor"), zona_de_c2=zona,
                                fin_de_a2="current_date - 1")
                 ok, dicho = r.returncode != 0, "el rol no se quita"
+            leido = r.stdout.strip().split("\t") if r.stdout.strip() else []
+            if len(leido) != 2:
+                ok, detalle = False, f"no se pudieron leer las fechas dentro del caso: {primera(r.stderr)}"
+            elif leido[0] == leido[1] or (leido[0] > leido[1]) != adelante:
+                ok, detalle = False, (
+                    f"el caso NO DISCRIMINÓ: dentro de su transacción la zona dio {leido[0]} y el "
+                    f"servidor {leido[1]}, y la sentencia se eligió con {fecha} y {hoy['servidor']}; "
+                    "pasó una medianoche entre la lectura y el caso: repetir la prueba")
+            else:
+                detalle = "como se espera" if ok else (primera(r.stderr) or "la base decidió al revés")
             p.caso(f"P25 el día lo cuenta la zona del cliente ({zona}, {fecha}) y no la del servidor "
-                   f"({hoy['servidor']}): {dicho}", ok,
-                   "como se espera" if ok else (primera(r.stderr) or "la base decidió al revés"))
+                   f"({hoy['servidor']}): {dicho}", ok, detalle)
     finally:
         e.quitar_cuentas()
 

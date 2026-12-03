@@ -681,7 +681,7 @@ tablas, y en los dos no se ve **ninguna** fila, tampoco las propias. **Lo que es
 declarado:** la parte «ni cambia nada» de estos escenarios, porque en esta entrega el privilegio
 corta toda escritura antes de mirar filas —un intento sobre una fila ajena y uno sobre una propia
 fallan igual, con `permission denied`—, así que el caso no distinguiría organizaciones; eso lo
-prueban las 72 celdas de la matriz de HU-02.4, y cuando una tabla admita escritura su ticket agrega
+prueban las celdas de la matriz de HU-02.4, nueve por tabla de negocio, y cuando una tabla admita escritura su ticket agrega
 el caso de cruce al cambiar.
 
 #### Scenario: consulta directa a la base
@@ -788,7 +788,8 @@ suman a la restrictiva de separación, que sigue mandando. La de `usuario` va ap
 `usuario_propio`, porque una migración ya unida no se edita. La columna «Cambia» se cumple por
 permiso, no por regla: `authenticated` solo tiene `SELECT` sobre las cinco, así que todo cambio con
 la sesión de una persona lo rechaza la base (migración `20261127140000_usuario_rol`;
-`tests/base/prueba-usuario-rol.py`, 62 casos).
+`tests/base/prueba-usuario-rol.py`, 62 casos al construirse; **78 de 78** contados el 03/12/2026,
+`H-6`).
 
 **Cuatro funciones auxiliares entran en la lista cerrada de `supabase/comprobaciones/estructura.sql`**
 (`tengo_rol(text)`, `supervisa_a(uuid)`, `puedo_ver_asignacion(uuid)` y `puedo_ver_cliente(uuid)`):
@@ -799,7 +800,8 @@ terminaría nunca. Agregarlas es el cambio que D-74 pide revisar en su ticket.
 *Construido en HU-07.1 (29/11/2026):* las dos filas que faltaban, `parametro` y `no_reportado`, con
 sus dos reglas permisivas de solo lectura, en la misma migración que crea las tablas, por la
 Definition of Done de Migración/DB (migración `20261129011200_no_reportado`;
-`tests/base/prueba-no-reportado.py`, 62 casos). Con ellas llegan el escenario **«el consultor y el
+`tests/base/prueba-no-reportado.py`, 62 casos al construirse; **78 de 78** contados el 03/12/2026).
+Con ellas llegan el escenario **«el consultor y el
 reporte»** y la parte de `parametro` del escenario **«un consultor y los datos de sus compañeros»**,
 que hasta hoy no tenían caso, y la parte de no reportados de los escenarios «un supervisor frente a
 los supervisados de otro», «la dirección ve su organización» y «supervisor con asignación propia»,
@@ -1076,6 +1078,14 @@ los dos lados de la resta, que era el hallazgo 4—, el caso **P4** comprueba qu
 sentencias** midan algo —con el privilegio abierto dentro de una transacción que se deshace, la
 celda deja de decir que la cortó el privilegio— y el caso **P5** vuelve a medir que P4 no dejó
 ninguno abierto.
+
+*Al día el 03/12/2026 (D-142, `H-6`):* con `turno_de_ejecucion` (HU-07.3, D-126) las tablas de
+negocio son **nueve**: la matriz tiene **81 celdas** y P4 recorre **27 sentencias**. Los números
+de las notas fechadas de este requisito —72 celdas, ocho tablas, 24 sentencias— son los de su
+fecha y se conservan como historia. P4 ya no escribe su total: lo **calcula** de las tablas del
+catálogo y de las operaciones, para que no caduque con la próxima tabla. Visto el 03/12/2026: daba
+«24 de 24» recorriendo 27; ahora da «27 de 27», y con el control roto a propósito en una sentencia,
+«26 de 27» en rojo.
 
 *Corregido el 30/11/2026 por los hallazgos **B2** y **B4** de la revisión interna del tramo 7.* La
 sentencia de insertar era `insert into t select * from t where false`, que necesita INSERT **y**

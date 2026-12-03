@@ -900,7 +900,15 @@ Sigamos con C4, readme y prompts.
 
 *C4, medido antes de decidir:* `pnpm audit --prod` daba **4 avisos**, 2 altos y 2 moderados, todos de la copia de `postcss` que fija `next` 15.5.29. Ninguna versión 15.5 de `next` trae una corregida, y pasar a la 16 es un salto de versión mayor. Se forzó la 8.5.33, que el proyecto ya instalaba por Tailwind (`pnpm-workspace.yaml`). Los avisos pasaron de **4 a 0**, y el CSS compilado es idéntico byte a byte antes y después.
 
-*Lo que apareció de paso y no se tocó:* sin `--prod`, la auditoría da **6 avisos en las herramientas de desarrollo**, 3 críticos y 3 moderados. Llegan por Vitest y por ESLint, y no viajan con la aplicación. C4 no los cubría: los decide la Dirección.
+*Lo que apareció de paso:* sin `--prod`, la auditoría daba **6 avisos en las herramientas de desarrollo**, 3 críticos y 3 moderados, que no viajan con la aplicación. C4 no los cubría, así que el agente no los tocó y los llevó a la Dirección, con la recomendación de aceptarlos como riesgo por el plazo.
+
+```text
+Realicemos los push y procedamos con las correcciones.
+```
+
+*Qué decidió:* corregirlos, contra la recomendación del agente. **El agente había sobrestimado el costo.** Cinco salieron con Vitest 4.1.12, un solo salto de versión mayor, sin cambiar ninguna prueba. El sexto, con `cross-spawn` 7.1.2, que ESLint ya admitía. Como esa versión tenía días de publicada, antes de tomarla se leyó su diferencia con la 7.0.6. `pnpm audit` da **0 avisos**.
+
+*Cómo se comprobó que el motor nuevo prueba lo mismo:* los conteos no cambian (449 unitarias y 25 de integración), y **seis roturas a propósito, en una copia desechable, cayeron las seis**. Un verde después de cambiar el motor de pruebas no basta: podría no estar mirando. Además se releyó el informe que lee `scripts/comprobar-guardias-integracion.py`, porque su límite está anclado a la versión: la 4.1.12 agrega la clave `tags`, que ese control no mira.
 
 *Lo que no pasó por la revisión adversarial:* nada del tramo 9 al escribir esta entrada. Su ronda se corre después.
 

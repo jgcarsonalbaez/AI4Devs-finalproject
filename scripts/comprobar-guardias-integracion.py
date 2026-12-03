@@ -200,9 +200,10 @@ def guardia_fallada(informe: dict, nombre: str) -> bool:
             # que este control persigue.
             #
             # `ancestorTitles[0]` es el `describe` de primer nivel del caso.
-            # Leído de una corrida real de `vitest` 3.2.7 el 30/11/2026: las
+            # Leído de una corrida real de `vitest` 4.1.12 el 03/12/2026: las
             # claves de un caso son `ancestorTitles`, `duration`,
-            # `failureMessages`, `fullName`, `meta`, `status` y `title`.
+            # `failureMessages`, `fullName`, `meta`, `status`, `tags` y
+            # `title`. La 3.2.7, leída el 30/11/2026, no traía `tags`.
             #
             # LÍMITE DECLARADO: si una suite tuviera DOS bloques de primer nivel
             # con el mismo nombre, el informe no los distingue y el fallo de

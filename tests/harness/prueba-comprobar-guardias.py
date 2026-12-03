@@ -64,10 +64,11 @@ def informe(*casos) -> dict:
 
     LAS CLAVES QUE EL CONTROL LEE, NO LA FORMA COMPLETA. Este doble emite
     CUATRO: `status`, `fullName`, `ancestorTitles` y `title`. Un caso real de
-    `vitest` 3.2.7 trae siete —`['ancestorTitles', 'duration',
-    'failureMessages', 'fullName', 'meta', 'status', 'title']`, leído de una
-    corrida real el 30/11/2026— y uno en estado `skipped` trae seis. Las tres
-    que faltan (`duration`, `failureMessages`, `meta`) **no las mira
+    `vitest` 4.1.12 trae ocho —`['ancestorTitles', 'duration',
+    'failureMessages', 'fullName', 'meta', 'status', 'tags', 'title']`, leído
+    de una corrida real el 03/12/2026— y uno en estado `skipped` trae siete,
+    sin `duration`. La 3.2.7 (30/11/2026) no traía `tags`. Las cuatro que
+    faltan (`duration`, `failureMessages`, `meta`, `tags`) **no las mira
     `guardia_fallada()`**, así que emitirlas no añadiría poder de detección y su
     ausencia no esconde nada: eso es el límite de este doble, dicho.
 

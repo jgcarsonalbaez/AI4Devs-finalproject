@@ -504,12 +504,25 @@ de esa misma migración (especificación `aviso-inicio`, «La asignación es coh
 
 Dos correcciones de la ronda 1 de ese tramo, las dos comprobadas contra el motor:
 
-- **Las cuatro funciones auxiliares responden «no» a un argumento nulo**, también a la dirección. La
-  comprobación del argumento va antes que la del rol; al revés, `puedo_ver_asignacion(null)` y
-  `puedo_ver_cliente(null)` devolvían «sí» a quien tuviera el rol `direccion`. Hoy ninguna regla las
-  llama con nulo —las columnas son NOT NULL—, pero son funciones de autorización y una pregunta sin
-  sujeto no puede responder «sí». Caso **N7b** de `tests/base/prueba-usuario-rol.py`; la validación
-  no lo puede fijar, porque corre sin sesión.
+- **Las cuatro funciones auxiliares responden «no» a un argumento nulo**, también a la dirección. Lo
+  que lo hace cierto es la **semántica del `AND`**: la condición es `argumento IS NOT NULL AND (…)`,
+  con un argumento nulo el primer operando es `FALSE`, y `FALSE AND …` es `FALSE` sea cual sea el
+  otro operando. El motor no garantiza en qué orden evalúa los dos, y no hace falta: ninguno tiene
+  efectos sobre filas guardadas, así que el orden no puede cambiar la respuesta. Sin ese primer
+  operando, `puedo_ver_asignacion(null)` y `puedo_ver_cliente(null)` devolvían «sí» a quien tuviera
+  el rol `direccion`. Hoy ninguna regla las llama con nulo —las columnas son NOT NULL—, pero son
+  funciones de autorización y una pregunta sin sujeto no puede responder «sí». Caso **N7b** de
+  `tests/base/prueba-usuario-rol.py`; la validación no lo puede fijar, porque corre sin sesión.
+
+  *Corregido el 03/12/2026 (hallazgo 9 de la revisión interna del tramo 5, `H-6`, D-155).* Hasta hoy
+  este párrafo decía que «la comprobación del argumento va antes que la del rol», que explica el
+  resultado por un orden de evaluación que PostgreSQL no garantiza. Los comentarios de la migración
+  `supabase/migrations/20261127140000_usuario_rol.sql` dicen lo mismo —líneas 28, 215 y 258; las dos
+  últimas, dentro del cuerpo de las funciones— y **no se corrigen allí**, porque una migración ya
+  subida no se edita, ni en comentarios. Lo mismo vale para sus líneas 498 a 501: el disparador de
+  `usuario_rol` toma su candado «por lo mismo que en `comprobar_roles_de_asignacion`», y el mecanismo
+  no es el mismo; lo explica el punto siguiente. **Donde esos comentarios contradigan esta
+  especificación, manda la especificación.**
 - **Los dos disparadores toman el candado con `FOR NO KEY UPDATE`, no con `FOR UPDATE`.** El
   mecanismo **no es el mismo en los dos**, y decirlo como si lo fuera era repetir a nivel de
   especificación un error que ya estaba señalado en el comentario del SQL (hallazgo 9 de la revisión

@@ -5,8 +5,8 @@
 // correo» (HU-07.CA-2, CA-17; D-84); D-144 (SMTP y el asunto).
 // Cada pieza con un caso que pasa y uno que se rechaza (CLAUDE.md, sección 4).
 //
-// El tope de 24 horas y el supervisor inactivo los decide la operación de la
-// base: los prueba tests/base/prueba-lecturas-del-correo.py.
+// El tope de 24 horas y el supervisor inactivo o sin el rol (D-148) los decide
+// la operación de la base: los prueba tests/base/prueba-lecturas-del-correo.py.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {

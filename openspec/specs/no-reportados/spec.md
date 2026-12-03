@@ -428,7 +428,7 @@ que les llegó.
 ejecuta y sigue sin leer ninguna tabla. `no_reportados_por_notificar(uuid,timestamptz)` recibe la
 organización y el instante de la ejecución, y devuelve los no reportados de **esa** organización sin
 notificar, detectados desde 24 horas antes de ese instante —el borde entra— y cuyo supervisor está
-activo. **Es la que más datos de personas mueve:** de cada uno, los seis del correo, más el
+activo y conserva el rol de supervisor (D-148). **Es la que más datos de personas mueve:** de cada uno, los seis del correo, más el
 identificador de la fila y el correo del supervisor, que son para enviarlo y marcarlo. Nada más del
 usuario. `vencidos_sin_notificar(uuid,timestamptz)` devuelve solo **cuántos** pasaron ese tope sin
 notificar. Las dos se detienen con mensaje propio si falta la organización o el instante no se entiende.
@@ -553,14 +553,14 @@ los no reportados quedan sin marcar y el correo sale otra vez en la ejecución s
 prefiere un correo repetido a un silencio. Es una excepción a
 HU-07.CA-6, que solo admitía la repetición tras una caída (HU-07.CA-11).
 
-*Construido en HU-07.4 (02/12/2026):* el tope de 24 horas y el supervisor activo los decide la
-operación `no_reportados_por_notificar`; qué dice cada correo, `lib/no-reportado/correo.ts`; el canal,
+*Construido en HU-07.4 (02/12/2026):* el tope de 24 horas y el supervisor activo y con su rol (D-148)
+los decide la operación `no_reportados_por_notificar`; qué dice cada correo, `lib/no-reportado/correo.ts`; el canal,
 `lib/no-reportado/canal-smtp.ts` (SMTP configurable, D-144); y el enganche,
 `lib/no-reportado/orquestacion.ts`, después de clasificar y antes de soltar el turno. El asunto lleva
 la fecha de hoy de la organización. Una organización cuyo estado es «fallo» no envía correo en esa
 llamada. Un canal mal configurado no detiene la clasificación: sus correos cuentan como fallidos. La
 respuesta agrega cuatro conteos: enviados, fallidos, marcas que no se guardaron y vencidos sin
-notificar. Pruebas: `tests/base/prueba-lecturas-del-correo.py` (17 casos), `tests/unit/correo.test.ts`
+notificar. Pruebas: `tests/base/prueba-lecturas-del-correo.py` (20 casos), `tests/unit/correo.test.ts`
 (22) y, contra el buzón de prueba, `tests/integration/correo.test.ts`. **Límites declarados:** no se
 probó la entrega por un proveedor real ni el cifrado; y la API corta una lista en 1.000 filas, así
 que con más de 1.000 sin notificar en una organización los demás saldrían en la llamada siguiente.

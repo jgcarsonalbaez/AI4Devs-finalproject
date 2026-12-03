@@ -201,7 +201,8 @@ jobs:
       - name: Las lecturas de la ejecución recurrente y el turno (HU-07.3, D-126)
         run: python3 tests/base/prueba-lecturas-de-la-ejecucion.py
       # Las dos lecturas del correo: el borde exacto de las 24 horas, el
-      # supervisor inactivo y que nada de una organización salga en la otra.
+      # supervisor inactivo o sin el rol (D-148) y que nada de una organización
+      # salga en la otra.
       - name: Las lecturas del correo agrupado (HU-07.4)
         run: python3 tests/base/prueba-lecturas-del-correo.py
       # Las pruebas que pasan por el cliente oficial del servicio: cookies

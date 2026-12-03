@@ -17,8 +17,8 @@
 --     se envía. Ninguna fila si no hay. En orden fijo.
 --   · vencidos_sin_notificar: cuántos se detectaron antes de ese borde.
 --   Se detienen con mensaje propio si la organización es nula o el instante es
---   nulo, infinito o no está entre 0001-01-02 00:00Z (entra) y 9999-12-31 00:00Z
---   (no entra). Una organización que no existe no da ninguna fila y cuenta 0.
+--   nulo, infinito o cae fuera de los años 1 a 9999. Una organización que no
+--   existe no da ninguna fila y cuenta 0.
 --   Las 24 horas son un intervalo exacto entre instantes: no dependen de zonas.
 --
 -- RADIO DEL FALLO: una organización. Solo leen y no toman candados.

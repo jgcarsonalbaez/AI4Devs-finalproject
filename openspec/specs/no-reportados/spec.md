@@ -436,7 +436,8 @@ notificar, detectados desde 24 horas antes de ese instante —el borde entra— 
 activo y conserva el rol de supervisor (D-148). **Es la que más datos de personas mueve:** de cada uno, los seis del correo, más el
 identificador de la fila y el correo del supervisor, que son para enviarlo y marcarlo. Nada más del
 usuario. `vencidos_sin_notificar(uuid,timestamptz)` devuelve solo **cuántos** pasaron ese tope sin
-notificar. Las dos se detienen con mensaje propio si falta la organización o el instante no se entiende.
+notificar. Las dos se detienen con mensaje propio si falta la organización, o si el instante no está
+entre 0001-01-02 00:00Z, que entra, y 9999-12-31 00:00Z, que no entra (D-153).
 
 El turno vive en `public.turno_de_ejecucion` y **no** en un candado de consejo del motor: el de
 transacción muere al terminar la transacción —y cada llamada del cliente oficial es la suya—, y el
@@ -533,7 +534,8 @@ se hayan detectado en las últimas 24 horas.
 
 **Decidido aquí:** el tope de 24 horas. Sin tope, un no reportado que nunca pudo notificarse
 saldría semanas después; con el día en curso como tope, uno rechazado cerca de la medianoche no
-saldría nunca. **El tope incluye su borde:** un no reportado detectado exactamente 24 horas antes
+saldría nunca. **Hacia adelante no hay tope (D-150):** uno con detección posterior al instante de la
+ejecución también sale, porque callarlo hasta esa hora sería un silencio. **El tope incluye su borde:** un no reportado detectado exactamente 24 horas antes
 del instante de la ejecución todavía se envía; uno detectado antes de ese instante, no. Los que
 pasan el tope sin notificar no se envían y se cuentan aparte en la respuesta de la ejecución.
 
@@ -556,6 +558,8 @@ reportados ya notificados, que es lo que CA-7 protege.
   activo y conserve otro rol. Su no reportado queda generado y sin notificar, y pasado el tope cuenta
   como vencido. El rol solo se puede quitar cuando las asignaciones que supervisa ya terminaron, así
   que esto alcanza a los no reportados de una asignación terminada que sigan sin notificar.
+- **Excepción a las dos reglas anteriores (D-149):** el rol y la actividad se miran una vez, al leer lo
+  que falta notificar. Quien los pierda entre esa lectura y el envío recibe el correo de esa llamada.
 - La dirección no recibe este correo.
 - El proceso no sabe por dónde viaja el reporte: usa un canal de salida con una sola
   implementación, el correo.
@@ -575,7 +579,7 @@ los decide la operación `no_reportados_por_notificar`; qué dice cada correo, `
 la fecha de hoy de la organización. Una organización cuyo estado es «fallo» no envía correo en esa
 llamada. Un canal mal configurado no detiene la clasificación: sus correos cuentan como fallidos. La
 respuesta agrega cuatro conteos: enviados, fallidos, marcas que no se guardaron y vencidos sin
-notificar. Pruebas: `tests/base/prueba-lecturas-del-correo.py` (20 casos), `tests/unit/correo.test.ts`
+notificar. Pruebas: `tests/base/prueba-lecturas-del-correo.py` (22 casos), `tests/unit/correo.test.ts`
 (23) y, contra el buzón de prueba, `tests/integration/correo.test.ts`. **Límites declarados:** no se
 probó la entrega por un proveedor real ni el cifrado; y la API corta una lista en 1.000 filas, así
 que con más de 1.000 sin notificar en una organización los demás saldrían en la llamada siguiente.
@@ -629,13 +633,18 @@ que con más de 1.000 sin notificar en una organización los demás saldrían en
 - **CUANDO** corre la ejecución de las 09:05 del miércoles
 - **ENTONCES** todavía sale en el correo
 
+#### Scenario: detectado después del instante de la ejecución
+- **DADO** un no reportado sin notificar con `detectado_en` posterior al instante de la ejecución
+- **CUANDO** corre esa ejecución
+- **ENTONCES** sale en el correo, y no cuenta como vencido (D-150)
+
 #### Scenario: supervisor inactivo
-- **DADO** un supervisor con `activo` en falso
+- **DADO** un supervisor con `activo` en falso cuando se lee lo que falta notificar
 - **CUANDO** su supervisado es clasificado
 - **ENTONCES** no se le envía correo y el no reportado queda sin notificar
 
 #### Scenario: supervisor sin el rol
-- **DADO** un no reportado sin notificar de una asignación que ya terminó, cuyo supervisor sigue activo, ya no tiene el rol de supervisor y conserva el de consultor
+- **DADO** un no reportado sin notificar de una asignación que ya terminó, cuyo supervisor sigue activo y, cuando se lee lo que falta notificar, ya no tiene el rol de supervisor y conserva el de consultor
 - **CUANDO** corre una ejecución dentro de las 24 horas
 - **ENTONCES** no se le envía correo y el no reportado queda sin notificar
 
@@ -735,3 +744,5 @@ haber sido reportado».
 | **Que la comparación del secreto sea de tiempo constante (punto 1 de «Protección de la ejecución recurrente») lo vigila un control por texto con falsos verdes conocidos.** El caso N13 de `tests/unit/ejecucion.test.ts` busca `timingSafeEqual(` y las comparaciones directas entre `recibida` y `esperada`; un cuerpo que llamara a `timingSafeEqual` sin usar su resultado, o comparara con otros nombres, lo pasaría; y como lee desde `credencialValida` hasta el final del archivo, también un `timingSafeEqual(` en otra función escrita después (hoy es la última) | **D-132** (01/12/2026) | Una comparación con `===` da las mismas respuestas —solo cambia cuánto tarda—, así que ninguna prueba funcional la distingue. `credencialValida` es una función corta que solo se cambia en su ticket; P9 comprueba que el detector sí ve una comparación directa, y P7, P8 y N8 a N12 fijan sus respuestas. Para versiones futuras (D-48): el control con el árbol sintáctico, que compruebe que el resultado de `timingSafeEqual` es el que decide |
 | **La ejecución recurrente no deja un registro persistente**: los conteos de cada llamada viven solo en su respuesta, y una vez respondida nada los guarda | **D-138** (01/12/2026) | La respuesta trae los conteos por organización, y los fallos van al registro del servidor («Lo que la respuesta anota y lo que NO queda guardado»). Para versiones futuras (D-48): un registro persistente de cada ejecución —instante, organizaciones, conteos y fallos— |
 | **La ejecución recurrente nombra un solo parámetro que falta**: si faltan el intervalo y el margen, solo el intervalo; y si falta solo el margen y a la organización no le toca en esa llamada, no dice nada de él | **D-141** (02/12/2026) | La falla es segura: esa organización no se clasifica y las demás sí. Se descubre sola: la primera llamada que le toque con el intervalo vigente nombra el margen. Con el intervalo de 5 de esta entrega el segundo caso no se alcanza. Para versiones futuras (D-48): comprobar los dos parámetros antes de decidir si le toca, con su caso para cada situación |
+| **Un supervisor que pierde el rol o queda inactivo entre la lectura y el envío recibe el correo de esa llamada**, con nombre, teléfono y cliente de sus supervisados | **D-149** (03/12/2026) | Ninguna credencial en servicio puede quitar un rol ni desactivar a alguien: medido el 03/12/2026, `authenticated` y `service_role` no escriben `usuario` ni `usuario_rol`. La ventana es la de los correos de esa organización en esa llamada. Para versiones futuras (D-48): leer otra vez antes de cada correo, con su positivo y su negativo; reduce la ventana y no la cierra |
+| **Las dos lecturas del correo y `margen_vigente` rechazan instantes del 01/01/0001 y del 31/12/9999 (UTC)**, y su mensaje dice «entre los años 1 y 9999» | **D-153** (03/12/2026) | Ningún instante real cae ahí. Para versiones futuras (D-48): el mensaje con el rango exacto |

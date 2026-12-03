@@ -4,7 +4,7 @@ Prueba con datos, en dos organizaciones, de las dos operaciones por las que la
 ejecución recurrente lee lo que falta notificar (HU-07.4, tramo 9).
 Origen: openspec/specs/no-reportados/spec.md, requisitos «Correo agrupado al
 supervisor» (HU-07.CA-5 a CA-8, CA-10; D-47, D-82) y «Contenido mínimo del
-correo» (HU-07.CA-2, CA-17; D-84); D-125, D-126 y D-148.
+correo» (HU-07.CA-2, CA-17; D-84); D-125, D-126, D-148 y D-150.
 
 La credencial del sistema omite las reglas de la base, así que el filtro de
 organización de cada operación es la ÚNICA capa. Por eso hay datos en las dos.
@@ -31,7 +31,8 @@ from api_local import contenido, crear_cuenta, entrar, quitar_cuenta  # noqa: E4
 AHORA = "'2026-12-02 14:05:00+00'"
 EN_EL_BORDE = "'2026-12-01 14:05:00+00'"
 PASADO_EL_BORDE = "'2026-12-01 14:04:59.999999+00'"
-TOTAL = 20
+DESPUES = "'2026-12-02 14:05:00.000001+00'"
+TOTAL = 22
 
 
 def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturaleza
@@ -116,6 +117,10 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
                      "supervisor_correo": gente[lado + "sup"]["correo"]}],
                  filas(r) or r.stderr.strip()[:200])
         ninguna("N1 · un microsegundo pasado el borde: no sale", por_notificar(a, detectado=PASADO_EL_BORDE))
+        # D-150. Hacia adelante no hay tope: callarlo hasta esa hora sería un silencio.
+        r = por_notificar(a, detectado=DESPUES)
+        caso("P6 · detectado un microsegundo después del instante: sale",
+             [f["no_reportado_id"] for f in filas(r)] == [ids["a"]["nr"]], filas(r) or r.stderr.strip()[:200])
         ninguna("N2 · el ya notificado: no sale",
                 por_notificar(a, extra=f"update public.no_reportado set notificado_en = {AHORA} where id = '{ids['a']['nr']}';"))
         ninguna("N3 · con el supervisor inactivo: no sale",
@@ -138,6 +143,7 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         # ---- Los vencidos --------------------------------------------------
         cuenta("P2 · pasado el borde cuenta uno, y no el de la otra organización", vencidos(a, detectado=PASADO_EL_BORDE), 1)
         cuenta("N5 · en el borde exacto no está vencido", vencidos(a), 0)
+        cuenta("N15 · el detectado después del instante tampoco", vencidos(a, detectado=DESPUES), 0)
         cuenta("N6 · el vencido que sí se notificó no cuenta",
                vencidos(a, detectado=PASADO_EL_BORDE,
                         extra=f"update public.no_reportado set notificado_en = {AHORA} where id = '{ids['a']['nr']}';"), 0)

@@ -158,6 +158,20 @@ describe("sin sesión, toda página lleva a la entrada", () => {
     expect(decidirDesvio("/entrarme", false)).toBe(RUTA_DE_ENTRADA);
   });
 
+  // La excepción 2 del requisito. La destapó la prueba de HU-07.5 con el servidor
+  // en marcha (02/12/2026): el disparador no trae cookie, así que la puerta lo
+  // mandaba a la pantalla de entrada y la ejecución no corría nunca por HTTP.
+  it("P16 la ejecución recurrente no se desvía: su compuerta es el secreto, no la sesión", () => {
+    expect(decidirDesvio("/api/ejecucion/no-reportados", false)).toBeNull();
+  });
+
+  it("N17 y la excepción es esa ruta exacta: lo que se le parece sí se desvía", () => {
+    for (const ruta of ["/api", "/api/ejecucion", "/api/ejecucion/otra", "/api/ejecucion/no-reportados-de-otra",
+      "/api/ejecucion/no-reportados/otra", "/otra/api/ejecucion/no-reportados"]) {
+      expect(decidirDesvio(ruta, false), ruta).toBe(RUTA_DE_ENTRADA);
+    }
+  });
+
   it("P10 reconoce la cookie de sesión del cliente oficial, entera o en trozos", () => {
     expect(hayCookieDeSesion(["sb-abcdefgh-auth-token"])).toBe(true);
     expect(hayCookieDeSesion(["sb-abcdefgh-auth-token.0", "sb-abcdefgh-auth-token.1"])).toBe(true);

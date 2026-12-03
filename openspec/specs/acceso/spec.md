@@ -181,7 +181,7 @@ existe desde HU-07.3, y la primera capa la deja pasar por su ruta exacta
 (`RUTA_DE_LA_EJECUCION`, en `lib/sesion/desvio.ts`). *Corregido el 02/12/2026, al construir HU-07.5:
 hasta ese día la puerta la desviaba a `/entrar` y la ejecución no se podía llamar por HTTP. Las
 pruebas llamaban a la ruta directamente y no lo veían; ahora `tests/integration/clasificacion.test.ts`
-pasa primero por `middleware.ts`.*
+llama primero a la función de `middleware.ts`, sin levantar el servidor.*
 
 #### Scenario: página sin sesión
 - **CUANDO** alguien sin sesión abre cualquier página

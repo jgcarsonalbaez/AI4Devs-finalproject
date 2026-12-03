@@ -154,6 +154,15 @@ describe("el canal SMTP y su configuración (D-144)", () => {
     }
   });
 
+  it("P9 el usuario y la clave llegan tal cual, también con espacios en los bordes", () => {
+    const config = leerConfiguracionDelCorreo({
+      ...entorno, CT_CORREO_USUARIO: " u ", CT_CORREO_CLAVE: " c  ",
+    });
+    expect(opcionesDeTransporte(config)).toMatchObject({ auth: { user: " u ", pass: " c  " } });
+    // Vacías siguen siendo «ninguna»: sin acceso.
+    expect(leerConfiguracionDelCorreo({ ...entorno, CT_CORREO_USUARIO: "", CT_CORREO_CLAVE: "" }).acceso).toBeNull();
+  });
+
   it("N5 mal configurado, el canal falla al enviar y no al crearse: la clasificación no depende de él", async () => {
     const canal = canalDelEntorno({});
     await expect(canal.enviar({ para: "x@example.com", asunto: "a", texto: "t", noReportados: [] }))

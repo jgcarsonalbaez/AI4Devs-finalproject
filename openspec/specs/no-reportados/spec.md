@@ -406,8 +406,12 @@ ejecución en el sistema desplegado**.
 
 **Lo que se construyó, y qué resolvió de lo que D-126 dejó abierto.** La decisión fijó que toda
 lectura pasa por una operación y dejó para la construcción «cuántas operaciones son y qué devuelve
-cada una». Son **cinco**, agrupadas por **qué datos mueve cada una** y no por cuántas tablas toca,
-porque el punto E-6 es sobre los datos:
+cada una». Las de **leer y tomar el turno** son cinco, agrupadas por **qué datos mueve cada una** y no
+por cuántas tablas toca, porque el punto E-6 es sobre los datos. **En total son nueve** las que ejecuta
+la credencial del sistema y ninguna persona: estas cinco, `registrar_no_reportado`, la de la marca y
+las dos del correo, que siguen abajo. *(Medido en el catálogo el 03/12/2026. Corregido ese día,
+hallazgo 10 —MEDIO— de la ronda 1 de Thibaut sobre el tramo 9: decía «Son cinco» y la misma sección
+sumaba más.)*
 
 | Operación | Qué devuelve | Qué datos mueve |
 |---|---|---|
@@ -417,7 +421,7 @@ porque el punto E-6 es sobre los datos:
 | `tomar_turno_de_la_organizacion(uuid,integer)` | Sí o no (punto 5) | Ninguno |
 | `soltar_turno_de_la_organizacion(uuid)` | Nada | Ninguno |
 
-**Y una sexta, que no lee: escribe la marca de notificado** (D-129, 01/12/2026).
+**Y otra, que no lee: escribe la marca de notificado** (D-129, 01/12/2026).
 `marcar_no_reportado_notificado(uuid,uuid,timestamptz)` recibe la organización, el no reportado y
 el instante en que el servicio de correo aceptó el mensaje, y pasa `notificado_en` de nulo a ese
 instante en **esa** fila de **esa** organización. Responde `marcado`, o `ya-estaba` si la fila ya
@@ -505,8 +509,11 @@ estaba disponible, y puede repetirse un correo.
 `tests/integration/clasificacion.test.ts` recorre el ejemplo de inicio 08:00, margen 60 e intervalo 5
 (08:59, 09:00, 09:02 y sin aviso), la caída de 08:55 a 10:30 y que lo de ayer no se recupera. Pasa por
 `middleware.ts`, la ruta, la base real y el buzón de prueba. **Límites declarados:** el aviso se
-siembra, porque la operación que lo registra exige un instante cercano al reloj de la base (D-127); y
-quedan fuera el aviso posterior y la concurrencia (recorte v6).
+siembra, porque la operación que lo registra exige un instante cercano al reloj de la base (D-127);
+quedan fuera el aviso posterior y la concurrencia (recorte v6); y la prueba llama a las dos funciones
+sin levantar el servidor, así que no prueba el `matcher` ni el enrutado de Next. *(Este último,
+agregado el 03/12/2026: hallazgo 5 —MEDIO— de la ronda 1 de Thibaut sobre el tramo 9.)* Por HTTP, con el
+servidor en marcha, se llamó a mano el 02/12/2026 (`readme.md`, sección 2.6).
 
 #### Scenario: caída durante el vencimiento
 - **DADO** que el sistema no corrió ninguna ejecución entre las 08:55 y las 10:30
@@ -569,7 +576,7 @@ la fecha de hoy de la organización. Una organización cuyo estado es «fallo» 
 llamada. Un canal mal configurado no detiene la clasificación: sus correos cuentan como fallidos. La
 respuesta agrega cuatro conteos: enviados, fallidos, marcas que no se guardaron y vencidos sin
 notificar. Pruebas: `tests/base/prueba-lecturas-del-correo.py` (20 casos), `tests/unit/correo.test.ts`
-(22) y, contra el buzón de prueba, `tests/integration/correo.test.ts`. **Límites declarados:** no se
+(23) y, contra el buzón de prueba, `tests/integration/correo.test.ts`. **Límites declarados:** no se
 probó la entrega por un proveedor real ni el cifrado; y la API corta una lista en 1.000 filas, así
 que con más de 1.000 sin notificar en una organización los demás saldrían en la llamada siguiente.
 

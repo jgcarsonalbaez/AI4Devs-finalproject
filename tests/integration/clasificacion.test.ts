@@ -11,13 +11,18 @@
 // POR QUÉ FECHAS DE 2025. La ejecución recorre TODAS las organizaciones. La base
 // crea los parámetros de cada una con la fecha en que nace, así que en 2025 solo
 // los tienen las de esta suite, sembradas a propósito: a las demás no se les toma
-// el turno ni se les escribe nada. I1 lo comprueba.
+// el turno ni se les escribe nada. Se comprueba ANTES de la primera llamada: si otra
+// organización tiene un parámetro vigente en 2025, la suite se detiene sin llamar a
+// la ruta. I1 lo vuelve a comprobar con lo que respondió.
 //
 // LO QUE NO PRUEBA, DICHO. El aviso se siembra por INSERT directo, con el retraso
 // que calcula la regla de la aplicación: `public.registrar_aviso_inicio` exige un
 // instante a menos de 5 minutos del reloj de la base (D-127) y no admite uno
 // simulado. Esa operación la prueba tests/base/prueba-registro-de-aviso.py. El
-// turno usa el reloj de la base y aquí no se prueba su caducidad.
+// turno usa el reloj de la base y aquí no se prueba su caducidad. Y no hay un servidor
+// levantado: se llama a `middleware` y a la ruta en el mismo orden que Next, así que
+// el `matcher` y el enrutado de Next no se prueban aquí. Por HTTP, con el servidor en
+// marcha, se llamó a mano el 02/12/2026 (readme.md, sección 2.6).
 //
 // MUTANTES, MEDIDOS EL 02/12/2026: 7 de 8 cazados, todos por una aserción. Los
 // cazados: 09:00 exactas como tardío; los minutos contados desde el vencimiento;
@@ -198,6 +203,16 @@ describe.skipIf(!ACTIVA)("la clasificación de punta a punta, con reloj controla
   }
 
   beforeAll(() => {
+    // Antes de nada: la ruta recorre todas las organizaciones, y la limpieza de abajo
+    // solo conoce las de esta suite.
+    const ajenas = psql(
+      "select distinct organizacion_id from public.parametro where vigente_desde <= '2025-12-31' order by 1;",
+    );
+    if (ajenas !== "") {
+      throw new Error(
+        `Hay organizaciones ajenas a esta suite con parámetros vigentes en 2025, y la ejecución las procesaría: ${ajenas.split("\n").join(", ")}. No se llamó a la ruta.`,
+      );
+    }
     env = entorno();
     Object.assign(process.env, {
       CT_SERVICIO_URL: env.API_URL,

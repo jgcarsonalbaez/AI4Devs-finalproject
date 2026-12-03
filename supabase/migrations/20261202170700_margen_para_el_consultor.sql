@@ -19,8 +19,10 @@
 --   organización de quien llama: la misma elección, con el mismo instante, que
 --   hace `public.registrar_aviso_inicio`. Es un entero mayor que 0, nunca nulo.
 --   Se detiene, con mensaje propio:
---     - si el instante es nulo, infinito, o su fecha puede salir del rango de
---       años que admite el esquema, 0001 a 9999 (D-122);
+--     - si el instante es nulo, infinito, o no está entre 0001-01-02 00:00Z
+--       (entra) y 9999-12-31 00:00Z (no entra). Es un día menos por cada lado
+--       que los años que admite el esquema (D-122): la holgura para cualquier
+--       zona rechaza también instantes de esos dos días que darían fecha válida;
 --     - si quien llama no es un consultor activo, con su rol y su sesión
 --       vigente. Un solo mensaje para todos esos casos;
 --     - si la organización no tiene margen vigente en esa fecha. No supone uno.

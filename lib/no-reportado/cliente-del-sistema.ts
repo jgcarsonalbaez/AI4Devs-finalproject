@@ -19,7 +19,7 @@
 //
 // Y POR ESO SOLO SE LE PIDEN OPERACIONES, NUNCA TABLAS (D-126). La credencial
 // no tiene lectura de tablas, así que una consulta suya responde «permission
-// denied»; lo que puede es ejecutar las cinco operaciones de la ejecución.
+// denied»; lo que puede es ejecutar las operaciones de la ejecución.
 // Quien se las pide es lib/datos/separacion.ts, que es donde P5 lo vigila.
 //
 // ⚠️ ESTE MÓDULO NO SE IMPORTA DESDE NINGÚN COMPONENTE DE PÁGINA. Vive para la

@@ -71,8 +71,9 @@ export function leerConfiguracionDelCorreo(
   if (!/^[^\s@<>,;]+@[^\s@<>,;]+$/.test(remitente)) {
     throw new Error(`La variable ${V.remitente} tiene que ser una sola dirección de correo, sin nombre.`);
   }
-  const usuario = leer(V.usuario);
-  const credencial = leer(V.credencial);
+  // Tal cual: un espacio en el borde puede ser parte de la clave.
+  const usuario = entorno[V.usuario] ?? "";
+  const credencial = entorno[V.credencial] ?? "";
   if ((usuario === "") !== (credencial === "")) {
     throw new Error(`Las variables ${V.usuario} y ${V.credencial} van las dos o ninguna.`);
   }

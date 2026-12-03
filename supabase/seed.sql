@@ -73,7 +73,7 @@
 --     en D-47, D-48 y D-58).
 --   - **No traen ningún aviso** (D-86, punto 32). Tampoco traen una asignación
 --     terminada: los escenarios que necesitan una los construyen sus propias
---     pruebas (HU-07.5, en el tramo 10).
+--     pruebas (HU-07.5, en el tramo 9).
 --   - **La contraseña es la misma para las seis cuentas y está escrita aquí,
 --     en claro.** Vale para la base local, que es desechable, y para la
 --     demostración. Esta entrega no se despliega (D-145); en un despliegue

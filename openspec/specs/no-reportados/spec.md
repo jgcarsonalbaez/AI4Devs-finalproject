@@ -537,6 +537,10 @@ reportados ya notificados, que es lo que CA-7 protege.
   `notificado_en`. Si no lo acepta, quedan sin marcar y entran en el correo de la ejecución
   siguiente.
 - A un usuario inactivo no se le envía correo.
+- **Al supervisor que ya no tiene el rol de supervisor tampoco se le envía (D-148)**, aunque siga
+  activo y conserve otro rol. Su no reportado queda generado y sin notificar, y pasado el tope cuenta
+  como vencido. El rol solo se puede quitar cuando las asignaciones que supervisa ya terminaron, así
+  que esto alcanza a los no reportados de una asignación terminada que sigan sin notificar.
 - La dirección no recibe este correo.
 - El proceso no sabe por dónde viaja el reporte: usa un canal de salida con una sola
   implementación, el correo.
@@ -614,6 +618,16 @@ que con más de 1.000 sin notificar en una organización los demás saldrían en
 - **DADO** un supervisor con `activo` en falso
 - **CUANDO** su supervisado es clasificado
 - **ENTONCES** no se le envía correo y el no reportado queda sin notificar
+
+#### Scenario: supervisor sin el rol
+- **DADO** un no reportado sin notificar de una asignación que ya terminó, cuyo supervisor sigue activo, ya no tiene el rol de supervisor y conserva el de consultor
+- **CUANDO** corre una ejecución dentro de las 24 horas
+- **ENTONCES** no se le envía correo y el no reportado queda sin notificar
+
+#### Scenario: asignación terminada, supervisor con el rol
+- **DADO** el mismo no reportado, con su supervisor activo y con el rol de supervisor
+- **CUANDO** corre una ejecución dentro de las 24 horas
+- **ENTONCES** recibe el correo con ese no reportado
 
 ### Requirement: Contenido mínimo del correo
 

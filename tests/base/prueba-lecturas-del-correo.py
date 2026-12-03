@@ -4,7 +4,7 @@ Prueba con datos, en dos organizaciones, de las dos operaciones por las que la
 ejecución recurrente lee lo que falta notificar (HU-07.4, tramo 9).
 Origen: openspec/specs/no-reportados/spec.md, requisitos «Correo agrupado al
 supervisor» (HU-07.CA-5 a CA-8, CA-10; D-47, D-82) y «Contenido mínimo del
-correo» (HU-07.CA-2, CA-17; D-84); D-125 y D-126.
+correo» (HU-07.CA-2, CA-17; D-84); D-125, D-126 y D-148.
 
 La credencial del sistema omite las reglas de la base, así que el filtro de
 organización de cada operación es la ÚNICA capa. Por eso hay datos en las dos.
@@ -31,7 +31,7 @@ from api_local import contenido, crear_cuenta, entrar, quitar_cuenta  # noqa: E4
 AHORA = "'2026-12-02 14:05:00+00'"
 EN_EL_BORDE = "'2026-12-01 14:05:00+00'"
 PASADO_EL_BORDE = "'2026-12-01 14:04:59.999999+00'"
-TOTAL = 17
+TOTAL = 20
 
 
 def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturaleza
@@ -121,6 +121,19 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         ninguna("N3 · con el supervisor inactivo: no sale",
                 por_notificar(a, extra=f"update public.usuario set activo = false where id = '{gente['asup']['id']}';"))
         ninguna("N4 · una organización que no existe: ninguna fila", por_notificar(f"'{uuid.uuid4()}'"))
+
+        # D-148. El candado del rol solo deja quitarlo con la asignación terminada,
+        # así que se termina primero. El supervisor queda con el rol de consultor.
+        termina = f"update public.asignacion set fin = '2026-12-01' where id = '{ids['a']['asig']}';"
+        sin_rol = (termina + f"delete from public.usuario_rol where usuario_id = '{gente['asup']['id']}' and rol = 'supervisor';"
+                   f"insert into public.usuario_rol (usuario_id, organizacion_id, rol) values "
+                   f"('{gente['asup']['id']}', '{ids['a']['org']}', 'consultor');")
+        r = por_notificar(a, extra=termina)
+        caso("P4 · asignación terminada y supervisor con el rol: sale",
+             [f["no_reportado_id"] for f in filas(r)] == [ids["a"]["nr"]], filas(r) or r.stderr.strip()[:200])
+        ninguna("N14 · el supervisor activo que ya no tiene el rol, y conserva otro: no sale", por_notificar(a, extra=sin_rol))
+        cuenta("P5 · y pasado el borde cuenta como vencido",
+               vencidos(a, detectado=PASADO_EL_BORDE, extra=sin_rol), 1)
 
         # ---- Los vencidos --------------------------------------------------
         cuenta("P2 · pasado el borde cuenta uno, y no el de la otra organización", vencidos(a, detectado=PASADO_EL_BORDE), 1)

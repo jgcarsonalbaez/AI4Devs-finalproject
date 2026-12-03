@@ -5,7 +5,7 @@ Puedes añadir adicionalmente la conversación completa como link o archivo adju
 >
 > **Regla del proyecto:** el agente propone, la Dirección decide. Cada decisión registrada lleva su fundamento; las superadas se tachan, no se borran.
 >
-> **Actualización del jueves 19/11/2026.** Las secciones 1 a 7 son las de la entrega 1 y citan las decisiones de entonces (D-1 a D-17). Desde noviembre el trabajo se registra en la sección 8, pieza por pieza. **Todo lo que este archivo cita se puede comprobar en el repositorio:** el registro de decisiones (hoy D-1 a D-147) está en `docs/trazabilidad/01-Discovery/discovery-controlador-tiempo.md`, y cada paso del método —PRD, backlog, tickets, especificación— está en `docs/trazabilidad/` con sus revisiones. Las revisiones adversariales las hace un modelo de otro proveedor, distinto del que redacta; el modelo exacto de cada una está en su cabecera.
+> **Actualización del jueves 19/11/2026.** Las secciones 1 a 7 son las de la entrega 1 y citan las decisiones de entonces (D-1 a D-17). Desde noviembre el trabajo se registra en la sección 8, pieza por pieza. **Todo lo que este archivo cita se puede comprobar en el repositorio:** el registro de decisiones (hoy D-1 a D-148) está en `docs/trazabilidad/01-Discovery/discovery-controlador-tiempo.md`, y cada paso del método —PRD, backlog, tickets, especificación— está en `docs/trazabilidad/` con sus revisiones. Las revisiones adversariales las hace un modelo de otro proveedor, distinto del que redacta; el modelo exacto de cada una está en su cabecera.
 
 ## Índice
 

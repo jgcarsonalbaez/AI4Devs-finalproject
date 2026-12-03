@@ -263,7 +263,7 @@ describe("opcionesDeCookie: la cookie la escribe el sistema, sin que la lea la p
   it("N11 aunque el cliente oficial pida un dominio, la cookie sale sin él", () => {
     expect("domain" in opcionesDeCookie({ domain: "example.com", httpOnly: false }, SITIO)).toBe(false);
   });
-  it("P9 en local, sin cifrado, no se marca como cifrada (se comprueba en el despliegue, H-4)", () => {
+  it("P9 en local, sin cifrado, no se marca como cifrada (la marca real queda sin comprobar en esta entrega, D-145)", () => {
     expect(opcionesDeCookie({}, "http://localhost:3000").secure).toBe(false);
     expect(opcionesDeCookie({}, "http://localhost:3000").httpOnly).toBe(true);
   });

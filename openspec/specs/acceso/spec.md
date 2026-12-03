@@ -406,10 +406,13 @@ toda ruta desde `lib/sesion/cabeceras.ts`. Decir solo una dejaría fuera a unos 
 
 #### Scenario: marca de conexión cifrada en el sistema desplegado
 - **CUANDO** una persona entra en el sistema desplegado
-- **ENTONCES** la cookie de sesión está marcada para viajar solo por conexión cifrada; si llega sin esa marca, la comprobación del despliegue (H-4) falla y H-4 no se cierra
+- **ENTONCES** la cookie de sesión está marcada para viajar solo por conexión cifrada
 
-Este último no se puede probar en local, donde no hay cifrado: se comprueba en el despliegue
-(H-4), junto con las pruebas del servicio de autenticación que allí se repiten. La marca sale del
+Este último no se puede probar en local, donde no hay cifrado. **Sin comprobar en esta entrega
+(D-145, 02/12/2026):** no hay despliegue, así que es riesgo aceptado y se comprueba antes de que el
+producto opere con datos reales. *Hasta D-145 lo comprobaba `H-4`, que no se cerraba si la cookie
+llegaba sin la marca.* Lo que sí está probado es la regla que la pone, sin desplegar
+(`tests/unit/sesion.test.ts`, caso P8). La marca sale del
 esquema de la dirección pública leída como URL, no de comparar su texto: los esquemas no
 distinguen mayúsculas, y una dirección escrita `HTTPS://…` es tan cifrada como `https://…`. Si la
 dirección pública no se puede leer como URL, la cookie sale marcada como cifrada —el lado seguro—,
@@ -442,9 +445,10 @@ hace la persona con su pase. *Antes de construirlo quedaba por comprobar* si el 
 desactivarlo. **Comprobado en la base local el 25/11/2026:** no hay esa opción, y el disparador
 rechaza la solicitud de la persona y deja el correo como estaba; tampoco deja confirmar una
 solicitud que ya estuviera pendiente, y no estorba a la renovación de la sesión
-(`tests/base/prueba-usuario.py`, casos N9, N24 y P13). En el servicio gestionado, H-4 repite por la
-API los casos N9 y P13 y la corrección en dos pasos de abajo (P3 y P10), porque el disparador
-depende de cómo anota el servicio una solicitud de cambio. N24 es solo local: necesita un
+(`tests/base/prueba-usuario.py`, casos N9, N24 y P13). En el servicio gestionado **queda sin
+comprobar en esta entrega** (D-145; recorte v7, sección 3): al desplegar se repiten por la API los
+casos N9 y P13 y la corrección en dos pasos de abajo (P3 y P10), porque el disparador depende de
+cómo anota el servicio una solicitud de cambio. N24 es solo local: necesita un
 superusuario para fabricar una solicitud pendiente, y supone que el servicio confirma pasando el
 correo pedido al correo de la cuenta (revisión del tramo 3, ronda 1 y revisión interna).
 
@@ -595,7 +599,8 @@ N32). La hora que mira es la del inicio de cada consulta: una consulta que empez
 conserva su respuesta hasta terminar (riesgo aceptado, D-102; caso P7). El ticket H-4 del
 recorte v5 no pedía repetir estos casos en el servicio gestionado; **los tickets v5 (30/11/2026) ya
 los piden, uno a uno, en H-4.5** —P1, N1, P2, P4, P6, N23 a N27 y N32, once casos—, que es lo que la
-puerta del tramo 8 exige (D-99, D-101). La regla se apoya en `es_mi_organizacion`, que hasta el tramo 3 respondía siempre
+puerta del tramo 8 exige (D-99, D-101). **Desde D-145 (02/12/2026) no se repiten en esta entrega:**
+son riesgo aceptado y se corren al desplegar. La regla se apoya en `es_mi_organizacion`, que hasta el tramo 3 respondía siempre
 «no» (D-100). Desde HU-01.1 (25/11/2026) responde «sí» solo para la organización de un usuario
 activo, con la sesión del pase abierta y sin pasar `sesion_dias` desde que entró con contraseña
 (`tests/base/prueba-usuario.py`, casos P4 a P6 y N10 a N20); a una cuenta sin usuario le sigue
@@ -1196,11 +1201,11 @@ familia que esta ronda estaba castigando.*
 | Riesgo | Decisión | Qué lo cubre mientras tanto |
 |---|---|---|
 | Las reglas por rol de `cliente` y `usuario` —por `puedo_ver_cliente(uuid)` y `supervisa_a(uuid)`— autorizan por el **vínculo**, sin exigir además el rol: quien deja de ser consultor o supervisor sigue viendo el cliente de las asignaciones que tuvo, y quien deja de ser supervisor, la fila de `usuario` de los consultores que supervisó; quitarle el rol no revoca ese acceso. *Nombraba también `asignacion` y `aviso_inicio`: D-118 las cerró el 01/12/2026* | D-113, acotada por D-118: la fila de `usuario`. **D-136** (01/12/2026): la de `cliente` | El disparador de `usuario_rol` impide quitar el rol mientras la persona tenga, como consultor o como supervisor, una asignación sin terminar, así que solo queda alcanzable el histórico; el alcance se limita a los clientes de las asignaciones que tuvo, a los consultores que supervisó de verdad y a su organización; nadie cambia ninguna tabla en esta entrega; y la cuenta se puede desactivar. **Lo que menos cubierto queda** es la regla de `usuario`, que no devuelve un informe viejo sino una fila viva con `nombre`, `correo` y `telefono`. Exigir el rol —un solo `AND` con `public.tengo_rol`— está en la lista de versiones futuras |
-| Un desfase entre el reloj del servicio de autenticación y el de este servidor puede hacer que el pase nazca «en el futuro» al entrar, y la regla sin tolerancia lo rechaza: credenciales correctas y mensaje único | D-112 | Leer el reloj con el pase ya emitido cierra el término que domina contra la base local; contra un servicio remoto queda el desfase, acotado por la sincronización horaria de las dos máquinas. El caso **H-4** del tramo 8 lo mide contra el servicio gestionado, que es donde importa; si aparece, la salida sería una tolerancia explícita del tamaño del desfase admitido, declarada como tal y no como un «siempre» |
+| Un desfase entre el reloj del servicio de autenticación y el de este servidor puede hacer que el pase nazca «en el futuro» al entrar, y la regla sin tolerancia lo rechaza: credenciales correctas y mensaje único | D-112 | Leer el reloj con el pase ya emitido cierra el término que domina contra la base local; contra un servicio remoto queda el desfase, acotado por la sincronización horaria de las dos máquinas. **En esta entrega no se mide** (D-145): se mide contra el servicio gestionado al desplegar, que es donde importa; si aparece, la salida sería una tolerancia explícita del tamaño del desfase admitido, declarada como tal y no como un «siempre» |
 | La versión del servicio de autenticación no la fija este repositorio: la elige la herramienta `supabase`, así que las afirmaciones ancladas a GoTrue v2.192.0 pueden caducar sin que nada lo delate | D-112 | Hoy nada: la versión es la **observada** en el contenedor el 29/11/2026. Lo que lo cubriría es una comprobación que lea la etiqueta de la imagen y falle si no es la declarada, propuesta como característica futura. Mientras tanto, toda afirmación sobre esa dependencia cita versión, archivo y línea, de modo que se puede volver a comprobar a mano |
-| El servicio limita los intentos de entrada por dirección IP y no por cuenta (E-4) | D-72 | El límite por IP que el servicio declara en su documentación (comprobación documental de HU-01.6). **No se ha probado:** la prueba local no lo cubrió. H-4 lo comprueba en el servicio gestionado, y comprueba también **qué dirección ve el servicio**: la entrada la llama el servidor (E-3), y si el servicio ve la del servidor, el límite es uno solo para todos y alguien podría agotarlo y bloquear la entrada de todos |
-| El tiempo de respuesta de la entrada delata si un correo tiene cuenta (E-8) | D-77 | El mismo límite por IP, con la misma salvedad: documentado, no probado; H-4 lo comprueba |
-| Lo comprobado del servicio lo fue en una instancia local, no en la gestionada | HU-01.6 | El despliegue (H-4) repite contra el servicio gestionado las pruebas P1, P2 y P5 de HU-01.6 |
+| El servicio limita los intentos de entrada por dirección IP y no por cuenta (E-4) | D-72 | El límite por IP que el servicio declara en su documentación (comprobación documental de HU-01.6). **No se ha probado:** la prueba local no lo cubrió, y **en esta entrega sigue sin probarse** (D-145). Al desplegar se comprueba en el servicio gestionado, y también **qué dirección ve el servicio**: la entrada la llama el servidor (E-3), y si el servicio ve la del servidor, el límite es uno solo para todos y alguien podría agotarlo y bloquear la entrada de todos |
+| El tiempo de respuesta de la entrada delata si un correo tiene cuenta (E-8) | D-77 | El mismo límite por IP, con la misma salvedad: documentado, no probado; se comprueba al desplegar, fuera de esta entrega (D-145) |
+| Lo comprobado del servicio lo fue en una instancia local, no en la gestionada | HU-01.6, D-145 | Nada en esta entrega: no hay despliegue. Al desplegar se repiten contra el servicio gestionado las pruebas P1, P2 y P5 de HU-01.6, antes de operar con datos reales |
 | Si la credencial del sistema cambia el correo de una cuenta en el servicio y no reescribe el usuario, `usuario.correo` queda viejo y la base no lo detecta | D-87, acotado por D-103 | Los correos no se cambian: solo un error de captura, excepcional y una sola vez, y lo corrige la credencial del sistema. La persona no puede cambiar el suyo: la base rechaza la solicitud (D-103; `tests/base/prueba-usuario.py`, caso N9). El sistema no ofrece cambiar el correo, y la base comprueba la coincidencia cada vez que se escribe el usuario |
-| El momento de entrada que usa «Sesión vigente» es un campo del pase que la documentación del servicio no describe; una actualización del servicio podría cambiarlo | D-85 | La prueba P5 lo comprobó en local y H-4 la repite en el servicio gestionado; si el campo falta, la sesión se trata como vencida, nunca como vigente |
+| El momento de entrada que usa «Sesión vigente» es un campo del pase que la documentación del servicio no describe; una actualización del servicio podría cambiarlo | D-85 | La prueba P5 lo comprobó en local; en el servicio gestionado se repite al desplegar, fuera de esta entrega (D-145); si el campo falta, la sesión se trata como vencida, nunca como vigente |
 | `sesion_abierta()` mira la hora del inicio de cada consulta: una consulta que empezó antes del fin fijado de la sesión conserva su respuesta hasta terminar | D-102 | La siguiente consulta ya mira la hora nueva (casos N32 y P7 de `tests/base/prueba-acceso-organizacion.py`), y una consulta por la API no dura más de 8 segundos: es el tiempo máximo que la base local trae configurado para `authenticator`, el rol con que entra la API, y para `authenticated` (lo comprueba en cada corrida el caso P9, en la base local; en el servicio gestionado no se ha comprobado). Entra en las características a considerar en versiones futuras (D-48): comprobar ese tiempo máximo en el servicio gestionado, o dejarlo fijado por una migración |

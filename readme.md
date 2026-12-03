@@ -13,7 +13,7 @@
 >
 > - **Lo que ya está construido:** la estructura de la aplicación (Next.js, ticket H-2), la integración continua en verde en el fork, el harness (reglas de `CLAUDE.md`, hook de datos que no salen, plantilla de migración controlada, verificador de referencias) y la **especificación aprobada** (D-89): `openspec/specs/acceso/spec.md`, `openspec/specs/aviso-inicio/spec.md` y `openspec/specs/no-reportados/spec.md`, con **32 requisitos y 150 escenarios**, tras siete rondas de revisión adversarial. (Al aprobarse eran 134; los 16 siguientes los agregaron decisiones y rondas de revisión entre el 25/11 y el 02/12/2026, 7 de ellos en el tramo 8. Contados en los tres archivos el 02/12/2026.) Construido después: en la base, la organización con su regla de separación (HU-03.1, tramo 2), el usuario con su correo y su organización (HU-01.1, tramo 3) y el cliente, la asignación y el aviso de inicio, que nadie edita ni quita (HU-06.1, tramo 4); en el código, el filtro por organización en un solo lugar (HU-03.2, tramo 3) y la sesión vigente, entrar y cerrar (HU-01.2, tramo 4). En el tramo 5: la pantalla de entrada y la de cierre (HU-01.3), los roles en la base con sus reglas por rol (HU-02.1) y la regla del aviso de inicio (HU-06.2). Y en el tramo 6: los datos de arranque (H-3), la autorización por rol en un solo lugar del código (HU-02.2) y el modelo del no reportado y de los parámetros, con sus reglas por rol (HU-07.1). En el tramo 7: la matriz de permisos completa (HU-02.4), la separación probada con datos en dos organizaciones (HU-03.3) y el núcleo de la clasificación (HU-07.2). Y en el tramo 8: la operación de la base que registra el aviso y la decisión del servidor ante la petición (HU-06.3), la ejecución recurrente que crea los no reportados, con su ruta protegida (HU-07.3), y la red de pruebas de concurrencia (H-5). Todavía no hay pantallas más allá de entrar y cerrar: la del consultor, que es la que conecta el aviso, llega con HU-06.4.
 > - **Tramo 2 (HU-03.1):** la primera tabla de la base, `organizacion`, con su regla de separación forzada, y la **comprobación de estructura**, que corre en cada cambio y falla si una tabla de negocio nace sin organización o sin su regla. Hasta el tramo 3 la regla no dejó ver nada a nadie, porque no existía la tabla de usuarios de la que sale la organización de quien consulta (D-100).
-> - **Lo que se construye para la entrega:** un recorte del MVP con 25 tickets en 11 tramos (`docs/trazabilidad/05-Tickets/Recorte-Entrega-20261130-v6.md`, decisiones D-73 a D-75, D-108 y D-114 en la versión 5, y D-118 y D-119 en la 6). Una persona entra con su cuenta, el consultor avisa su inicio con un toque y, al vencer el margen, cada supervisor recibe un correo con los suyos que no avisaron. Todo queda separado por organización y por rol, y desplegado. Meta interna: sábado 05/12/2026 (D-75). Entrega: miércoles 09/12/2026 (R-1).
+> - **Lo que se construye para la entrega:** un recorte del MVP con 25 tickets en 11 tramos (`docs/trazabilidad/05-Tickets/Recorte-Entrega-20261203-v7.md`, decisiones D-73 a D-75, D-108 y D-114 en la versión 5, D-118 y D-119 en la 6, y D-145 y D-147 en la 7). Una persona entra con su cuenta, el consultor avisa su inicio con un toque y, al vencer el margen, cada supervisor recibe un correo con los suyos que no avisaron. Todo queda separado por organización y por rol; no queda desplegado (D-145). Meta interna: sábado 05/12/2026 (D-75). Entrega: miércoles 09/12/2026 (R-1).
 > - **Cómo se trabaja:** cada tramo se construye en su propia rama y vuelve por un pull request dentro del fork, con su revisión adversarial guardada (D-90).
 > - **De dónde sale cada cosa:** `docs/trazabilidad/README.md` reúne el registro de decisiones (D-1 a D-148), el PRD, el backlog, los tickets y todas las revisiones. **Si este README y la especificación difieren, manda la especificación.**
 > - **Anonimización.** El proyecto es una herramienta interna real de dos empresas de consultoría. Los clientes aparecen como `Cliente A` … `Cliente I`, con alias estables, y las empresas como Proveedor A y Proveedor B. No se nombran personas, contratos ni códigos de proyecto reales (R-5, RNF-8). La única excepción es el autor del proyecto, en dos lugares: la ficha 0.1, porque la plantilla del curso lo pide (D-92), y los metadatos de cada commit (D-98). El historial conserva además el usuario de la máquina en las rutas de la primera versión de un pull request y de los informes de revisión de los tramos 4, 5, 6 y 8, como riesgo aceptado (D-97, ampliada el 02/12/2026). Desde el PRD v9 (30/11/2026) esto **está en RNF-8**: ya no es una decisión que manda sobre el requisito.
@@ -36,7 +36,9 @@ Herramienta interna para empresas de *staff augmentation* que asignan consultore
 
 ### **0.4. URL del proyecto:**
 
-**No habrá URL en esta entrega (D-145, 02/12/2026):** se demuestra con un video y la base local, y el despliegue queda para versiones futuras. Lo que sigue es lo que `H-4` pedía antes de esa decisión, y se ajusta con el recorte v7. La aplicación se despliega en el último tramo, con el ticket H-4, que comprueba **ocho cosas, desglosadas una por una en la sección 2 de los tickets v5**: que un correo de ejemplo llega a un buzón · que avisar toma menos de 5 segundos desde que el consultor abre la aplicación · que las pruebas P1, P2 y P5 de HU-01.6 se repiten contra el servicio gestionado · que la cookie de sesión llega con la marca de conexión cifrada, sin la cual H-4 no se cierra · que **los once casos de `sesion_abierta()` se repiten contra el servicio gestionado** (D-101) · el límite de intentos de entrada y **qué dirección ve el servicio** (riesgos aceptados de `openspec/specs/acceso/spec.md`, D-72) · que las cuentas de los datos de arranque no viajan tal cual · y qué orígenes acepta la aplicación desplegada (CORS).
+**No habrá URL en esta entrega (D-145, 02/12/2026):** se demuestra con un video de 2 a 3 minutos y la base local, y el despliegue queda para versiones futuras. `H-4`, en el tramo 10, conserva **dos comprobaciones, hechas en local y dichas así** (D-147): que avisar toma menos de 5 segundos desde que el consultor abre la aplicación, y que un correo de ejemplo llega al buzón de prueba. **No miden la red ni el servicio gestionado, ni prueban la entrega por un proveedor real.**
+
+**Lo que queda sin comprobar, como riesgo aceptado (D-145), y se hace antes de operar con datos reales:** las pruebas P1, P2 y P5 de HU-01.6 contra el servicio gestionado · la cookie de sesión con la marca de conexión cifrada · los once casos de `sesion_abierta()` (D-101) · el límite de intentos de entrada y qué dirección ve el servicio (D-72) · que las cuentas de los datos de arranque no viajen tal cual · los orígenes que acepta la aplicación (CORS) · el disparador programado de la ejecución recurrente · el desfase de relojes (D-139) · y los casos N9, P13, P3 y P10 de `tests/base/prueba-usuario.py` por la API. Son nueve, con su origen, en la sección 3 de `docs/trazabilidad/05-Tickets/Recorte-Entrega-20261203-v7.md`.
 
 ### 0.5. URL o archivo comprimido del repositorio
 
@@ -79,7 +81,7 @@ https://github.com/jgcarsonalbaez/AI4Devs-finalproject — fork del repositorio 
 | **Aviso de inicio** | Un botón, «Inicio de Actividades», con el cliente de la asignación que toca. Queda la hora en que el sistema recibe el toque, no la del teléfono (D-55). Un aviso por asignación y día, que no se edita ni se quita. Puntual o llegada tardía, con sus minutos | `openspec/specs/aviso-inicio/spec.md` |
 | **Reporte de no reportados** | Cada 5 minutos el sistema clasifica a quien no avisó al vencer el margen (60 minutos de inicio) y envía a cada supervisor **un solo correo** con los suyos. El correo lleva seis datos: fecha, nombre, cliente, hora comprometida, minutos de retraso y teléfono | `openspec/specs/no-reportados/spec.md` |
 
-**Lo que se difiere de la entrega**, con lo que lo cubre mientras tanto (recorte v6, sección 2). Diferido no es descartado: los ocho tickets siguen en el plan completo.
+**Lo que se difiere de la entrega**, con lo que lo cubre mientras tanto (recorte v7, sección 2). Diferido no es descartado: los ocho tickets siguen en el plan completo.
 
 | Ticket | Qué se difiere | Qué lo cubre mientras tanto |
 |---|---|---|
@@ -87,7 +89,7 @@ https://github.com/jgcarsonalbaez/AI4Devs-finalproject — fork del repositorio 
 | HU-02.3 | Pantalla de inicio según rol | El consultor llega a su pantalla de aviso; quien no tiene asignación ve un mensaje simple |
 | HU-07.6 | Bordes de la clasificación: dos asignaciones el mismo día, consultor desactivado, concurrencia | Los datos de demostración no traen esos casos. La regla del aviso posterior sí entra y se prueba en HU-06.3 y HU-07.1 |
 | HU-07.7 | Suplencia de la dirección cuando el supervisor está desactivado, y los escenarios de punta a punta del reintento del correo | No hay suplencia. Lo que no salió entra en el correo siguiente, porque el correo lleva lo que está sin notificar de las últimas 24 horas |
-| HU-07.8 | Escenarios de punta a punta del correo | La entrega del correo se comprueba a mano en el despliegue (H-4) |
+| HU-07.8 | Escenarios de punta a punta del correo | Que un correo de ejemplo llega se comprueba en local, contra el buzón de prueba (H-4, D-147) |
 | HU-10.1, HU-10.2 | Consulta por fecha en pantalla | El supervisor se entera por el correo |
 
 **Del MVP completo quedan para después** el registro de actividad, el período y su aprobación, la exportación a Excel, la anotación del motivo, el resumen final y las pantallas de consulta. Lo que salió del MVP y lo que lo cubre mientras tanto está en 27 filas, cada una con su decisión, en la sección 4 del PRD (`docs/trazabilidad/03-PRD/PRD-MVP-Controlador-de-Tiempo-20261130-v9.md`).
@@ -114,7 +116,7 @@ https://github.com/jgcarsonalbaez/AI4Devs-finalproject — fork del repositorio 
 
 1. Abre la aplicación. Con sesión vigente ya está dentro (HU-01.CA-6).
 2. Ve **un solo botón**, «Inicio de Actividades», y el cliente de la asignación que toca (HU-06.CA-1, CA-9).
-3. Lo toca. Ve la confirmación con la hora del aviso en la zona horaria del cliente (HU-06.CA-2, CA-12). Objetivo: **menos de 5 segundos** desde que abre la aplicación (HU-06.CA-14), que se comprueba por observación en el despliegue (H-4).
+3. Lo toca. Ve la confirmación con la hora del aviso en la zona horaria del cliente (HU-06.CA-2, CA-12). Objetivo: **menos de 5 segundos** desde que abre la aplicación (HU-06.CA-14), que se comprueba por observación en local (H-4, D-147).
 4. Si el aviso no llegó a registrarse, lo ve y puede reintentar; nunca ve una confirmación de un aviso que no existe (HU-06.CA-11).
 5. Si no tiene asignación pendiente, ve el motivo (HU-06.CA-8). Si hoy salió en el reporte, no ve nada que se lo diga (HU-06.CA-15, D-62).
 
@@ -217,7 +219,7 @@ Para volver a aplicar las migraciones desde cero, con la base ya levantada: `sup
 | `supervision.beta@example.com` | Beta | supervisor | supervisa la asignación de Beta |
 | `consultoria.beta@example.com` | Beta | consultor | una asignación |
 
-Esa contraseña está en claro en el repositorio a propósito: vale para la base local, que es desechable, y para la demostración. **En el despliegue (H-4) estas cuentas no pueden viajar tal cual.** Desde HU-07.1, al insertar cada una de esas dos organizaciones un disparador le crea además su **margen de 60 minutos** y su **intervalo de 5**, con la fecha de hoy de la organización: esas cuatro filas de `parametro` no las escribe el fichero de datos. Que los datos quedaron completos y que las cuentas de verdad entran lo comprueba:
+Esa contraseña está en claro en el repositorio a propósito: vale para la base local, que es desechable, y para la demostración. **En un despliegue, que esta entrega no tiene (D-145), estas cuentas no pueden viajar tal cual.** Desde HU-07.1, al insertar cada una de esas dos organizaciones un disparador le crea además su **margen de 60 minutos** y su **intervalo de 5**, con la fecha de hoy de la organización: esas cuatro filas de `parametro` no las escribe el fichero de datos. Que los datos quedaron completos y que las cuentas de verdad entran lo comprueba:
 
 ```bash
 python3 tests/base/prueba-datos-de-arranque.py
@@ -280,7 +282,7 @@ Hoy existe la aplicación base (H-2). Cada caja dice el ticket que la construye.
 - que la base pueda consultar si una sesión sigue abierta (HU-03.1);
 - que el disparador programado pueda llamar con un secreto guardado en su almacén (HU-07.3).
 
-**Sacrificios.** Depender de proveedores gestionados: lo atado es la autenticación, las reglas por fila y el disparador, no las migraciones. El servicio donde se despliega la aplicación y el servicio de correo no están elegidos todavía; se fijan en el despliegue (H-4).
+**Sacrificios.** Depender de proveedores gestionados: lo atado es la autenticación, las reglas por fila y el disparador, no las migraciones. El servicio donde se despliega la aplicación y el servicio de correo no están elegidos todavía; se fijan al desplegar, en versiones futuras (D-145). El correo sale por SMTP configurable, sin atarse a un proveedor (D-144).
 
 ### **2.2. Descripción de componentes principales:**
 
@@ -288,7 +290,7 @@ Hoy existe la aplicación base (H-2). Cada caja dice el ticket que la construye.
 |---|---|---|---|
 | **Aplicación web** | Next.js 15, React 19, TypeScript, Tailwind 4 (`package.json`) | Pantallas y operaciones del servidor. Una sola aplicación desplegada (R-3) | Existe la base (H-2) |
 | **Sesión** | Cookie de sesión que gestiona el cliente oficial del servicio de autenticación (D-23) | En cada petición y en un solo lugar: el servicio reconoce la sesión (D-76), el usuario está activo y no pasaron más de `sesion_dias` días (D-69). Rechaza la petición que cambia datos si no viene del propio sitio | HU-01.2 |
-| **Autorización** | Código del servidor | Qué puede cada rol, en un solo lugar. Lo ajeno responde como inexistente. La operación no permitida se corta antes de cualquier cambio, pero **el mensaje en español todavía no llega a la persona**: convertirlo en respuesta es HU-02.3, fuera del recorte v6 | HU-02.2, HU-03.2 |
+| **Autorización** | Código del servidor | Qué puede cada rol, en un solo lugar. Lo ajeno responde como inexistente. La operación no permitida se corta antes de cualquier cambio, pero **el mensaje en español todavía no llega a la persona**: convertirlo en respuesta es HU-02.3, fuera del recorte v7 | HU-02.2, HU-03.2 |
 | **Base de datos** | PostgreSQL en Supabase | Organización en toda tabla de negocio, reglas por fila forzadas, reglas por rol, operación de registro del aviso con su propio dueño, disparadores que impiden editar o quitar un aviso o un no reportado | HU-03.1, HU-01.1, HU-02.1, HU-06.1, HU-07.1 |
 | **Ejecución recurrente** | Operación interna de la aplicación, llamada por el disparador programado de Supabase con un secreto | Clasifica y envía; su respuesta trae conteos por organización, sin datos de personas | HU-07.3 |
 | **Canal de salida** | Interfaz con una sola implementación: el correo, solo texto sin formato | El proceso no sabe por dónde viaja el reporte | HU-07.4 |
@@ -354,15 +356,15 @@ La organización interna del código del servidor se decide en el primer ticket 
 flowchart TB
   DEV["Desarrollo local<br/>pnpm dev · base local en Docker"] -- "push de la rama del tramo · PR" --> GH["GitHub<br/>fork jgcarsonalbaez/AI4Devs-finalproject"]
   GH -- "en cada push y cada PR" --> CI["GitHub Actions<br/>guardarraíles · estilo · tipos · pruebas · compilación"]
-  GH -- "despliegue (H-4)" --> WEB["Aplicación Next.js<br/>servicio por elegir"]
-  GH -- "migraciones (H-4)" --> SB[("Supabase gestionado<br/>PostgreSQL · autenticación · disparador")]
+  GH -. "despliegue (versiones futuras, D-145)" .-> WEB["Aplicación Next.js<br/>servicio por elegir"]
+  GH -. "migraciones (versiones futuras, D-145)" .-> SB[("Supabase gestionado<br/>PostgreSQL · autenticación · disparador")]
   WEB --> SB
   SB -- "cada 5 minutos, con secreto" --> WEB
   WEB -- "correo" --> MAIL["Servicio de correo<br/>por elegir"]
 ```
 
 - **Integración continua (H-2), en verde en el fork.** Tres trabajos: los guardarraíles (pruebas del hook, del instalador, del verificador de referencias y del control de las guardias de integración, y el propio verificador sobre el repositorio), la aplicación (estilo, tipos, pruebas y compilación) y la base (migraciones, validaciones, comprobación de estructura, pruebas con datos y suites de integración). Una tarea termina cuando está en verde en el fork, no cuando el archivo quedó escrito (`CLAUDE.md`, sección 6).
-- **Despliegue (H-4), en el tramo 10.** Aplicación y base en servicios gestionados, con las ocho comprobaciones de la sección 0.4 (recorte v6, sección 3, y tickets v5, sección 2).
+- **Despliegue: no entra en esta entrega (D-145).** Aplicación y base en servicios gestionados quedan para versiones futuras, con las comprobaciones de la sección 0.4 (recorte v7, sección 3). En el diagrama, lo punteado es lo que no está hecho.
 - **Secretos** solo en las variables del servidor y en el almacén de secretos del disparador; nunca en el repositorio ni en el navegador (E-6). El hook `datos-que-no-salen` lo impide en el commit.
 - **Respaldo diario** (RNF-5): que el plan contratado lo incluya se comprueba al desplegar; no se da por hecho.
 
@@ -450,7 +452,7 @@ El paso de pruebas de la aplicación (`pnpm test`) corre las pruebas de `tests/u
 | **De integración, contra una base reiniciada** | Cada operación con su sesión y su organización; consultas directas a la base con cada rol | HU-06.3, HU-07.3, HU-07.4 |
 | **Estructura y permisos** | Comprobación de estructura en cada cambio; matriz rol por operación; separación con dos organizaciones en las dos capas | HU-03.1, HU-02.4, HU-03.3 |
 | **De punta a punta de la clasificación** | 08:59, 09:00, 09:02, sin aviso y caída, con reloj controlado | HU-07.5 |
-| **A mano, en el despliegue** | El correo llega a un buzón; avisar toma menos de 5 segundos; pruebas del servicio de autenticación contra el gestionado | H-4 |
+| **A mano, en local (D-147)** | El correo llega al buzón de prueba; avisar toma menos de 5 segundos | H-4 |
 
 **Pendiente de decidir:** D-26 prevé además una prueba de punta a punta de las pantallas, en el navegador, sobre el flujo recortado. Ningún ticket del recorte la tiene todavía.
 
@@ -604,7 +606,7 @@ Tres de las seis historias detalladas del backlog (`docs/trazabilidad/04-Backlog
 | HU-06.CA-5 | El instante exacto del vencimiento del margen cuenta como puntual: con inicio 08:00 y margen 60, un aviso a las 09:00 es puntual |
 | HU-06.CA-8 | Sin asignación pendiente no hay botón y se ve el motivo |
 | HU-06.CA-11 | Si el aviso no llega a registrarse, se ve y se puede reintentar; nunca una confirmación falsa |
-| HU-06.CA-14 | Menos de 5 segundos desde abrir la aplicación hasta la confirmación. **En parte:** se comprueba por observación en el despliegue (H-4) |
+| HU-06.CA-14 | Menos de 5 segundos desde abrir la aplicación hasta la confirmación. **En parte:** se comprueba por observación en local (H-4, D-147) |
 | HU-06.CA-15 | Quien salió en el reporte no ve nada que se lo diga |
 
 Entran los 15 criterios. **Fuera de esta historia:** verificar que de verdad empezó, porque el aviso es una declaración (RA-5); el recordatorio y la aplicación móvil (D-36); avisar por otra persona; horarios que cruzan la medianoche (D-41).
@@ -625,7 +627,7 @@ Ejemplo que usan los criterios: inicio 08:00, margen 60, intervalo 5. El margen 
 | HU-07.CA-8 | Solo los que él supervisa |
 | HU-07.CA-15 | El reporte queda generado con un retraso máximo de un intervalo. **En parte:** consultarlo en pantalla espera a HU-10. **Límite declarado (RNF-3, D-86):** el plazo lo cumple el momento de la detección; al intervalo se suman el retraso del disparador y lo que tarde la llamada en llegar a cada organización, sin tope. Queda anotado en la respuesta de la ejecución lo que tarda cada organización y la distancia de la llamada a su minuto de la rejilla; **el retraso del disparador mismo no se puede medir** —la ruta no recibe el instante programado—, y un retraso de un paso o más no se distingue (corregido el 01/12/2026, hallazgo 9 de la ronda 1 del tramo 8) |
 
-**Lo que no se comprueba en esta entrega** (recorte v6): HU-07.CA-12 (suplencia), CA-16, CA-18, CA-19 y CA-20 (bordes). HU-07.CA-10 entra en parte: entra la regla y no los escenarios de punta a punta. La fecha se suma a los cinco datos del correo porque un correo puede traer no reportados de dos días (excepción aprobada en D-84).
+**Lo que no se comprueba en esta entrega** (recorte v7): HU-07.CA-12 (suplencia), CA-16, CA-18, CA-19 y CA-20 (bordes). HU-07.CA-10 entra en parte: entra la regla y no los escenarios de punta a punta. La fecha se suma a los cinco datos del correo porque un correo puede traer no reportados de dos días (excepción aprobada en D-84).
 
 **Historia de Usuario 3 — HU-03 · Ninguna organización ve a otra**
 
@@ -668,7 +670,7 @@ HU-03.CA-5, CA-6 y CA-7 dependen de historias que no entran en esta entrega (HU-
 | **Criterios** | HU-06.CA-2, CA-3, CA-6, CA-7, CA-10, CA-13 |
 | **Depende de** | HU-06.2 (regla de la asignación pendiente), HU-02.2 (autorización) y HU-02.4 (matriz de permisos) |
 | **Especificación** | `openspec/specs/aviso-inicio/spec.md`, «Registrar el aviso», «Un aviso por asignación y día», «Puntual o llegada tardía», «El aviso no se edita ni se quita» |
-| **Ajuste del recorte** | La petición no dice de quién es; la asignación y el día que nombra solo se registran si son la que toca y el día en curso (recorte v6, sección 3). Además, la asignación y sus avisos se leen solo con el **rol** y no solo con el vínculo (D-118). La especificación precisa quién escribe: una operación de la base llamada con la sesión de la persona (decisión 25 de D-86) |
+| **Ajuste del recorte** | La petición no dice de quién es; la asignación y el día que nombra solo se registran si son la que toca y el día en curso (recorte v7, sección 3). Además, la asignación y sus avisos se leen solo con el **rol** y no solo con el vínculo (D-118). La especificación precisa quién escribe: una operación de la base llamada con la sesión de la persona (decisión 25 de D-86) |
 | **Definition of Done** | Exige sesión y filtra por organización y por rol · las entradas se validan · un error devuelve un mensaje propio, en español · pruebas de integración contra una base reiniciada · agrega su fila a la matriz rol por operación (HU-02.4), con un caso permitido y uno rechazado |
 
 **Ticket 3 · Frontend — HU-06.4**
@@ -682,11 +684,11 @@ HU-03.CA-5, CA-6 y CA-7 dependen de historias que no entran en esta entrega (HU-
 | **Especificación** | `openspec/specs/aviso-inicio/spec.md`, «Pantalla del consultor», «Motivo cuando no hay botón», «Cuál asignación toca» |
 | **Definition of Done** | Se usa bien desde el teléfono · textos en español · estados de carga, de error y de vacío a la vista · horas en la zona horaria del cliente de la asignación · la confirmación se muestra solo con la respuesta del servidor |
 
-**Los 25 tickets de la entrega, por tramo** (recorte v6, sección 4). Dentro de un tramo, ningún ticket depende de otro del mismo tramo.
+**Los 25 tickets de la entrega, por tramo** (recorte v7, sección 4). Dentro de un tramo, ningún ticket depende de otro del mismo tramo.
 
 | Tramo | Tickets | Qué queda funcionando | Estado |
 |---|---|---|---|
-| 0 | H-2, HU-01.6 | Integración continua en verde; el servicio de autenticación probado | ✅ Cerrado. HU-01.6 en local; lo del servicio gestionado se repite en H-4 |
+| 0 | H-2, HU-01.6 | Integración continua en verde; el servicio de autenticación probado | ✅ Cerrado. HU-01.6 en local; lo del servicio gestionado queda sin comprobar en esta entrega (D-145) |
 | 1 | H-1 | Especificación inicial refutada y aprobada | ✅ Cerrado (D-89) |
 | 2 | HU-03.1 | Organizaciones en la base y comprobación de estructura | ✅ Cerrado (pull request #2) |
 | 3 | HU-01.1, HU-03.2 | Usuarios; filtro por organización en el código | ✅ Cerrado (pull request #3) |
@@ -696,9 +698,9 @@ HU-03.CA-5, CA-6 y CA-7 dependen de historias que no entran en esta entrega (HU-
 | 7 | HU-02.4, HU-03.3, HU-07.2 | Permisos y separación probados; núcleo del reporte | ✅ Cerrado (pull request #8) |
 | 8 | HU-06.3, HU-07.3, H-5 | El aviso se registra —y solo lo ve quien conserva su rol (D-118)— y el reporte se genera; la red de pruebas de concurrencia y de limpieza, arreglada | ✅ Cerrado (pull request #9). Revisión adversarial cerrada tras tres rondas (D-135; respuestas en `docs/revisiones/`). Thibaut no vio las correcciones de la tercera. La pantalla que conecta el aviso es HU-06.4. |
 | 9 | HU-06.4, HU-07.4, HU-07.5 | El consultor avisa; sale el correo; clasificación probada de punta a punta | |
-| 10 | H-4, H-6 | Desplegado, con sus comprobaciones; la deuda del tramo 5 cerrada del todo | |
+| 10 | H-4, H-6 | El video y las dos comprobaciones en local (D-145, D-147); la deuda del tramo 5 cerrada del todo | |
 
-**Suma:** 2 + 1 + 1 + 2 + 2 + 3 + 3 + 3 + 3 + 3 + 2 = 25. Tallas: 7 S y 18 M, unas 86 horas de construcción, sin contar la revisión de cada tramo (recorte v6, sección 5). En el plan completo `H-6` figura en el tramo 8 porque ese documento ordena por dependencias; aquí baja al 10 por decisión (D-119).
+**Suma:** 2 + 1 + 1 + 2 + 2 + 3 + 3 + 3 + 3 + 3 + 2 = 25. Tallas: 7 S y 18 M, unas 86 horas de construcción, sin contar la revisión de cada tramo (recorte v7, sección 5). En el plan completo `H-6` figura en el tramo 8 porque ese documento ordena por dependencias; aquí baja al 10 por decisión (D-119).
 
 ---
 

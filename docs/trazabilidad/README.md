@@ -16,7 +16,7 @@ como fueron escritas.
 | 2 · Alcance | `02-Alcance/` | `02-Alcance/Propuesta MVP Controlador de Tiempo-20260910-v2.html` | La primera propuesta de MVP (septiembre de 2026) |
 | 3 · PRD | `03-PRD/` | `03-PRD/PRD-MVP-Controlador-de-Tiempo-20261130-v9.md` | El documento de producto: requisitos (RF, RNF), restricciones (R) y riesgos aceptados (RA) |
 | 4 · Backlog | `04-Backlog/` | `04-Backlog/Backlog-MVP-Controlador-de-Tiempo-20261118-v5.md` | Historias con criterios de aceptación |
-| 5 · Tickets | `05-Tickets/` | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261130-v6.md` y `05-Tickets/Recorte-Entrega-20261130-v6.md` | El plan completo (33 tickets en 12 tramos) y el recorte para la entrega (25 tickets en 11 tramos). La v5 añadió H-4 y H-5 y cruzó los criterios contra el recorte; la **v6** parte H-5 en `H-5` y `H-6` (D-119) y mete D-118 en HU-06.3 |
+| 5 · Tickets | `05-Tickets/` | `05-Tickets/Tickets-MVP-Controlador-de-Tiempo-20261130-v6.md` y `05-Tickets/Recorte-Entrega-20261203-v7.md` | El plan completo (33 tickets en 12 tramos) y el recorte para la entrega (25 tickets en 11 tramos). La v5 añadió H-4 y H-5 y cruzó los criterios contra el recorte; la **v6** parte H-5 en `H-5` y `H-6` (D-119) y mete D-118 en HU-06.3. El **recorte v7** cambia qué es `H-4`: de despliegue a demostración en local (D-145, D-147); los tickets se quedan en la v6, y en ese punto manda el recorte |
 | 6 · Especificación | `06-Spec-viva/` | La especificación vive en `openspec/specs/`; aquí están sus siete rondas de revisión y la prueba de HU-01.6 | Las rondas que la refutaron antes de aprobarla (D-89) |
 | 7 · Repositorio | `07-Repositorio/` | El harness vive en `.claude/`, `scripts/` y `tests/`; aquí están sus revisiones | Las rondas que refutaron el harness y el README v2 |
 
@@ -61,9 +61,9 @@ si:
 
 ## Qué cambió frente al original
 
-De los **84** archivos, **48** son copia exacta de su origen, **28** están neutralizados, **1** es
-derivado y **7 se escribieron aquí**. La columna «Estado» de la tabla dice cuál es cuál, y la suma
-se comprueba contándola: 48 + 28 + 1 + 7 = 84.
+De los **85** archivos, **48** son copia exacta de su origen, **28** están neutralizados, **1** es
+derivado y **8 se escribieron aquí**. La columna «Estado» de la tabla dice cuál es cuál, y la suma
+se comprueba contándola: 48 + 28 + 1 + 8 = 85.
 
 > **Corrección del 30/11/2026, y es del propio índice.** El **recorte v5** estaba marcado «idéntica»
 > y **no existe en el espacio de trabajo privado**, que llega hasta la v4: comprobado ese día
@@ -74,7 +74,7 @@ se comprueba contándola: 48 + 28 + 1 + 7 = 84.
 
 - **«Escrita en el repositorio»** es un estado nuevo del 30/11/2026, y dice justo lo que parece: el
   archivo **no viene del espacio de trabajo privado**, se redactó en el repositorio. Son el PRD v9,
-  los tickets v5 y v6, los recortes v5 y v6, y las **dos** versiones del cruce del recorte: la que
+  los tickets v5 y v6, los recortes v5, v6 y v7, y las **dos** versiones del cruce del recorte: la que
   verificó los tickets v5 y la v6, que es la que entiende `H-6`. Se marca así en vez de
   «idéntica» porque «idéntica» afirma
   que coincide con un origen, y aquí no hay tal origen: ponerlo sería afirmar una identidad
@@ -141,6 +141,7 @@ seguimiento diario de trabajo. El avance del día se ve en los commits y en los 
 | `05-Tickets/Recorte-Entrega-20261119-v4.md` | `05-Tickets/Recorte-Entrega-20261119-v4.md` | `c6d68d085af4` | idéntica |
 | `05-Tickets/Recorte-Entrega-20261129-v5.md` | `05-Tickets/Recorte-Entrega-20261129-v5.md` | `46f1de744080` | **escrita en el repositorio** |
 | `05-Tickets/Recorte-Entrega-20261130-v6.md` | `05-Tickets/Recorte-Entrega-20261130-v6.md` | `c6ef95e32aa3` | **escrita en el repositorio** |
+| `05-Tickets/Recorte-Entrega-20261203-v7.md` | `05-Tickets/Recorte-Entrega-20261203-v7.md` | `add8db4304cf` | **escrita en el repositorio** |
 | `05-Tickets/Respuesta-Revision-Thibaut-Tickets-v1-20261118-ronda1.md` | `05-Tickets/Respuesta-Revision-Thibaut-Tickets-v1-20261118-ronda1.md` | `3632bc921fd2` | idéntica |
 | `05-Tickets/Respuesta-Revision-Thibaut-Tickets-v2-20261118-ronda2.md` | `05-Tickets/Respuesta-Revision-Thibaut-Tickets-v2-20261118-ronda2.md` | `06f28c558c04` | idéntica |
 | `05-Tickets/Respuesta-Revision-Thibaut-Tickets-v3-20261118-ronda3.md` | `05-Tickets/Respuesta-Revision-Thibaut-Tickets-v3-20261118-ronda3.md` | `ab9576f7ef06` | idéntica |

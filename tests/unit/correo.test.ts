@@ -240,7 +240,9 @@ describe("las operaciones del correo en el módulo de datos", () => {
 
 describe("la ejecución envía y marca", () => {
   const correr = (cliente: ClienteDeOperaciones, canal: { enviar(c: Correo): Promise<void> }) =>
-    ejecutar(cliente, AHORA, { canal, instanteDeAceptacion: () => ACEPTADO });
+    // El reloj de la medición va fijo: con el real, los decimales de la duración
+    // traían a veces el «6000» que N13 busca, y fallaba al azar (02/12/2026).
+    ejecutar(cliente, AHORA, { canal, instanteDeAceptacion: () => ACEPTADO, reloj: { ahoraEnMs: () => 0 } });
 
   beforeEach(() => { vi.spyOn(console, "error").mockImplementation(() => {}); });
   afterEach(() => { vi.restoreAllMocks(); });

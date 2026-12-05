@@ -283,8 +283,10 @@ $bloque$;
 -- 3. Los seis usuarios. `usuario.id` ES el identificador de la cuenta en el
 --    servicio, y la base comprueba que el correo sea el de esa cuenta
 --    (D-66, D-103): por eso este bloque va después del 2.
---    Los nombres no son de personas: nombran el papel, para que estos datos
---    no parezcan un registro real de nadie.
+--    Los nombres son de personas inventadas (D-157): el correo al supervisor
+--    muestra el nombre de quien no avisó, y un nombre de cargo ahí parecía el
+--    de la empresa. Son nombres de relleno a propósito, para que estos datos no
+--    parezcan un registro real de nadie; el papel lo dice el correo de la cuenta.
 -- ------------------------------------------------------------
 DO $bloque$
 DECLARE
@@ -293,17 +295,17 @@ BEGIN
   BEGIN
     INSERT INTO public.usuario (id, organizacion_id, nombre, correo, telefono, activo) VALUES
       ('a0000000-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111',
-       'Dirección Alfa', 'direccion.alfa@example.com', '+507-0000-0001', true),
+       'Mengana Díaz', 'direccion.alfa@example.com', '+507-0000-0001', true),
       ('a0000000-0000-4000-8000-000000000002', '11111111-1111-4111-8111-111111111111',
-       'Supervisión Alfa', 'supervision.alfa@example.com', '+507-0000-0002', true),
+       'Mengano Pérez', 'supervision.alfa@example.com', '+507-0000-0002', true),
       ('a0000000-0000-4000-8000-000000000003', '11111111-1111-4111-8111-111111111111',
-       'Supervisión Alfa con asignación', 'supervision.con.asignacion.alfa@example.com', '+507-0000-0003', true),
+       'Zutana Gómez', 'supervision.con.asignacion.alfa@example.com', '+507-0000-0003', true),
       ('a0000000-0000-4000-8000-000000000004', '11111111-1111-4111-8111-111111111111',
-       'Consultoría Alfa', 'consultoria.alfa@example.com', '+507-0000-0004', true),
+       'Sisebuto Gómez', 'consultoria.alfa@example.com', '+507-0000-0004', true),
       ('b0000000-0000-4000-8000-000000000001', '22222222-2222-4222-8222-222222222222',
-       'Supervisión Beta', 'supervision.beta@example.com', '+507-0000-0005', true),
+       'Perengano Ruiz', 'supervision.beta@example.com', '+507-0000-0005', true),
       ('b0000000-0000-4000-8000-000000000002', '22222222-2222-4222-8222-222222222222',
-       'Consultoría Beta', 'consultoria.beta@example.com', '+507-0000-0006', true);
+       'Fulano de Tal', 'consultoria.beta@example.com', '+507-0000-0006', true);
   EXCEPTION WHEN OTHERS THEN
     RAISE EXCEPTION 'ERROR: no se pudieron crear los 6 usuarios de arranque. Motivo del motor: % (código %).',
       SQLERRM, SQLSTATE;
@@ -401,12 +403,12 @@ $bloque$;
 -- 6. Las cuatro asignaciones. Todas empiezan en el pasado y NO terminan
 --    (`fin` nulo), así que están vigentes cualquier día en que se levante la
 --    base: el escenario no depende de la fecha de hoy.
---      · Consultoría Alfa tiene DOS, en clientes distintos y en horarios que
---        no se solapan (08:00-12:00 y 13:00-17:00): una persona no puede
---        estar en dos sitios a la vez.
---      · Supervisión Alfa con asignación tiene la suya, y la supervisa
---        Supervisión Alfa: la base exige que el supervisor no sea el
---        consultor de la misma asignación.
+--      · `consultoria.alfa` (Sisebuto Gómez) tiene DOS, en clientes distintos
+--        y en horarios que no se solapan (08:00-12:00 y 13:00-17:00): una
+--        persona no puede estar en dos sitios a la vez.
+--      · `supervision.con.asignacion.alfa` (Zutana Gómez) tiene la suya, y la
+--        supervisa `supervision.alfa` (Mengano Pérez): la base exige que el
+--        supervisor no sea el consultor de la misma asignación.
 --      · Beta tiene la suya, que es la que deja ver la separación entre
 --        organizaciones con datos a los dos lados.
 -- ------------------------------------------------------------

@@ -299,7 +299,7 @@ BEGIN
       ('a0000000-0000-4000-8000-000000000002', '11111111-1111-4111-8111-111111111111',
        'Mengano Pérez', 'supervision.alfa@example.com', '+507-0000-0002', true),
       ('a0000000-0000-4000-8000-000000000003', '11111111-1111-4111-8111-111111111111',
-       'Zutana Gómez', 'supervision.con.asignacion.alfa@example.com', '+507-0000-0003', true),
+       'Zutana Escobilla', 'supervision.con.asignacion.alfa@example.com', '+507-0000-0003', true),
       ('a0000000-0000-4000-8000-000000000004', '11111111-1111-4111-8111-111111111111',
        'Sisebuto Gómez', 'consultoria.alfa@example.com', '+507-0000-0004', true),
       ('b0000000-0000-4000-8000-000000000001', '22222222-2222-4222-8222-222222222222',
@@ -406,7 +406,7 @@ $bloque$;
 --      · `consultoria.alfa` (Sisebuto Gómez) tiene DOS, en clientes distintos
 --        y en horarios que no se solapan (08:00-12:00 y 13:00-17:00): una
 --        persona no puede estar en dos sitios a la vez.
---      · `supervision.con.asignacion.alfa` (Zutana Gómez) tiene la suya, y la
+--      · `supervision.con.asignacion.alfa` (Zutana Escobilla) tiene la suya, y la
 --        supervisa `supervision.alfa` (Mengano Pérez): la base exige que el
 --        supervisor no sea el consultor de la misma asignación.
 --      · Beta tiene la suya, que es la que deja ver la separación entre

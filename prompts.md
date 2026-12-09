@@ -5,7 +5,7 @@ Puedes añadir adicionalmente la conversación completa como link o archivo adju
 >
 > **Regla del proyecto:** el agente propone, la Dirección decide. Cada decisión registrada lleva su fundamento; las superadas se tachan, no se borran.
 >
-> **Actualización del jueves 19/11/2026.** Las secciones 1 a 7 son las de la entrega 1 y citan las decisiones de entonces (D-1 a D-17). Desde noviembre el trabajo se registra en la sección 8, pieza por pieza. **Todo lo que este archivo cita se puede comprobar en el repositorio:** el registro de decisiones (hoy D-1 a D-154) está en `docs/trazabilidad/01-Discovery/discovery-controlador-tiempo.md`, y cada paso del método —PRD, backlog, tickets, especificación— está en `docs/trazabilidad/` con sus revisiones. Las revisiones adversariales las hace un modelo de otro proveedor, distinto del que redacta; el modelo exacto de cada una está en su cabecera.
+> **Actualización del jueves 19/11/2026.** Las secciones 1 a 7 son las de la entrega 1 y citan las decisiones de entonces (D-1 a D-17). Desde noviembre el trabajo se registra en la sección 8, pieza por pieza. **Todo lo que este archivo cita se puede comprobar en el repositorio:** el registro de decisiones (hoy D-1 a D-158) está en `docs/trazabilidad/01-Discovery/discovery-controlador-tiempo.md`, y cada paso del método —PRD, backlog, tickets, especificación— está en `docs/trazabilidad/` con sus revisiones. Las revisiones adversariales las hace un modelo de otro proveedor, distinto del que redacta; el modelo exacto de cada una está en su cabecera.
 
 ## Índice
 
@@ -937,6 +937,79 @@ Sí, corrígelo
 ```
 
 *Qué cambió:* **D-154**. Al llegar a 1.000 asignaciones, esa organización sale como fallo y las demás siguen. Los dos casos se vieron primero en rojo: la organización salía «procesada».
+
+**H-6 · La deuda de texto del tramo 5 (tramo 10, 03/12/2026)**
+
+```text
+Ticket H-6: La parte que es texto y un número: los hallazgos 6 (la especificación dice 62 casos
+y son 74), 7 (scripts/referencias.txt afirma «desde el tramo 5» y es falso), 9 (el comentario del
+SQL explica el mecanismo por un orden que PostgreSQL no garantiza, cuando lo que lo hace correcto
+es que FALSE AND … es FALSE) y 10 (el JSDoc de cerrar quedó colgado del tipo nuevo), más el
+candidato 9, la carrera de medianoche de P25. Y lo de D-142: el número que imprime P4 de
+tests/base/prueba-matriz-permisos.py se calcula de las tablas y las operaciones, y se ponen al
+día los textos vivos que dicen «24» o «72».
+```
+
+*De dónde sale el texto:* los tickets de H-4 y H-6 se citan del recorte v7 (`docs/trazabilidad/05-Tickets/Recorte-Entrega-20261203-v7.md`), que aplicó D-145 y D-147 y rehízo la fila de H-4: hasta la v6, H-4 era el despliegue.
+
+*Lo que se hizo:* P4 de `tests/base/prueba-matriz-permisos.py` calcula ahora su total, y con el control roto en una sentencia da 26 de 27 en rojo. La especificación de `acceso` pasa de 62 casos a los **78** que hay.
+
+*Lo que no se hizo como pedía el ticket:* el hallazgo 9 está en los comentarios de una migración ya subida, y esas no se editan. **D-155** lo corrige en la especificación de `acceso`, y la migración queda intacta.
+
+**H-4 · La demostración: el video, sobre la base local (tramo 10, 03/12 a 09/12/2026)**
+
+```text
+Ticket H-4: La demostración de la entrega: un video de 2 a 3 minutos sobre la base local, y dos
+comprobaciones hechas en local y dichas así: avisar toma menos de 5 segundos desde que el
+consultor abre la aplicación, con sesión vigente (H-4.2, HU-06.CA-14) · un correo de ejemplo
+llega al buzón de prueba (H-4.1).
+```
+
+*Lo que el video obligó a decidir:* el guion se revisó escena por escena contra el código, y dejó dos decisiones. **D-156** lleva a versiones futuras un correo diario al supervisor, aunque nadie haya faltado. **D-157** da nombres de personas inventadas a las seis cuentas de arranque, que se llamaban por su rol.
+
+*El reloj:* las horas de la semilla son fijas y el servidor toma la hora real, así que cada toma tenía su ventana. La de las 07:50 ya había pasado.
+
+```text
+Procede con los cambios para hacerlo ahora
+```
+
+*Qué hizo el agente:* pasó las organizaciones y los clientes a otro huso horario, **solo en la base local**, con un script con mensajes propios y validación 1 a 1, que se detiene si ya hay avisos. El repositorio no cambió.
+
+```text
+Variante Zutana, la revisión Alfa queda como contingencia
+```
+
+*Qué decidió la Dirección:* que el correo de Alfa mostrara a una persona que falta y que después avisa tarde, en lugar de a una que no avisa en todo el día. La especificación lo respalda: se acepta un aviso después del reporte, y lo ya notificado no se repite.
+
+*H-4.1:* el correo llegó al buzón de prueba local el 07/12/2026, y se ve en el video.
+
+*H-4.2, medido cuadro a cuadro sobre la toma del consultor* (60 cuadros por segundo, ±17 ms): la aplicación tarda **0,57 s** en mostrar la pantalla con el botón después de entrar, y **0,12 s** desde el toque hasta la confirmación. Entre la pantalla y la confirmación pasan **6,6 s**, porque la toma esperó 6,5 s antes de tocar, al ritmo de la voz. La Dirección decidió publicar las dos cifras y no una sola. *Su límite:* el criterio cuenta el tiempo de la persona, y la toma no mide el de una persona en uso real.
+
+**Tramo 10 · Las dos rondas de la revisión adversarial y D-158 (08/12 y 09/12/2026)**
+
+```text
+No estoy cerca de la máquina, puedes ejecutar a Thibaut?
+```
+
+*Lo que volvió en la ronda 1:* **7 hallazgos**, 1 alto y 6 medios, sobre las correcciones del tramo 9 y el tramo 10. Cinco nacen de nuestras correcciones. Antes de corregir, el agente comprobó las cuatro sospechas en el código y en la base: dos se confirmaron y dos se descartaron.
+
+```text
+Corrige los 7 hallazgos
+```
+
+*Lo que no se podía corregir en una ronda:* la matriz de permisos no tiene un caso por cada operación y cada situación, y la especificación no lo declaraba.
+
+```text
+Riesgo aceptado
+```
+
+*Qué decidió la Dirección:* **D-158**. Queda escrito en la especificación de `acceso` y en el readme, y la tabla de celdas generada del catálogo pasa a característica futura.
+
+*La ronda 2, corta:* **7 hallazgos**, 3 altos, y 6 de 7 nacieron de las correcciones. El que más enseñó: D-158 daba por medido que solo la ejecución recurrente usa la credencial del sistema, y nada lo vigilaba. Ahora lo vigila **N16**, que exige la lista exacta de archivos que la tocan. La revisión interna encontró que N16 no veía algunas formas de importar. Se corrigió, y N16 comprueba ahora que cada uno de sus patrones reconozca al menos uno de los archivos esperados; se vio en rojo con un patrón roto.
+
+*Cómo se cerró:* sin ronda 3, por el nivel de lo que dejó la revisión interna, que no pasó de MEDIO. Las correcciones de la ronda 2 no las vio Thibaut.
+
+*Lo que se torció en la integración continua:* los dos primeros intentos fallaron porque el puerto 54322 ya estaba ocupado en la máquina de GitHub. El tercero pasó en verde, sin cambiar el código ni la configuración.
 
 ---
 

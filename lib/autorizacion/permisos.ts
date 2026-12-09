@@ -426,8 +426,11 @@ export function rutaDeArchivo(relativo: string): string | null {
  * las celdas no cierran el hueco del descubrimiento —aquí se decía que sí—.
  *
  * Lo que respalda son LAS REGLAS POR ROL DE LA BASE **cuando la acción actúa
- * con la sesión de la persona**, que es como actúan todas las construidas: ahí
- * la regla corta sin necesidad de descubrir la acción. **Y NO RESPALDAN NADA
+ * con la sesión de la persona**, que es como actúan todas las construidas que
+ * exigen sesión: ahí la regla corta sin necesidad de descubrir la acción. (Decía
+ * «todas las construidas»; la entrada no exige sesión y la ejecución recurrente
+ * usa la credencial del sistema. Precisado el 09/12/2026, revisión interna de la
+ * ronda 2 del tramo 10.) **Y NO RESPALDAN NADA
  * frente a la credencial del sistema**, que lleva `rolbypassrls` y por
  * definición se salta las reglas de fila: una acción no descubierta que la
  * usara no la corta ninguna regla. Hoy eso no puede ocurrir por otra razón —la

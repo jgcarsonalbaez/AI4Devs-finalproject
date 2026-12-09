@@ -972,7 +972,7 @@ export async function registrarAviso(
 // ============================================================
 
 /**
- * El tope de filas de la API (`max_rows` en supabase/config.toml). Una respuesta
+ * El tope de filas de la API (`max_rows` de la sección [api] de supabase/config.toml). Una respuesta
  * con ese número de filas puede venir cortada y la API no lo dice. Los dos números
  * tienen que ser el mismo: con un `max_rows` menor, una lista cortada quedaría por
  * debajo de este tope y pasaría por completa. Lo fija N26 de

@@ -290,7 +290,16 @@ describe("matriz de permisos, parte de operaciones: ninguna ruta ni acción se s
   const rutasDelCodigo = delApp
     .map(({ rel }) => rutaDeArchivo(rel))
     .filter((r): r is string => r !== null);
-  const accionesDelCodigo = delApp.flatMap(({ texto }) => accionesDelServidor(texto));
+  // Cada acción con SU ARCHIVO, y el cruce por el par. Antes se cruzaba solo por
+  // el nombre: una acción nueva en otro archivo, con el nombre de una ya
+  // catalogada y sin pasar por la autorización, pasaba N10 y P10 con la fila de
+  // la otra, y N11 miraba el archivo de esa fila. Hallazgo 2 de la ronda 2 del
+  // tramo 10; visto el 09/12/2026 con una homónima temporal en `app/page.tsx`:
+  // 32 de 32 en verde antes, N10 en rojo nombrándola después.
+  const accionesDelCodigo = delApp.flatMap(({ rel, texto }) =>
+    accionesDelServidor(texto).map((accion) => ({ archivo: `app/${rel}`, accion })),
+  );
+  const nombrar = (a: { archivo: string; accion: string }) => `${a.archivo} · ${a.accion}`;
 
   const construidas = OPERACIONES.filter((o) => o.construida);
 
@@ -314,9 +323,9 @@ describe("matriz de permisos, parte de operaciones: ninguna ruta ni acción se s
 
   it("N10 toda acción del servidor tiene su fila en el catálogo", () => {
     const sinFila = accionesDelCodigo.filter(
-      (a) => !construidas.some((o) => o.clase === "accion" && o.accion === a),
+      (a) => !construidas.some((o) => o.clase === "accion" && o.accion === a.accion && o.archivo === a.archivo),
     );
-    expect(sinFila).toEqual([]);
+    expect(sinFila.map(nombrar)).toEqual([]);
     expect(accionesDelCodigo.length).toBeGreaterThanOrEqual(2);
   });
 
@@ -332,7 +341,9 @@ describe("matriz de permisos, parte de operaciones: ninguna ruta ni acción se s
     // de los dos lados afirma más de lo que comprueba.
     const huerfanas = construidas.filter((o) => {
       if (o.ruta !== undefined) return !rutasDelCodigo.includes(o.ruta);
-      if (o.accion !== undefined) return !accionesDelCodigo.includes(o.accion);
+      if (o.accion !== undefined) {
+        return !accionesDelCodigo.some((a) => a.accion === o.accion && a.archivo === o.archivo);
+      }
       // Ni ruta ni acción: no hay nada en el código con que cruzarla, así que
       // no se puede decir que exista. Se cuenta como huérfana en vez de
       // pasarla por alto — un cruce que calla lo que no sabe comprobar es el
@@ -426,6 +437,67 @@ describe("matriz de permisos, parte de operaciones: ninguna ruta ni acción se s
     // vacía de arriba y este caso pasaría sin mirar nada.
     expect(accionesDelServidor(leer("app/entrar/acciones.ts")).sort())
       .toEqual(["accionDeCerrar", "accionDeEntrar"]);
+  });
+
+  it("N16 la credencial del sistema solo la tocan los tres archivos de la ejecución recurrente", () => {
+    // D-158 cuenta como cobertura que las operaciones de una persona actúan con
+    // su sesión, y que la credencial del sistema —que salta las reglas por fila—
+    // solo la usa la ejecución recurrente. Eso estaba buscado a mano y nada lo
+    // vigilaba: un helper o una acción que empezara a construir ese cliente
+    // dejaba todo en verde. Hallazgo 3 de la ronda 2 del tramo 10; visto fallar
+    // el 09/12/2026 con una importación temporal en la acción de avisar.
+    //
+    // Qué cuenta como tocarla: nombrar la variable de entorno de la clave,
+    // importar por CUALQUIER RUTA —alias, relativa, con extensión— los dos
+    // módulos que la leen y la usan, importar algo del paquete con que se crea
+    // ese cliente (`@supabase/supabase-js`, también con otro nombre; el de la
+    // sesión viene de `@supabase/ssr`), o llamar a `createClient`. Un archivo
+    // que solo importara un tipo de ese paquete también saldría: es el lado
+    // seguro. Se recorre todo el código de la raíz, menos las pruebas, que la
+    // tocan a propósito.
+    // Corregido el mismo 09/12/2026 por la revisión interna de la ronda 2: el
+    // patrón de importación solo veía el alias `@/lib/no-reportado/` y `./`, y
+    // una importación relativa desde otra carpeta, o `createClient` importado
+    // con otro nombre, dejaban N16 en verde (los dos vistos así, y en rojo
+    // después).
+    // LÍMITE: es una búsqueda en el texto, como N15. No ve un nombre de variable
+    // armado en tiempo de ejecución ni una clave secreta pasada por otra
+    // variable; lo segundo lo corta también el arranque, que rechaza una clave
+    // secreta donde va la pública (`lib/sesion/entorno.ts`).
+    const TOCA = [
+      /CT_SERVICIO_CLAVE_SISTEMA/,
+      /["'`][^"'`\n]*\b(?:cliente|entorno)-del-sistema(?:\.[cm]?[jt]sx?)?["'`]/,
+      /["'`]@supabase\/supabase-js["'`]/,
+      /\bcreateClient\s*\(/,
+    ];
+    const SALTAR_SIEMPRE = ["node_modules", ".next", ".git", ".vercel"];
+    const tocan: string[] = [];
+    function recorrer(dir: string): void {
+      for (const nombre of readdirSync(dir)) {
+        if (SALTAR_SIEMPRE.includes(nombre)) continue;
+        if (dir === RAIZ && nombre === "tests") continue;
+        const ruta = join(dir, nombre);
+        if (statSync(ruta).isDirectory()) recorrer(ruta);
+        else if (/\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/.test(ruta)) {
+          const texto = readFileSync(ruta, "utf8");
+          if (TOCA.some((r) => r.test(texto))) tocan.push(relative(RAIZ, ruta).split(sep).join("/"));
+        }
+      }
+    }
+    recorrer(RAIZ);
+    // La lista exacta, no un «al menos».
+    const ESPERADOS = [
+      "app/api/ejecucion/no-reportados/route.ts",
+      "lib/no-reportado/cliente-del-sistema.ts",
+      "lib/no-reportado/entorno-del-sistema.ts",
+    ];
+    expect(tocan.sort()).toEqual(ESPERADOS);
+    // Y el control del detector, PATRÓN POR PATRÓN: que aparezcan los tres
+    // archivos no lo prueba, porque cada uno sale por más de un patrón y uno
+    // ciego quedaría tapado por otro (revisión interna de la ronda 2). Cada
+    // patrón tiene que reconocer al menos uno de los esperados.
+    const ciegos = TOCA.filter((r) => !ESPERADOS.some((a) => r.test(leer(a)))).map(String);
+    expect(ciegos, "patrones de N16 que no reconocen ninguno de los archivos esperados").toEqual([]);
   });
 
   function leer(archivo: string): string {

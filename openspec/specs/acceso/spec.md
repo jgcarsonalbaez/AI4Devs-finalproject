@@ -1205,7 +1205,9 @@ que cierra el hueco de verdad es la parte de celdas de esta misma matriz, en HU-
 más de lo que las celdas hacen: **una operación que nadie descubre no genera ninguna celda**, así
 que las celdas no pueden cerrar el hueco del descubrimiento. Lo que respalda ese hueco son **las
 reglas por rol de la base cuando la acción actúa con la sesión de la persona**, que es como actúan
-todas las construidas: ahí la regla corta sin necesidad de descubrir la acción. Y lo vigila N15.
+todas las construidas que exigen sesión: ahí la regla corta sin necesidad de descubrir la acción.
+*(Precisado el 09/12/2026, revisión interna de la ronda 2 del tramo 10: decía «todas las
+construidas», y la entrada no exige sesión y la ejecución recurrente usa la credencial del sistema.)* Y lo vigila N15.
 Hallazgo 2 de la corrida 1 y 3 de la corrida 2, en las dos.
 
 **Y lo que ese respaldo NO cubre, dicho porque la primera redacción de esta corrección lo callaba:**
@@ -1221,9 +1223,14 @@ familia que esta ronda estaba castigando.*
 primer párrafo de este requisito pide, en cada celda de operación × situación, un caso permitido o
 uno rechazado, y la batería de operaciones **no recorre las celdas**. Prueba que cada operación
 tenga su fila y pase por el lugar de autorización, y prueba la decisión por piezas, con un caso que
-pasa y uno que se rechaza en cada una. Medido ese día en el catálogo: de siete operaciones, tres son
-las excepciones y tres más permiten a cualquier rol con sesión sin actuar sobre un dato; la única
-que depende del rol y del alcance es «registrar el aviso». Lo que no se cubre es que dos piezas
+pasa y uno que se rechaza en cada una. Medido ese día en el catálogo: de siete operaciones, tres no pasan por
+la autorización —las dos excepciones, la entrada con dos filas—. De las cuatro que sí pasan, la raíz
+no exige sesión y solo desvía al inicio; «ver el inicio» y «cerrar la sesión» exigen sesión con
+cualquier rol y tienen alcance «ninguno», que quiere decir que la decisión no mira un dato, no que no
+lean ninguno —lo que «ver el inicio» lee lo filtran las reglas de la base—; y la única que depende
+del rol y del alcance es «registrar el aviso». *(Precisado el mismo 09/12/2026 por los hallazgos 3 y
+4 de la ronda 2 de Thibaut sobre el tramo 10: decía «tres más permiten a cualquier rol con sesión sin
+actuar sobre un dato», y la raíz no exige sesión.)* Lo que no se cubre es que dos piezas
 correctas se combinen en un permiso equivocado en una celda concreta. Lo que lo cubre mientras
 tanto, y la característica futura, en «Riesgos aceptados». Lo vio una sospecha de la respuesta a la
 ronda 1 de Thibaut sobre el tramo 10, al corregir el hallazgo 6: hasta ese día ni este requisito ni
@@ -1265,4 +1272,4 @@ el `readme.md` lo decían.
 | Si la credencial del sistema cambia el correo de una cuenta en el servicio y no reescribe el usuario, `usuario.correo` queda viejo y la base no lo detecta | D-87, acotado por D-103 | Los correos no se cambian: solo un error de captura, excepcional y una sola vez, y lo corrige la credencial del sistema. La persona no puede cambiar el suyo: la base rechaza la solicitud (D-103; `tests/base/prueba-usuario.py`, caso N9). El sistema no ofrece cambiar el correo, y la base comprueba la coincidencia cada vez que se escribe el usuario |
 | El momento de entrada que usa «Sesión vigente» es un campo del pase que la documentación del servicio no describe; una actualización del servicio podría cambiarlo | D-85 | La prueba P5 lo comprobó en local; en el servicio gestionado se repite al desplegar, fuera de esta entrega (D-145); si el campo falta, la sesión se trata como vencida, nunca como vigente |
 | `sesion_abierta()` mira la hora del inicio de cada consulta: una consulta que empezó antes del fin fijado de la sesión conserva su respuesta hasta terminar | D-102 | La siguiente consulta ya mira la hora nueva (casos N32 y P7 de `tests/base/prueba-acceso-organizacion.py`), y una consulta por la API no dura más de 8 segundos: es el tiempo máximo que la base local trae configurado para `authenticator`, el rol con que entra la API, y para `authenticated` (lo comprueba en cada corrida el caso P9, en la base local; en el servicio gestionado no se ha comprobado). Entra en las características a considerar en versiones futuras (D-48): comprobar ese tiempo máximo en el servicio gestionado, o dejarlo fijado por una migración |
-| La parte de **operaciones** de «Matriz de permisos» no tiene un caso por cada operación y cada situación: una combinación de piezas correctas que dé un permiso equivocado en una celda no la ve ninguna prueba | **D-158** (09/12/2026) | La decisión es una función pura y cada pieza —rol, sesión, alcance sobre el dato, nada por omisión— tiene su positivo y su negativo en `tests/unit/autorizacion.test.ts`; la batería sí exige la fila de toda operación y su paso por el lugar de autorización; las reglas por rol de la base cortan por su cuenta a quien actúa con su sesión, que son todas las operaciones salvo la ejecución recurrente; la prueba de separación y las 81 celdas de escritura cubren la base. El alcance es chico: de las siete operaciones, solo «registrar el aviso» depende del rol y del alcance (medido el 09/12/2026). Entra en las características a considerar en versiones futuras (D-48): la tabla de celdas generada del catálogo y de las nueve situaciones, como las 81 celdas se generan de las tablas |
+| La parte de **operaciones** de «Matriz de permisos» no tiene un caso por cada operación y cada situación: una combinación de piezas correctas que dé un permiso equivocado en una celda no la ve ninguna prueba | **D-158** (09/12/2026) | La decisión es una función pura y cada pieza —rol, sesión, alcance sobre el dato, nada por omisión— tiene su positivo y su negativo en `tests/unit/autorizacion.test.ts`; la batería sí exige la fila de toda operación y su paso por el lugar de autorización; las reglas por rol de la base cortan por su cuenta a quien lee o escribe con su sesión, y la credencial del sistema, que las salta, solo la tocan los tres archivos de la ejecución recurrente (caso **N16**, lista exacta de una búsqueda en el texto, que no ve un nombre armado en tiempo de ejecución); la raíz y la entrada no exigen sesión, y para ellas este argumento no vale *(precisado el mismo 09/12/2026, hallazgos 3 y 4 de la ronda 2 de Thibaut sobre el tramo 10: decía «que son todas las operaciones salvo la ejecución recurrente»)*; la prueba de separación y las 81 celdas de escritura cubren la base. El alcance es chico: de las siete operaciones, solo «registrar el aviso» depende del rol y del alcance (medido el 09/12/2026). Entra en las características a considerar en versiones futuras (D-48): la tabla de celdas generada del catálogo y de las nueve situaciones, como las 81 celdas se generan de las tablas |

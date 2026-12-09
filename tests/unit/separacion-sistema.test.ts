@@ -212,10 +212,21 @@ describe("asignacionesDeLaOrganizacion: la organización es obligatoria", () => 
     // local; la de un proyecto desplegado se fija en su panel y esto no la ve.
     // Si `max_rows` aparece más de una vez —por ejemplo, en una sección de un
     // proyecto remoto—, no se sabe cuál comparar: se detiene en vez de elegir.
+    // Y la única tiene que estar en la sección `[api]`, que es la que fija el tope
+    // de la API: una clave con ese nombre en otra sección no es ese tope. Antes se
+    // leía en cualquier sección, y con `max_rows` movido a `[db]` la prueba seguía
+    // verde (hallazgo 1 de la ronda 2 del tramo 10; rojo visto el 09/12/2026). La
+    // sección va desde su cabecera hasta la siguiente cabecera, sea cual sea,
+    // también sangrada, que TOML admite: con `^\[` una `[api.tls]` sangrada no
+    // cerraba la sección y un `max_rows` de esa subsección se leía como de
+    // `[api]` (revisión interna de la ronda 2; visto en verde así y en rojo
+    // después, el 09/12/2026).
     const configuracion = readFileSync(join(__dirname, "..", "..", "supabase", "config.toml"), "utf8");
     expect(configuracion.match(/^\s*max_rows\s*=/gm) ?? [], "max_rows debe aparecer una sola vez").toHaveLength(1);
-    const declarado = /^max_rows\s*=\s*(\d+)\s*$/m.exec(configuracion);
-    expect(declarado, "supabase/config.toml no declara max_rows").not.toBeNull();
+    const api = /^\[api\][ \t]*$([\s\S]*?)(?=^[ \t]*\[|(?![\s\S]))/m.exec(configuracion);
+    expect(api, "supabase/config.toml no tiene la sección [api]").not.toBeNull();
+    const declarado = /^max_rows\s*=\s*(\d+)\s*$/m.exec(api![1]);
+    expect(declarado, "la sección [api] de supabase/config.toml no declara max_rows").not.toBeNull();
     expect(Number(declarado![1])).toBe(TOPE_DE_FILAS);
   });
 

@@ -56,9 +56,13 @@
 // `tests/base/prueba-lecturas-de-la-ejecucion.py`. Para la credencial del
 // sistema esa prueba NO sustituye a esta ni al revés: la base no corta a esa
 // credencial, así que las dos capas son la operación y este código.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import {
+  TOPE_DE_FILAS,
   asignacionesDeLaOrganizacion,
   movimientosDeLaOrganizacion,
   organizacionesDeLaEjecucion,
@@ -197,6 +201,22 @@ describe("asignacionesDeLaOrganizacion: la organización es obligatoria", () => 
     const lista = (cuantas: number) => operacionesFalsas({ data: Array(cuantas).fill(fila), error: null }).cliente;
     await expect(asignacionesDeLaOrganizacion(lista(1000), ORG_A)).rejects.toThrow(/tope de 1000 filas/);
     await expect(asignacionesDeLaOrganizacion(lista(999), ORG_A)).resolves.toHaveLength(999);
+  });
+
+  it("N26 el tope del código es el `max_rows` de la configuración: si se separan, N25 no protege nada", () => {
+    // N25 y N18 usan un cliente falso, así que siguen verdes aunque el tope real
+    // cambie. Con `max_rows` en 500, la API devolvería 500 filas, 500 < 1000, y la
+    // lista cortada pasaría por completa: el defecto que D-154 cerraba. Visto
+    // fallar el 08/12/2026 con `max_rows = 500` (hallazgo 1 de la ronda 1 del
+    // tramo 10). LÍMITE: lee la configuración del repositorio, que es la de la base
+    // local; la de un proyecto desplegado se fija en su panel y esto no la ve.
+    // Si `max_rows` aparece más de una vez —por ejemplo, en una sección de un
+    // proyecto remoto—, no se sabe cuál comparar: se detiene en vez de elegir.
+    const configuracion = readFileSync(join(__dirname, "..", "..", "supabase", "config.toml"), "utf8");
+    expect(configuracion.match(/^\s*max_rows\s*=/gm) ?? [], "max_rows debe aparecer una sola vez").toHaveLength(1);
+    const declarado = /^max_rows\s*=\s*(\d+)\s*$/m.exec(configuracion);
+    expect(declarado, "supabase/config.toml no declara max_rows").not.toBeNull();
+    expect(Number(declarado![1])).toBe(TOPE_DE_FILAS);
   });
 
   it("N10 sin una organización válida no se pide la operación", async () => {

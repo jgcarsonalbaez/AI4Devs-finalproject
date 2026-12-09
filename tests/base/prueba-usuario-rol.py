@@ -484,8 +484,10 @@ def main() -> int:  # noqa: C901 — una prueba con datos es larga por naturalez
         # Hoy ninguna regla las llama con nulo —`asignacion_id` y `cliente_id`
         # son NOT NULL—, pero son funciones de autorización: una pregunta sin
         # sujeto no puede responder «sí». Antes `puedo_ver_asignacion(null)` y
-        # `puedo_ver_cliente(null)` respondían «sí» a la dirección, porque el
-        # rol se comprobaba antes que el argumento.
+        # `puedo_ver_cliente(null)` respondían «sí» a la dirección, porque la
+        # condición no miraba el argumento. Por qué ahora no, y qué no se puede
+        # afirmar del orden de evaluación: especificación de acceso, «Las cuatro
+        # funciones auxiliares» (H-6, D-155, precisado el 08/12/2026).
         directas = e.leer("dir1", [
             "select public.tengo_rol('direccion')::text;",
             "select public.tengo_rol(null)::text;",

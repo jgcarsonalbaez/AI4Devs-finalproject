@@ -449,9 +449,13 @@ entre 0001-01-02 00:00Z, que entra, y 9999-12-31 00:00Z, que no entra (D-153).
 terminadas. Si esa lista llega a 1.000, la lectura se detiene: la organización sale como fallo, sin
 clasificar a nadie, y las demás siguen. Antes, las que faltaran no se clasificaban y la organización salía
 «procesada». Un corte en los movimientos no altera lo que se escribe: la base vuelve a mirar al registrar.
-**Límite declarado:** la lista de organizaciones no se comprueba. Casos N25 de
-`tests/unit/separacion-sistema.test.ts` y N18 de `tests/unit/orquestacion.test.ts`. El corte de la API se
-lee en la configuración; no se reprodujo contra la base.
+**Límite declarado:** la lista de organizaciones no se comprueba. Casos N25 y N26 de
+`tests/unit/separacion-sistema.test.ts` y N18 de `tests/unit/orquestacion.test.ts`. N26 exige que el tope
+escrito en el código sea el `max_rows` de la configuración: con uno menor, una lista cortada quedaría por
+debajo del tope y pasaría por completa, y N25 y N18 seguirían en verde porque usan un cliente falso
+(hallazgo 1 de la ronda 1 del tramo 10, visto fallar el 08/12/2026 con `max_rows = 500`). El corte de la
+API se lee en la configuración; no se reprodujo contra la base, y la de un proyecto desplegado se fija en
+su panel, que N26 no ve.
 
 El turno vive en `public.turno_de_ejecucion` y **no** en un candado de consejo del motor: el de
 transacción muere al terminar la transacción —y cada llamada del cliente oficial es la suya—, y el

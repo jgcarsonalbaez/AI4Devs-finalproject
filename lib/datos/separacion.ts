@@ -973,9 +973,14 @@ export async function registrarAviso(
 
 /**
  * El tope de filas de la API (`max_rows` en supabase/config.toml). Una respuesta
- * con ese número de filas puede venir cortada y la API no lo dice.
+ * con ese número de filas puede venir cortada y la API no lo dice. Los dos números
+ * tienen que ser el mismo: con un `max_rows` menor, una lista cortada quedaría por
+ * debajo de este tope y pasaría por completa. Lo fija N26 de
+ * tests/unit/separacion-sistema.test.ts, que lee la configuración del repositorio
+ * (hallazgo 1 de la ronda 1 del tramo 10). LÍMITE: esa es la de la base local; la
+ * de un proyecto desplegado se fija en su panel, y N26 no la ve.
  */
-const TOPE_DE_FILAS = 1000;
+export const TOPE_DE_FILAS = 1000;
 
 /** Las filas de «mis asignaciones» con esas columnas, o se detiene con ese mensaje. */
 async function misAsignaciones<Q extends Filtrable<Q> & VariasFilas>(

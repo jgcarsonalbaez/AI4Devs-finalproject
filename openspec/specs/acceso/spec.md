@@ -504,12 +504,23 @@ de esa misma migración (especificación `aviso-inicio`, «La asignación es coh
 
 Dos correcciones de la ronda 1 de ese tramo, las dos comprobadas contra el motor:
 
-- **Las cuatro funciones auxiliares responden «no» a un argumento nulo**, también a la dirección. Lo
-  que lo hace cierto es la **semántica del `AND`**: la condición es `argumento IS NOT NULL AND (…)`,
-  con un argumento nulo el primer operando es `FALSE`, y `FALSE AND …` es `FALSE` sea cual sea el
-  otro operando. El motor no garantiza en qué orden evalúa los dos, y no hace falta: ninguno tiene
-  efectos sobre filas guardadas, así que el orden no puede cambiar la respuesta. Sin ese primer
-  operando, `puedo_ver_asignacion(null)` y `puedo_ver_cliente(null)` devolvían «sí» a quien tuviera
+- **Las cuatro funciones auxiliares nunca responden «sí» a un argumento nulo**, tampoco a la
+  dirección, y **no por el mismo mecanismo**. `tengo_rol` y `supervisa_a` son un `EXISTS` que compara
+  el argumento con una columna: con un argumento nulo la comparación nunca es verdadera y no hay fila.
+  `puedo_ver_asignacion` y `puedo_ver_cliente` dirían «sí» a la dirección sin mirar el argumento, y en
+  ellas lo hace cierto la **semántica del `AND`**: la condición es `argumento IS NOT NULL AND (…)`,
+  con un argumento nulo el primer operando es `FALSE`, y `FALSE AND …` es `FALSE` cuando el otro
+  operando da un valor —verdadero, falso o nulo—, en cualquier orden de evaluación. **Si el otro
+  operando lanza un error, el orden sí decide**: el motor no garantiza cuál evalúa primero, y si
+  evaluara antes el que falla, la función se detendría con ese error en vez de responder «no». Ese
+  operando puede fallar: `auth.uid()` convierte a uuid el sujeto del pase de la sesión, y con un
+  sujeto que no lo es `tengo_rol` se detiene —y por la misma razón pueden detenerse `tengo_rol` y
+  `supervisa_a` llamadas por sí solas—. Un pase así no lo emite el servicio de autenticación —sus
+  sujetos son uuid—, pero la base no lo impide. Medido el 08/12/2026 en la base local, con un sujeto
+  `no-es-uuid`: `puedo_ver_asignacion(null)` respondió «no», y con un argumento no nulo se detuvo con
+  `invalid input syntax for type uuid`. Lo medido es el resultado, no el orden en que se evaluó. Lo
+  que se afirma, entonces, es que la respuesta de las cuatro a un argumento nulo es «no» o un error,
+  y las dos niegan el acceso; **nunca «sí»**. Sin el primer operando de las dos últimas, `puedo_ver_asignacion(null)` y `puedo_ver_cliente(null)` devolvían «sí» a quien tuviera
   el rol `direccion`. Hoy ninguna regla las llama con nulo —las columnas son NOT NULL—, pero son
   funciones de autorización y una pregunta sin sujeto no puede responder «sí». Caso **N7b** de
   `tests/base/prueba-usuario-rol.py`; la validación no lo puede fijar, porque corre sin sesión.
@@ -523,6 +534,16 @@ Dos correcciones de la ronda 1 de ese tramo, las dos comprobadas contra el motor
   `usuario_rol` toma su candado «por lo mismo que en `comprobar_roles_de_asignacion`», y el mecanismo
   no es el mismo; lo explica el punto siguiente. **Donde esos comentarios contradigan esta
   especificación, manda la especificación.**
+
+  *Precisado el 08/12/2026 (hallazgo 2 de la ronda 1 del tramo 10).* La corrección del 03/12 decía
+  que `FALSE AND …` es `FALSE` «sea cual sea el otro operando» y que, sin efectos sobre filas
+  guardadas, «el orden no puede cambiar la respuesta». Eso vale cuando el otro operando da un valor,
+  no cuando lanza un error, y no tener efectos sobre filas no impide lanzarlo. El primer párrafo de
+  este punto dice ahora lo que se puede afirmar. El comentario de la migración
+  `supabase/migrations/20261201070000_rol_en_la_asignacion.sql` —líneas 45 a 55, «sea cual sea el
+  otro lado y se evalúe cuando se evalúe»— repite el absoluto, también para
+  `tengo_rol('supervisor') AND a.supervisor_id = (SELECT auth.uid())`, cuyos dos operandos pasan por
+  `auth.uid()`. Tampoco se corrige allí, por la misma razón, y también ahí manda esta especificación.
 - **Los dos disparadores toman el candado con `FOR NO KEY UPDATE`, no con `FOR UPDATE`.** El
   mecanismo **no es el mismo en los dos**, y decirlo como si lo fuera era repetir a nivel de
   especificación un error que ya estaba señalado en el comentario del SQL (hallazgo 9 de la revisión

@@ -10,11 +10,20 @@
 //
 // POR QUÉ FECHAS DE 2025. La ejecución recorre TODAS las organizaciones. La base
 // crea los parámetros de cada una con la fecha en que nace, así que en 2025 solo
-// los tienen las de esta suite, sembradas a propósito: a las demás no se les toma
-// el turno ni se les escribe nada. Se comprueba ANTES de la primera llamada: si otra
-// organización tiene un parámetro vigente en 2025, la suite se detiene sin llamar a
-// la ruta. I1 lo vuelve a comprobar con lo que respondió. Visto el 03/12/2026 con una
-// organización ajena sembrada: sin esta comprobación la ejecución la procesó.
+// los tienen las de esta suite, sembradas a propósito, y a las demás la ejecución no
+// les toma el turno. Se comprueba al empezar y ANTES DE CADA llamada con el secreto
+// (N2 llama sin él y la ruta no llega a recorrer nada): si otra organización tiene
+// un parámetro vigente en 2025, la suite se detiene sin llamar a la ruta. Y después
+// de cada una de esas llamadas, I2 comprueba con lo que respondió que ninguna ajena
+// salió procesada; I1, en P1, exige además que la única procesada sea la suya.
+// Visto el 03/12/2026 con una organización ajena sembrada: sin esta comprobación la
+// ejecución la procesó. Hasta el 08/12/2026 se miraba una sola vez, al empezar, y
+// una ajena sembrada después salía «procesada» con la suite en verde (hallazgo 3 de
+// la ronda 1 del tramo 10). LÍMITE: entre la comprobación y la llamada queda una
+// ventana que una prueba no puede cerrar. Lo que nazca ahí no se impide; si sale
+// procesada, I2 lo pone en rojo, pero si sale en «fallo» —por ejemplo, porque su
+// lectura falla después de tomarle el turno— no se ve, aunque se le haya tomado y
+// soltado el turno.
 //
 // LO QUE NO PRUEBA, DICHO. El aviso se siembra por INSERT directo, con el retraso
 // que calcula la regla de la aplicación: `public.registrar_aviso_inicio` exige un
@@ -170,8 +179,34 @@ describe.skipIf(!ACTIVA)("la clasificación de punta a punta, con reloj controla
     return minutosRetraso;
   }
 
-  /** Llama a la ruta en ese instante. Devuelve lo que dijo de esa organización, y de todas. */
+  /**
+   * Se detiene, sin llamar a la ruta, si alguna organización que esta corrida no
+   * sembró tiene parámetros vigentes en 2025: la ejecución la procesaría. Corre al
+   * empezar y antes de CADA llamada, no una sola vez: una mirada al empezar dejaba
+   * pasar a la que naciera después (hallazgo 3 de la ronda 1 del tramo 10,
+   * reproducido el 08/12/2026: sembrada entre la guardia y la llamada, salió
+   * «procesada» y la suite siguió en verde).
+   */
+  function sinOrganizacionesAjenas(): void {
+    const propias = organizaciones.map((id) => `'${id}'`).join(", ");
+    const ajenas = psql(
+      "select distinct organizacion_id from public.parametro where vigente_desde <= '2025-12-31'" +
+        (propias === "" ? "" : ` and organizacion_id not in (${propias})`) + " order by 1;",
+    );
+    if (ajenas !== "") {
+      throw new Error(
+        `Hay organizaciones con parámetros vigentes en 2025 que no sembró esta corrida, y la ejecución las procesaría: ${ajenas.split("\n").join(", ")}. No se llamó a la ruta. Si son restos de una corrida interrumpida, se quitan volviendo a levantar la base local.`,
+      );
+    }
+  }
+
+  /**
+   * Llama a la ruta en ese instante. Devuelve lo que dijo de esa organización, y de todas.
+   * Antes, la guardia; después, I2: ninguna organización que esta corrida no sembró
+   * salió procesada. La ventana entre las dos, y lo que I2 no ve, en la cabecera.
+   */
   async function ejecutarA(org: string, dia: string, hora: string) {
+    sinOrganizacionesAjenas();
     vi.useFakeTimers({ toFake: ["Date"], now: a(dia, hora) });
     try {
       const r = await llamar({ [CABECERA_DE_LA_CREDENCIAL]: SECRETO });
@@ -179,6 +214,10 @@ describe.skipIf(!ACTIVA)("la clasificación de punta a punta, con reloj controla
       const cuerpo = await r.json();
       expect(cuerpo.instanteDeLaLlamada).toBe(a(dia, hora).toISOString());
       const todas = cuerpo.organizaciones as { organizacionId: string; estado: string; creados?: number; correosEnviados?: number }[];
+      const ajenasProcesadas = todas
+        .filter((o) => o.estado !== "fallo" && !organizaciones.includes(o.organizacionId))
+        .map((o) => o.organizacionId);
+      expect(ajenasProcesadas, "I2 · ninguna organización ajena salió procesada en esta llamada").toEqual([]);
       return { suya: todas.find((o) => o.organizacionId === org), todas };
     } finally {
       vi.useRealTimers();
@@ -206,14 +245,7 @@ describe.skipIf(!ACTIVA)("la clasificación de punta a punta, con reloj controla
   beforeAll(() => {
     // Antes de nada: la ruta recorre todas las organizaciones, y la limpieza de abajo
     // solo conoce las de esta suite.
-    const ajenas = psql(
-      "select distinct organizacion_id from public.parametro where vigente_desde <= '2025-12-31' order by 1;",
-    );
-    if (ajenas !== "") {
-      throw new Error(
-        `Hay organizaciones con parámetros vigentes en 2025 que no sembró esta corrida, y la ejecución las procesaría: ${ajenas.split("\n").join(", ")}. No se llamó a la ruta. Si son restos de una corrida interrumpida, se quitan volviendo a levantar la base local.`,
-      );
-    }
+    sinOrganizacionesAjenas();
     env = entorno();
     Object.assign(process.env, {
       CT_SERVICIO_URL: env.API_URL,

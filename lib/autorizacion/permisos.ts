@@ -458,8 +458,11 @@ export function accionesDelServidor(codigo: string): string[] {
  * Límite declarado: es una búsqueda en el texto. Sin `accion`, un fichero con
  * dos acciones pasa si una de las dos llama; con `accion`, el trozo se corta
  * por el siguiente `export`, así que una función envuelta en otra no se
- * separaría. Lo acota que cada operación tiene su fila y que HU-02.4 prueba
- * celda por celda.
+ * separaría. Lo acota que cada operación tiene su fila, y que las reglas por
+ * rol de la base cortan a quien actúa con su sesión. Aquí decía también «y que
+ * HU-02.4 prueba celda por celda»: sus celdas son de escritura sobre las
+ * tablas, no de operaciones, y la tabla de operaciones por situación es un
+ * riesgo aceptado (D-158, 09/12/2026).
  */
 export function pasaPorLaAutorizacion(codigo: string, accion?: string): boolean {
   let texto = codigo;

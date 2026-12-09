@@ -19,7 +19,9 @@ Dos secciones:
 
 Lo que NO comprueba: la matriz de permisos rol por operación con un caso
 permitido y uno rechazado por celda. Eso es HU-02.4, en el tramo 7, y nace
-con sus propios casos; estos datos son lo que esa matriz usará.
+con sus propios casos; estos datos son lo que esa matriz usará. (Al día el
+09/12/2026: HU-02.4 hizo las celdas de escritura sobre las tablas; la de
+operaciones por situación quedó como riesgo aceptado, D-158.)
 
 Nada de esta prueba escribe en la base: lo que necesita escribir va en una
 transacción que se deshace.

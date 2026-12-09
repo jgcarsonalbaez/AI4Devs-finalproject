@@ -83,7 +83,7 @@ correcciones. Cada uno se comprobó contra la fuente antes de corregirlo.
 
 | Sospecha | Resultado |
 |---|---|
-| La fila de la matriz daba a entender que solo falta la parte de **ver**, y el requisito pide también un caso por operación y situación | **Confirmada** leyendo `tests/unit/autorizacion.test.ts`: la parte de operaciones prueba que cada una tenga fila y la decisión por piezas, no un caso por celda. La fila del `readme.md` lo dice ahora. **La especificación todavía no lo declara**: queda a decisión de la Dirección |
+| La fila de la matriz daba a entender que solo falta la parte de **ver**, y el requisito pide también un caso por operación y situación | **Confirmada** leyendo `tests/unit/autorizacion.test.ts`: la parte de operaciones prueba que cada una tenga fila y la decisión por piezas, no un caso por celda. La fila del `readme.md` lo dice ahora. **La especificación todavía no lo declara**: queda a decisión de la Dirección. *Decidido el 09/12/2026: riesgo aceptado con característica futura (**D-158**), y la especificación de `acceso` lo declara en el requisito y en «Riesgos aceptados»* |
 | N26 toma el primer `max_rows` sin mirar la sección; y el comentario del código no decía su límite | **Corregido**: N26 exige que `max_rows` aparezca una sola vez —rojo visto con un segundo `max_rows` en una sección de proyecto remoto, configuración devuelta idéntica— y el comentario de `TOPE_DE_FILAS` lleva el límite del proyecto desplegado |
 | «Respondió «no» porque el motor evaluó primero el `IS NOT NULL`»: lo medido es el resultado, no la causa | **Corregido** en la especificación y en esta respuesta: se dice lo observado, sin el «porque» |
 
